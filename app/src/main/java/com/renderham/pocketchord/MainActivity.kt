@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.renderham.pocketchord.audio.AudioEngine
@@ -59,32 +59,31 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private val Quality.label: String
+    get() = if (this == Quality.DEFAULT) "Dia" else name.take(4)
+
 @Composable
 fun ChordScreen(engine: AudioEngine) {
     var key by remember { mutableStateOf(0) }
     var quality by remember { mutableStateOf(Quality.DEFAULT) }
-    var heldDegree by remember { mutableStateOf<Int?>(null) }
+    var heldDegree by remember { mutableStateOf(-1) }
     var heldFreqs by remember { mutableStateOf(FloatArray(0)) }
+
+    fun releaseHeld() {
+        heldFreqs.forEach { engine.noteOff(it) }
+        heldFreqs = FloatArray(0)
+        heldDegree = -1
+    }
 
     fun pressDegree(degree: Int) {
         if (heldDegree == degree) return
-        releaseChord(heldFreqs)
-        heldFreqs = FloatArray(0)
-        val midis = ChordTheory.chordMidis(key, degree, quality)
-        val freqs = midis.map { ChordTheory.midiToFreq(it) }.toFloatArray()
+        releaseHeld()
+        val freqs = ChordTheory.chordMidis(key, degree, quality)
+            .map { ChordTheory.midiToFreq(it) }
+            .toFloatArray()
         freqs.forEach { engine.noteOn(it) }
         heldFreqs = freqs
         heldDegree = degree
-    }
-
-    fun releaseChord(freqs: FloatArray) {
-        freqs.forEach { engine.noteOff(it) }
-    }
-
-    fun releaseDegree() {
-        releaseChord(heldFreqs)
-        heldFreqs = FloatArray(0)
-        heldDegree = null
     }
 
     Column(
@@ -94,14 +93,13 @@ fun ChordScreen(engine: AudioEngine) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        // Header: key + quality
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(onClick = {
-                releaseDegree()
+                releaseHeld()
                 key = (key + 1) % 12
             }) {
                 Text(
@@ -117,54 +115,51 @@ fun ChordScreen(engine: AudioEngine) {
             )
         }
 
-        // 3×3 quality pad
-        val pad = arrayOf(
-            Quality.MAJOR, Quality.MINOR, Quality.DOM7,
-            Quality.MAJ7, Quality.DEFAULT, Quality.NINE,
-            Quality.SUS4, Quality.DIM, Quality.AUG,
+        val padRows = listOf(
+            listOf(Quality.MAJOR, Quality.MINOR, Quality.DOM7),
+            listOf(Quality.MAJ7, Quality.DEFAULT, Quality.NINE),
+            listOf(Quality.SUS4, Quality.DIM, Quality.AUG),
         )
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            pad.chunked(3).forEach { rowQs ->
+            padRows.forEach { rowQs ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     rowQs.forEach { q ->
-                        val selected = quality == q
-                        Box(
-                            modifier = Modifier
-                                .size(width = 104.dp, height = 48.dp)
-                                .background(
-                                    color = if (selected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceVariant,
-                                    shape = RoundedCornerShape(8.dp),
-                                )
-                                .clickable {
-                                    releaseDegree()
-                                    quality = q
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = if (q == Quality.DEFAULT) "Dia" else q.name.take(4),
-                                color = if (selected) Color.White
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 13.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            )
-                        }
+                        QualityCell(
+                            quality = q,
+                            selected = quality == q,
+                            onClick = {
+                                releaseHeld()
+                                quality = q
+                            },
+                        )
                     }
                 }
             }
         }
 
-        // 7 chord buttons — two rows (4 + 3)
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (1..4).forEach { d -> ChordButton(d, heldDegree == d, onPress = { pressDegree(d) }, onRelease = { releaseDegree() }) }
+                for (d in 1..4) {
+                    ChordButton(
+                        degree = d,
+                        held = heldDegree == d,
+                        onPress = { pressDegree(d) },
+                        onRelease = { releaseHeld() },
+                    )
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (5..7).forEach { d -> ChordButton(d, heldDegree == d, onPress = { pressDegree(d) }, onRelease = { releaseDegree() }) }
+                for (d in 5..7) {
+                    ChordButton(
+                        degree = d,
+                        held = heldDegree == d,
+                        onPress = { pressDegree(d) },
+                        onRelease = { releaseHeld() },
+                    )
+                }
             }
         }
 
@@ -178,7 +173,30 @@ fun ChordScreen(engine: AudioEngine) {
 }
 
 @Composable
-fun ChordButton(
+private fun QualityCell(quality: Quality, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(width = 104.dp, height = 48.dp)
+            .background(
+                color = if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(8.dp),
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = quality.label,
+            color = if (selected) Color.White
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+        )
+    }
+}
+
+@Composable
+private fun ChordButton(
     degree: Int,
     held: Boolean,
     onPress: () -> Unit,

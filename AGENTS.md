@@ -56,7 +56,8 @@ Record results as a short checklist in the PR/commit message: `manual: 1✓ 2✓
 
 ## Skills / conventions for this repo
 
-- **Language & style:** stack decided in Phase 0; until then, no production code. After: follow the official style for the chosen stack (e.g. Kotlin + Android lint) — format/lint/test commands must be documented in README and run before handoff.
+- **Language & style:** Kotlin + Android (min SDK 26), Compose UI. Follow official Kotlin style; CI (`./gradlew check`) is the gate — no local SDK on this machine.
+- **Build & CI:** zero local Android SDK. Builds/tests run on GitHub Actions only; use `gh workflow run`, `gh run watch`, `gh run download` for APKs.
 - **Architecture:** unidirectional data flow for UI; audio on a dedicated thread/worker — never on the main thread.
 - **State:** instruments/presets persist locally (app storage only); no network in Phases 0–3.
 - **Testing:** unit tests for sound-engine math (frequency, envelope, chord mapping); everything else by the manual plan above. Don't chase coverage numbers.

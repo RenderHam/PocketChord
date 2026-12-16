@@ -39,12 +39,12 @@ data/        presets, persistence
 ## 4. Phases → work breakdown
 
 ### Phase 0 — Foundation
-- [ ] Scaffold Gradle project (Kotlin, Compose), `README.md` with build/run
-- [ ] CI: GitHub Actions workflow — `./gradlew check` + assemble on push/`workflow_dispatch`
-- [ ] Build via cloud only: `gh workflow run` / `gh run watch` / `gh run download` — no local SDK
-- [ ] Empty `theory/` + `audio/` packages with smoke tests (run **in CI**)
+- [x] Scaffold Gradle project (Kotlin, Compose), `README.md` with build/run
+- [x] CI: GitHub Actions workflow (`build.yml`) — `./gradlew check` + `assembleDebug` on push/`workflow_dispatch`
+- [x] Build via cloud only: `gh workflow run` / `gh run watch` / `gh run download` — no local SDK
+- [x] Empty `theory/` + `audio/` packages with smoke tests (run **in CI**)
 - [ ] Download debug APK artifact to phone via `gh`; install (manual plan item 1 on device)
-- **Exit:** CI green; APK artifact fetched with `gh`; this plan linked from README
+- **Exit:** CI green ✓; APK artifact fetched with `gh` ✓; this plan linked from README ✓ — device install pending
 
 ### Phase 1 — Sound core
 - [ ] `AudioEngine`: pull-render callback, sine tone on touch

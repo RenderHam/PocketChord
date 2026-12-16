@@ -2,7 +2,7 @@
 
 Android software version of the [HiChord](https://hichord.shop/) chord synthesizer: press a button, hear a perfect chord.
 
-**Status: Phase 0 (Foundation)** — see [`PLAN.md`](PLAN.md) for the full plan and [`AGENTS.md`](AGENTS.md) for working rules.
+**Status: Phase 0 (Foundation)** — CI green, APK via `gh run download`; device install pending. See [`PLAN.md`](PLAN.md) for the full plan and [`AGENTS.md`](AGENTS.md) for working rules.
 
 ## Build (cloud only — no local Android SDK)
 

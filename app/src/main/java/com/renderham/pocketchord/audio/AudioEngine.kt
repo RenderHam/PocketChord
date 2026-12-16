@@ -69,6 +69,12 @@ class AudioEngine(
 
     fun noteOff(frequency: Float) = synth.noteOff(frequency)
 
+    /** Master volume 0..1 (AudioTrack left/right gain). */
+    fun setVolume(volume: Float) {
+        val v = volume.coerceIn(0f, 1f)
+        track?.setVolume(v, v)
+    }
+
     companion object {
         const val A4 = 440f
     }

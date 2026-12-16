@@ -1,0 +1,75 @@
+package com.renderham.pocketchord.audio
+
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import kotlin.concurrent.thread
+
+/**
+ * Streams [SynthCore] output to [AudioTrack] on a dedicated thread.
+ * UI calls [noteOn]/[noteOff]; never touches the main thread's audio path.
+ */
+class AudioEngine(
+    private val sampleRate: Int = 44_100,
+    maxVoices: Int = 6,
+) {
+    private val synth = SynthCore(sampleRate, maxVoices)
+    private var track: AudioTrack? = null
+    private var renderThread: Thread? = null
+    @Volatile private var running = false
+
+    fun start() {
+        if (running) return
+        val minBuf = AudioTrack.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_FLOAT,
+        )
+        val t = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build(),
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setSampleRate(sampleRate)
+                    .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build(),
+            )
+            .setBufferSizeInBytes((minBuf * 2).coerceAtLeast(sampleRate / 5 * 4))
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
+        track = t
+        running = true
+        t.play()
+        renderThread = thread(name = "pocket-chord-audio") {
+            val buf = FloatArray(sampleRate / 20) // 50 ms
+            while (running) {
+                synth.render(buf)
+                t.write(buf, 0, buf.size, AudioTrack.WRITE_BLOCKING)
+            }
+        }
+    }
+
+    fun stop() {
+        running = false
+        renderThread?.join(500)
+        renderThread = null
+        track?.run {
+            stop()
+            release()
+        }
+        track = null
+    }
+
+    fun noteOn(frequency: Float) = synth.noteOn(frequency)
+
+    fun noteOff(frequency: Float) = synth.noteOff(frequency)
+
+    companion object {
+        const val A4 = 440f
+    }
+}

@@ -1,0 +1,66 @@
+package com.renderham.pocketchord.audio
+
+/**
+ * Linear ADSR envelope. Stages: IDLE → ATTACK → DECAY → SUSTAIN → (noteOff) RELEASE → IDLE.
+ * All times are seconds. Sample-rate fixed at construction.
+ */
+class AdsrEnvelope(
+    private val sampleRate: Int,
+    val attack: Float = 0.01f,
+    val decay: Float = 0.08f,
+    val sustain: Float = 0.7f,
+    val release: Float = 0.15f,
+) {
+    enum class Stage { IDLE, ATTACK, DECAY, SUSTAIN, RELEASE }
+
+    var stage: Stage = Stage.IDLE
+        private set
+
+    var level: Float = 0f
+        private set
+
+    private val attackStep = 1f / (attack * sampleRate).coerceAtLeast(1f)
+    private val decayStep = (1f - sustain) / (decay * sampleRate).coerceAtLeast(1f)
+    private val releaseStep = sustain / (release * sampleRate).coerceAtLeast(1f)
+
+    fun noteOn() {
+        stage = Stage.ATTACK
+        if (level >= 1f) level = 0f
+    }
+
+    fun noteOff() {
+        if (stage != Stage.IDLE) stage = Stage.RELEASE
+    }
+
+    fun isIdle(): Boolean = stage == Stage.IDLE
+
+    /** Advances one sample; returns level 0..1. */
+    fun next(): Float {
+        when (stage) {
+            Stage.IDLE -> level = 0f
+            Stage.ATTACK -> {
+                level += attackStep
+                if (level >= 1f) {
+                    level = 1f
+                    stage = Stage.DECAY
+                }
+            }
+            Stage.DECAY -> {
+                level -= decayStep
+                if (level <= sustain) {
+                    level = sustain
+                    stage = Stage.SUSTAIN
+                }
+            }
+            Stage.SUSTAIN -> level = sustain
+            Stage.RELEASE -> {
+                level -= releaseStep
+                if (level <= 0f) {
+                    level = 0f
+                    stage = Stage.IDLE
+                }
+            }
+        }
+        return level
+    }
+}

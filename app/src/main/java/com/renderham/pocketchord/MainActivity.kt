@@ -1,6 +1,8 @@
 package com.renderham.pocketchord
 
+import android.content.Context
 import android.os.Bundle
+import android.view.HapticFeedbackConstants
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
@@ -25,8 +27,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,12 +39,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.renderham.pocketchord.audio.AudioEngine
+import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.theory.ChordTheory
 import com.renderham.pocketchord.theory.Quality
 
@@ -59,10 +65,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         engine = AudioEngine().also { it.start() }
+        val prefs = getSharedPreferences("pocketchord", Context.MODE_PRIVATE)
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    HiChordScreen(engine = engine!!)
+                    HiChordScreen(
+                        engine = engine!!,
+                        prefs = prefs,
+                    )
                 }
             }
         }
@@ -76,12 +86,34 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun HiChordScreen(engine: AudioEngine) {
-    var keyIndex by remember { mutableStateOf(0) }
-    var quality by remember { mutableStateOf(Quality.DEFAULT) }
-    var heldDegree by remember { mutableStateOf(-1) }
+fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences) {
+    var keyIndex by remember {
+        mutableIntStateOf(prefs.getInt("key", 0))
+    }
+    var quality by remember {
+        mutableStateOf(
+            runCatching { Quality.valueOf(prefs.getString("quality", "DEFAULT")!!) }
+                .getOrDefault(Quality.DEFAULT),
+        )
+    }
+    var presetIndex by remember {
+        mutableIntStateOf(prefs.getInt("preset", 0).coerceIn(0, Preset.FACTORY.lastIndex))
+    }
+    var heldDegree by remember { mutableIntStateOf(-1) }
     var heldFreqs by remember { mutableStateOf(FloatArray(0)) }
-    var volume by remember { mutableFloatStateOf(0.8f) }
+    var volume by remember {
+        mutableFloatStateOf(prefs.getFloat("volume", 0.8f))
+    }
+    val view = LocalView.current
+
+    fun persist() {
+        prefs.edit()
+            .putInt("key", keyIndex)
+            .putString("quality", quality.name)
+            .putInt("preset", presetIndex)
+            .putFloat("volume", volume)
+            .apply()
+    }
 
     fun releaseHeld() {
         heldFreqs.forEach { engine.noteOff(it) }
@@ -91,13 +123,21 @@ fun HiChordScreen(engine: AudioEngine) {
 
     fun pressDegree(degree: Int) {
         if (heldDegree == degree) return
+        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         releaseHeld()
-        val real = ChordTheory.chordMidis(keyIndex, degree, quality)
+        val freqs = ChordTheory.chordMidis(keyIndex, degree, quality)
             .map { ChordTheory.midiToFreq(it) }
             .toFloatArray()
-        real.forEach { engine.noteOn(it) }
-        heldFreqs = real
+        freqs.forEach { engine.noteOn(it) }
+        heldFreqs = freqs
         heldDegree = degree
+    }
+
+    val preset = Preset.FACTORY[presetIndex]
+
+    LaunchedEffect(presetIndex, volume) {
+        engine.setPreset(preset)
+        engine.setVolume(volume)
     }
 
     Column(
@@ -125,48 +165,60 @@ fun HiChordScreen(engine: AudioEngine) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // OLED display
+                // OLED display — tap cycles quality (joystick stand-in)
                 Box(
                     modifier = Modifier
-                        .width(120.dp)
+                        .width(132.dp)
                         .height(48.dp)
                         .background(DisplayBg, RoundedCornerShape(6.dp))
+                        .clickable {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            releaseHeld()
+                            val all = Quality.entries
+                            quality = all[(all.indexOf(quality) + 1) % all.size]
+                            persist()
+                        }
                         .padding(6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = buildString {
                             append(ChordTheory.keyName(keyIndex))
-                            append("  ")
+                            append(' ')
                             append(if (heldDegree > 0) heldDegree.toString() else "–")
                             append('\n')
                             append(quality.name.take(4))
+                            append(" · ")
+                            append(preset.name)
                         },
                         color = DisplayFg,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                         textAlign = TextAlign.Center,
-                        lineHeight = 14.sp,
+                        lineHeight = 13.sp,
                     )
                 }
                 FunctionKey(GreyBtn, "Key") {
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     releaseHeld()
                     keyIndex = (keyIndex + 1) % 12
+                    persist()
                 }
-                FunctionKey(YellowBtn, "Qlt") {
+                FunctionKey(YellowBtn, "Snd") {
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     releaseHeld()
-                    val all = Quality.entries
-                    quality = all[(all.indexOf(quality) + 1) % all.size]
+                    presetIndex = (presetIndex + 1) % Preset.FACTORY.size
+                    engine.setPreset(Preset.FACTORY[presetIndex])
+                    persist()
                 }
                 FunctionKey(RedBtn, "Rec") {
-                    // play mode / rec — Phase 3
+                    // play mode / rec — backlog
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        // —— Speaker grill (decorative) ——
         SpeakerGrill(
             modifier = Modifier
                 .align(Alignment.Start)
@@ -223,6 +275,7 @@ fun HiChordScreen(engine: AudioEngine) {
                 onVolumeChange = { v ->
                     volume = v
                     engine.setVolume(v)
+                    persist()
                 },
             )
             Text(
@@ -281,7 +334,6 @@ private fun PadButton(
             },
         contentAlignment = Alignment.TopCenter,
     ) {
-        // Degree label notch (matches the small tab on physical pads)
         Box(
             modifier = Modifier
                 .padding(top = 8.dp)
@@ -313,7 +365,6 @@ private fun SpeakerGrill(modifier: Modifier = Modifier) {
         val gapY = size.height / rows
         for (r in 0 until rows) {
             for (c in 0 until cols) {
-                // circular mask: skip corners for round grill look
                 val dx = c - (cols - 1) / 2f
                 val dy = r - (rows - 1) / 2f
                 if (dx * dx + dy * dy > 16f) continue
@@ -345,7 +396,6 @@ private fun VolumeKnob(volume: Float, onVolumeChange: (Float) -> Unit) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        // pointer line
         Canvas(modifier = Modifier.size(72.dp)) {
             val angle = Math.toRadians((-135 + volume * 270).toDouble())
             val cx = size.width / 2

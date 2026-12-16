@@ -24,6 +24,18 @@ class SynthCore(
     /** Per-voice mix gain so N stacked sines stay under 1.0 before soft-clip. */
     private val voiceGain = 0.25f
 
+    var preset: Preset = Preset.FACTORY.first()
+        set(value) {
+            field = value
+            for (v in voices) {
+                v.osc.waveform = value.waveform
+                v.env.attack = value.attack
+                v.env.decay = value.decay
+                v.env.sustain = value.sustain
+                v.env.release = value.release
+            }
+        }
+
     /** Number of currently sounding (non-idle) voices. For tests. */
     fun activeVoices(): Int = voices.count { it.active && !it.env.isIdle() }
 
@@ -34,6 +46,11 @@ class SynthCore(
 
         v.frequency = frequency
         v.osc.frequency = frequency
+        v.osc.waveform = preset.waveform
+        v.env.attack = preset.attack
+        v.env.decay = preset.decay
+        v.env.sustain = preset.sustain
+        v.env.release = preset.release
         // Phase is left continuous — resetting mid-wave causes an audible click.
         v.env.noteOn()
         v.active = true

@@ -6,10 +6,10 @@ package com.renderham.pocketchord.audio
  */
 class AdsrEnvelope(
     private val sampleRate: Int,
-    val attack: Float = 0.01f,
-    val decay: Float = 0.08f,
-    val sustain: Float = 0.7f,
-    val release: Float = 0.15f,
+    var attack: Float = 0.01f,
+    var decay: Float = 0.08f,
+    var sustain: Float = 0.7f,
+    var release: Float = 0.15f,
 ) {
     enum class Stage { IDLE, ATTACK, DECAY, SUSTAIN, RELEASE }
 
@@ -19,9 +19,9 @@ class AdsrEnvelope(
     var level: Float = 0f
         private set
 
-    private val attackStep = 1f / (attack * sampleRate).coerceAtLeast(1f)
-    private val decayStep = (1f - sustain) / (decay * sampleRate).coerceAtLeast(1f)
-    private val releaseStep = sustain / (release * sampleRate).coerceAtLeast(1f)
+    private val attackStep get() = 1f / (attack * sampleRate).coerceAtLeast(1f)
+    private val decayStep get() = (1f - sustain) / (decay * sampleRate).coerceAtLeast(1f)
+    private val releaseStep get() = sustain / (release * sampleRate).coerceAtLeast(1f)
 
     fun noteOn() {
         stage = Stage.ATTACK

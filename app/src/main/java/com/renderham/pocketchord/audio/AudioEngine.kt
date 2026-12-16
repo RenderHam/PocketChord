@@ -69,6 +69,10 @@ class AudioEngine(
 
     fun noteOff(frequency: Float) = synth.noteOff(frequency)
 
+    fun setPreset(preset: Preset) {
+        synth.preset = preset
+    }
+
     /** Master volume 0..1 (AudioTrack gain). */
     fun setVolume(volume: Float) {
         track?.setVolume(volume.coerceIn(0f, 1f))

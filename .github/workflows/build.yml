@@ -24,10 +24,39 @@ jobs:
       - name: Unit tests + lint
         run: ./gradlew check
 
-      - name: Build debug APK
-        run: ./gradlew assembleDebug
+      - name: Decode release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/pocketchord.keystore"
+          else
+            echo "No keystore secret — skipping release signing"
+          fi
 
-      - name: Upload APK
+      - name: Build release APK (signed)
+        env:
+          POCKETCHORD_KEYSTORE: ${{ runner.temp }}/pocketchord.keystore
+          POCKETCHORD_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          POCKETCHORD_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          POCKETCHORD_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -f "$POCKETCHORD_KEYSTORE" ]; then
+            ./gradlew assembleRelease
+          else
+            ./gradlew assembleDebug
+          fi
+
+      - name: Upload release APK
+        if: hashFiles(format('{0}/pocketchord.keystore', runner.temp)) != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release
+          path: app/build/outputs/apk/release/app-release.apk
+          retention-days: 30
+
+      - name: Upload debug APK
+        if: hashFiles(format('{0}/pocketchord.keystore', runner.temp)) == ''
         uses: actions/upload-artifact@v4
         with:
           name: app-debug

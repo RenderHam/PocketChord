@@ -12,13 +12,26 @@ android {
         applicationId = "com.renderham.pocketchord"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.0.1"
+        versionCode = 2
+        versionName = "0.0.2"
+    }
+
+    signingConfigs {
+        if (System.getenv("POCKETCHORD_KEYSTORE") != null) {
+            create("release") {
+                storeFile = file(System.getenv("POCKETCHORD_KEYSTORE")!!)
+                storePassword = System.getenv("POCKETCHORD_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("POCKETCHORD_KEY_ALIAS")
+                keyPassword = System.getenv("POCKETCHORD_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            isShrinkResources = false
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

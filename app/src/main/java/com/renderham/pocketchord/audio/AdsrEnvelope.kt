@@ -25,7 +25,7 @@ class AdsrEnvelope(
 
     fun noteOn() {
         stage = Stage.ATTACK
-        if (level >= 1f) level = 0f
+        // Keep current level (no jump to 0) — a sudden zero is an audible click.
     }
 
     fun noteOff() {

@@ -1,5 +1,7 @@
 package com.renderham.pocketchord.audio
 
+import kotlin.math.tanh
+
 /**
  * Pure synth core: up to [maxVoices] sine voices with ADSR.
  * Renders into float buffers — no Android dependencies (unit-testable).
@@ -19,6 +21,9 @@ class SynthCore(
     }
     private var ageCounter = 0L
 
+    /** Per-voice mix gain so N stacked sines stay under 1.0 before soft-clip. */
+    private val voiceGain = 0.25f
+
     /** Number of currently sounding (non-idle) voices. For tests. */
     fun activeVoices(): Int = voices.count { it.active && !it.env.isIdle() }
 
@@ -29,7 +34,7 @@ class SynthCore(
 
         v.frequency = frequency
         v.osc.frequency = frequency
-        v.osc.reset()
+        // Phase is left continuous — resetting mid-wave causes an audible click.
         v.env.noteOn()
         v.active = true
         v.age = ageCounter++
@@ -40,8 +45,8 @@ class SynthCore(
     }
 
     /**
-     * Fills [buffer] with mixed mono output in -1..1 (clipped).
-     * Marks voices idle once their envelope finishes.
+     * Fills [buffer] with mixed mono output in -1..1.
+     * Soft-clip (tanh) instead of hard clip so stacked chords don't crunch.
      */
     fun render(buffer: FloatArray) {
         buffer.fill(0f)
@@ -53,12 +58,11 @@ class SynthCore(
                     v.active = false
                     break
                 }
-                buffer[i] += v.osc.next() * env
+                buffer[i] += v.osc.next() * env * voiceGain
             }
         }
-        // soft clip
         for (i in buffer.indices) {
-            buffer[i] = buffer[i].coerceIn(-1f, 1f)
+            buffer[i] = tanh(buffer[i])
         }
     }
 }

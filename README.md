@@ -15,8 +15,8 @@ gh workflow run build.yml
 # watch it
 gh run watch
 
-# grab the debug APK
-gh run download --name app-debug
+# grab the signed release APK
+gh run download --name app-release
 ```
 
 ## Local checks

@@ -62,7 +62,7 @@ fun TonePad(onPress: () -> Unit, onRelease: () -> Unit) {
                             held = true
                             onPress()
                             try {
-                                awaitPointerEventScope { awaitPointerUpOrCancellation() }
+                                tryAwaitRelease()
                             } finally {
                                 held = false
                                 onRelease()

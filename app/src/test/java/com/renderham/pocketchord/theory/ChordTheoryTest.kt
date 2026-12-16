@@ -85,10 +85,10 @@ class ChordTheoryTest {
 
     @Test
     fun fSharp_I_V_vi_IV_shapes() {
-        // key F♯ = 6: I=root6, V=root1, vi=root3, IV=root5
+        // key F♯ = 6: I=F♯(6), V=C♯(1), vi=D♯(3), IV=B(11)
         assertEquals(6, ChordTheory.degreeRoot(6, 1))
         assertEquals(1, ChordTheory.degreeRoot(6, 5))
         assertEquals(3, ChordTheory.degreeRoot(6, 6))
-        assertEquals(5, ChordTheory.degreeRoot(6, 4))
+        assertEquals(11, ChordTheory.degreeRoot(6, 4))
     }
 }

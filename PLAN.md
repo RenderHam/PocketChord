@@ -47,10 +47,10 @@ data/        presets, persistence
 - **Exit:** CI green ✓; APK artifact fetched with `gh` ✓; this plan linked from README ✓ — device install pending
 
 ### Phase 1 — Sound core
-- [ ] `AudioEngine`: pull-render callback, sine tone on touch
-- [ ] Oscillator + ADSR + gain; note on/off API
-- [ ] Unit tests: frequency→phase, envelope stages, voice alloc
-- **Exit:** manual 1–3 pass (tone, sustain, no dropout)
+- [x] `AudioEngine`: pull-render callback, sine tone on touch
+- [x] Oscillator + ADSR + gain; note on/off API
+- [x] Unit tests: frequency→phase, envelope stages, voice alloc
+- **Exit:** manual 1–3 pass (tone, sustain, no dropout) — **awaiting device listen**
 
 ### Phase 2 — Playable hichord
 - [ ] `theory/`: key (12), degrees 1–7, qualities (9 joystick targets), voicing

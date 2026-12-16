@@ -53,12 +53,12 @@ data/        presets, persistence
 - **Exit:** manual 1–3 pass (tone, sustain, no dropout) — **awaiting device listen**
 
 ### Phase 2 — Playable hichord
-- [ ] `theory/`: key (12), degrees 1–7, qualities (9 joystick targets), voicing
-- [ ] UI: 7 big chord buttons + 3×3 quality pad + key/sound labels
-- [ ] Polyphony (6), retrigger rules, visual press feedback
-- [ ] Theory unit tests: every degree × quality in every key (table-driven)
+- [x] `theory/`: key (12), degrees 1–7, qualities (9 joystick targets), voicing
+- [x] UI: 7 big chord buttons + 3×3 quality pad + key/sound labels
+- [x] Polyphony (6), retrigger rules, visual press feedback
+- [x] Theory unit tests: every degree × quality in every key (table-driven)
 - [ ] Manual plan full run
-- **Exit:** play a I–V–vi–IV in C and in F# without glitches
+- **Exit:** play a I–V–vi–IV in C and in F# without glitches — **awaiting device**
 
 ### Phase 3 — Polish & presets
 - [ ] 4–6 presets (wave/mix/filter character), preset sheet

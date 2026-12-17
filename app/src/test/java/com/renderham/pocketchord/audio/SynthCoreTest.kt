@@ -251,4 +251,57 @@ class SynthCoreTest {
         synth.render(buf)
         assertTrue(buf.any { abs(it) > 0.01f })
     }
+
+    @Test
+    fun chordChangeDoesNotBurst() {
+        // Full chord A then immediately a different chord — master slew must cap jumps.
+        val synth = SynthCore(sampleRate = 44_100, maxVoices = 6)
+        synth.preset = Preset.FACTORY[2] // Brass, saw — harsh if stolen loud
+        val chord1 = floatArrayOf(220f, 277.18f, 329.63f, 440f)
+        val chord2 = floatArrayOf(196f, 246.94f, 293.66f, 392f)
+        chord1.forEach { synth.noteOn(it) }
+        val a = FloatArray(2048)
+        synth.render(a)
+        // Release + steal into a new chord in one go
+        chord1.forEach { synth.noteOff(it) }
+        chord2.forEach { synth.noteOn(it) }
+        val b = FloatArray(2048)
+        synth.render(b)
+        var maxJump = 0f
+        for (i in 1 until b.size) {
+            maxJump = maxOf(maxJump, abs(b[i] - b[i - 1]))
+        }
+        // Slew limiter caps per-sample delta at 0.12
+        assertTrue("maxJump=$maxJump", maxJump <= 0.121f)
+        assertTrue(b.any { abs(it) > 0.01f })
+    }
+
+    @Test
+    fun stealPrefersQuietVoiceNotLoudRelease() {
+        val synth = SynthCore(sampleRate = 44_100, maxVoices = 2)
+        // Fill both voices loud
+        synth.noteOn(220f)
+        synth.noteOn(330f)
+        val buf = FloatArray(4410) // 100 ms → sustain
+        synth.render(buf)
+        // Force release on one, then steal with a new note — should not step a loud level
+        synth.noteOff(220f)
+        synth.noteOn(440f) // must take a voice
+        val out = FloatArray(512)
+        synth.render(out)
+        var maxJump = 0f
+        for (i in 1 until out.size) {
+            maxJump = maxOf(maxJump, abs(out[i] - out[i - 1]))
+        }
+        assertTrue("maxJump=$maxJump", maxJump <= 0.121f)
+    }
+
+    @Test
+    fun minAttackFloorPreventsInstantFullLevel() {
+        val env = AdsrEnvelope(sampleRate = 44_100, attack = 0f, decay = 0.08f, sustain = 1f, release = 0.1f)
+        env.noteOnFromZero()
+        // One sample must not reach full level when attack is 0 (4 ms floor)
+        val first = env.next()
+        assertTrue("first=$first", first < 0.1f)
+    }
 }

@@ -13,19 +13,29 @@ class AdsrEnvelope(
 ) {
     enum class Stage { IDLE, ATTACK, DECAY, SUSTAIN, RELEASE }
 
+    /** Floor on attack so a near-zero attack cannot step to full level in one sample. */
+    private val minAttackSec = 0.004f
+
     var stage: Stage = Stage.IDLE
         private set
 
     var level: Float = 0f
         private set
 
-    private val attackStep get() = 1f / (attack * sampleRate).coerceAtLeast(1f)
+    private val attackStep
+        get() = 1f / (attack.coerceAtLeast(minAttackSec) * sampleRate).coerceAtLeast(1f)
     private val decayStep get() = (1f - sustain) / (decay * sampleRate).coerceAtLeast(1f)
     private val releaseStep get() = sustain / (release * sampleRate).coerceAtLeast(1f)
 
     fun noteOn() {
         stage = Stage.ATTACK
         // Keep current level (no jump to 0) — a sudden zero is an audible click.
+    }
+
+    /** Hard retrigger from silence (voice steal / new note on a quiet voice). */
+    fun noteOnFromZero() {
+        level = 0f
+        stage = Stage.ATTACK
     }
 
     fun noteOff() {

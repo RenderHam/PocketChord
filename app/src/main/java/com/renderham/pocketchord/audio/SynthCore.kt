@@ -30,7 +30,11 @@ class SynthCore(
     private var ageCounter = 0L
 
     /** Per-voice mix gain so N stacked notes stay under 1.0 before soft-clip. */
-    private val voiceGain = 0.22f
+    private val voiceGain = 0.18f
+
+    /** Max sample-to-sample jump on the master bus — softens clicks/bursts. */
+    private val maxSlew = 0.12f
+    private var prevOut = 0f
 
     private var lfoPhase = 0f
 
@@ -87,14 +91,27 @@ class SynthCore(
     fun activeVoices(): Int = voices.count { it.active && !it.env.isIdle() }
 
     fun noteOn(frequency: Float) {
-        val v = voices.firstOrNull { it.active && it.frequency == frequency }
+        // Prefer an exact re-use, then a truly idle voice, then the quietest active
+        // (not the oldest — stealing a loud releasing voice causes a volume burst).
+        val v = voices.firstOrNull { it.active && it.frequency == frequency && !it.env.isIdle() }
             ?: voices.firstOrNull { !it.active || it.env.isIdle() }
-            ?: voices.minBy { it.age } // steal oldest
+            ?: voices.minBy { it.env.level }
+
+        val wasIdle = !v.active || v.env.isIdle() || v.env.level < 0.02f
+        val freqChanged = v.frequency != frequency && v.active && !v.env.isIdle()
 
         setVoiceFreq(v, frequency)
         applyPreset(v)
-        // Phase is left continuous — resetting mid-wave causes an audible click.
-        v.env.noteOn()
+
+        if (wasIdle || freqChanged) {
+            // Fresh start: silence first, then ramp — avoids stepping a loud old level.
+            v.osc1.reset()
+            v.osc2.reset()
+            v.env.noteOnFromZero()
+        } else {
+            // Same note retriggered while still sounding — keep level, no click.
+            v.env.noteOn()
+        }
         v.active = true
         v.age = ageCounter++
     }
@@ -170,6 +187,10 @@ class SynthCore(
                 sample += voice * env * voiceGain
             }
             buffer[i] = tanh(sample)
+            // Slew-limit the master so stacked note-ons cannot step into a burst.
+            val d = buffer[i] - prevOut
+            buffer[i] = prevOut + d.coerceIn(-maxSlew, maxSlew)
+            prevOut = buffer[i]
         }
     }
 }

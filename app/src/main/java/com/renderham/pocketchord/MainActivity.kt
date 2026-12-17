@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -709,7 +710,7 @@ private fun Joystick(onDir: (JoyDir) -> Unit, highlight: JoyDir?) {
                             .size(44.dp)
                             .background(
                                 color = if (active) Color(0xFF5B7CFA) else JoyBg,
-                                shape = RoundedCornerShape(if (dir == JoyDir.C) 50 else 10.dp),
+                                shape = if (dir == JoyDir.C) CircleShape else RoundedCornerShape(10.dp),
                             )
                             .pointerInput(dir) {
                                 detectTapGestures(onTap = { onDir(dir) })

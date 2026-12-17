@@ -232,6 +232,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         )
     }
     var voiceLead by remember { mutableStateOf(prefs.getBoolean("vlead", true)) }
+    var subOn by remember { mutableStateOf(prefs.getBoolean("sub", true)) }
     var arpRateMs by remember {
         mutableIntStateOf(prefs.getInt("arpRate", 140).coerceIn(50, 500))
     }
@@ -274,6 +275,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .putFloat("volume", volume)
             .putString("fx", fxType.name)
             .putBoolean("vlead", voiceLead)
+            .putBoolean("sub", subOn)
             .putInt("arpRate", arpRateMs)
             .putInt("bpm", bpm)
             .putString(
@@ -322,6 +324,15 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         }
     }
 
+    fun updateSub(target: FloatArray) {
+        engine.setSubEnabled(subOn)
+        if (!subOn || target.isEmpty()) {
+            engine.setSub(0f)
+        } else {
+            engine.setSub(target.min() / 2f)
+        }
+    }
+
     fun stopAllAudio() {
         strumJob?.cancel()
         strumJob = null
@@ -332,6 +343,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         droneFreqs = FloatArray(0)
         heldDegrees = listOf<Int>()
         lastMidis = IntArray(0)
+        engine.setSub(0f)
     }
 
     fun buildTarget(): FloatArray {
@@ -374,8 +386,12 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             heldFreqs.forEach { engine.noteOff(it) }
             heldFreqs = FloatArray(0)
             val target = buildTarget()
-            if (target.isEmpty()) return
+            if (target.isEmpty()) {
+                engine.setSub(0f)
+                return
+            }
             heldFreqs = target
+            updateSub(target)
             startArp(target)
             return
         }
@@ -383,12 +399,16 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         if (mode == PlayMode.DRONE) {
             // Latch: new chord replaces drone; release does not stop audio.
             val target = buildTarget()
-            if (target.isEmpty()) return
+            if (target.isEmpty()) {
+                engine.setSub(0f)
+                return
+            }
             droneFreqs.forEach { engine.noteOff(it) }
             heldFreqs.forEach { engine.noteOff(it) }
             target.forEach { engine.noteOn(it) }
             droneFreqs = target
             heldFreqs = target
+            updateSub(target)
             return
         }
 
@@ -397,6 +417,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         val toStart = target.filter { f -> heldFreqs.none { it == f } }
         toStop.forEach { engine.noteOff(it) }
         heldFreqs = target
+        updateSub(target)
 
         when {
             toStart.isEmpty() -> Unit
@@ -774,7 +795,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // —— Scale chips + V.LEAD ——
+        // —— Scale chips + V.LEAD + SUB ——
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -810,7 +831,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             }
             Box(
                 modifier = Modifier
-                    .weight(1.15f)
+                    .weight(1.1f)
                     .height(30.dp)
                     .background(
                         color = if (voiceLead) Ink else Cream,
@@ -831,6 +852,32 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     fontSize = 12.sp,
                     fontWeight = if (voiceLead) FontWeight.Bold else FontWeight.Medium,
                     color = if (voiceLead) Color.White else Ink,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(30.dp)
+                    .background(
+                        color = if (subOn) Ink else Cream,
+                        shape = RoundedCornerShape(8.dp),
+                    )
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = {
+                            haptic()
+                            subOn = !subOn
+                            persist()
+                            updateSub(heldFreqs)
+                        })
+                    }
+                    .semantics { contentDescription = "Sub bass toggle" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "SUB",
+                    fontSize = 12.sp,
+                    fontWeight = if (subOn) FontWeight.Bold else FontWeight.Medium,
+                    color = if (subOn) Color.White else Ink,
                 )
             }
         }

@@ -1,6 +1,6 @@
 # PLAN.md — PocketChord (Android HiChord)
 
-Status: **v0.2.0 + Phase 5–14 (instrument feel, ship, 2-osc synth) — CI green** · Companion to `AGENTS.md`
+Status: **v0.2.0 + Phase 5–15 (feel, ship, 2-osc, sub) — CI green** · Companion to `AGENTS.md`
 
 ## 1. What we're building
 
@@ -115,5 +115,5 @@ Looper · drum machine · sampler/vocoder · MIDI/USB · 28 instruments · all 1
 8. ~~Tap tempo + delay sync~~ done (Phase 11)
 9. ~~Chord Lock + signed release~~ done (Phase 12–13)
 10. ~~2-osc + pitch LFO~~ done (Phase 14)
-11. Next from [`docs/backlog.md`](docs/backlog.md) — **voicing banks** or **glide**
-12. Optional: Beat mode, preset slots
+11. ~~Sub-bass root follower~~ done (Phase 15: SUB chip)
+12. Next from [`docs/backlog.md`](docs/backlog.md) — **glide** or **voicing banks**

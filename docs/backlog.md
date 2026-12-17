@@ -22,7 +22,7 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - Vocoder · Sampler · Ear trainer
 
 ## Synth
-- ~~2 oscillators per voice + sub-bass root follower~~ done (Phase 14: dual osc + detune; sub still open)
+- ~~2 oscillators per voice + sub-bass root follower~~ done (Phase 14–15)
 - ADSR presets: TOUCH, PLUCK, SWELL, LONG, SHORT, SUSTAIN
 - ~~LFO pitch/filter~~ done (Phase 14: pitch LFO via preset; filter LFO still open)
 - glide (portamento)

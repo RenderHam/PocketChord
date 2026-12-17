@@ -33,6 +33,33 @@ class SynthCore(
 
     private var lfoPhase = 0f
 
+    /** Sub-bass follower: sine an octave under the chord root. */
+    private val subOsc = Oscillator(sampleRate)
+    private val subEnv = AdsrEnvelope(sampleRate)
+    @Volatile private var subFrequency = 0f
+
+    var subMix = 0.45f
+
+    fun setSub(frequency: Float) {
+        if (frequency <= 0f) {
+            if (subFrequency > 0f) subEnv.noteOff()
+            subFrequency = 0f
+            return
+        }
+        val fresh = subFrequency <= 0f
+        subFrequency = frequency
+        subOsc.frequency = frequency
+        if (fresh) {
+            subEnv.attack = 0.02f
+            subEnv.decay = 0.08f
+            subEnv.sustain = 0.9f
+            subEnv.release = 0.12f
+            subEnv.noteOn()
+        }
+    }
+
+    fun subActive(): Boolean = subFrequency > 0f && !subEnv.isIdle()
+
     var preset: Preset = Preset.FACTORY.first()
         set(value) {
             field = value
@@ -129,6 +156,18 @@ class SynthCore(
                 sample += voice * env * voiceGain
             }
             buffer[i] = tanh(sample)
+        }
+        // Sub-bass sits under the chord (post-mix, pre-final already tanh'd — add lightly then re-clip)
+        if (subMix > 0f && subFrequency > 0f) {
+            for (i in buffer.indices) {
+                val env = subEnv.next()
+                if (subEnv.isIdle()) {
+                    subFrequency = 0f
+                    break
+                }
+                val s = subOsc.next() * env * subMix * 0.5f
+                buffer[i] = tanh(buffer[i] + s)
+            }
         }
     }
 }

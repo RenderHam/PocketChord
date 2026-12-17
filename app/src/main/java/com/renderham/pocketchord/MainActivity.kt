@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +37,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +56,10 @@ import com.renderham.pocketchord.audio.AudioEngine
 import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.theory.ChordTheory
 import com.renderham.pocketchord.theory.Quality
+import com.renderham.pocketchord.theory.Scale
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val Cream = Color(0xFFF5EFE2)
 private val CreamDark = Color(0xFFE4D9C3)
@@ -93,13 +100,30 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun chordLabel(key: Int, degree: Int, quality: Quality): String {
-    val root = ChordTheory.KEY_NAMES[ChordTheory.degreeRoot(key, degree)]
+private fun chordLabel(key: Int, degree: Int, quality: Quality, scale: Scale): String {
+    val root = ChordTheory.KEY_NAMES[ChordTheory.degreeRoot(key, degree, scale)]
     val suffix = when (quality) {
-        Quality.DEFAULT -> when (degree) {
-            2, 3, 6 -> "m"
-            7 -> "°"
-            else -> ""
+        Quality.DEFAULT -> when (scale) {
+            Scale.MAJOR -> when (degree) {
+                2, 3, 6 -> "m"
+                7 -> "°"
+                else -> ""
+            }
+            Scale.MINOR -> when (degree) {
+                1, 4, 5 -> "m"
+                2 -> "°"
+                else -> ""
+            }
+            Scale.DORIAN -> when (degree) {
+                1, 4, 5 -> "m"
+                6 -> "°"
+                else -> ""
+            }
+            Scale.MIXOLYDIAN -> when (degree) {
+                2, 5, 6 -> "m"
+                3 -> "°"
+                else -> ""
+            }
         }
         Quality.MAJOR -> ""
         Quality.MINOR -> "m"
@@ -130,7 +154,16 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     var inversion by remember { mutableIntStateOf(0) }
     var heldFreqs by remember { mutableStateOf(FloatArray(0)) }
     var volume by remember { mutableFloatStateOf(prefs.getFloat("volume", 0.8f)) }
+    var scale by remember {
+        mutableStateOf(
+            runCatching { Scale.valueOf(prefs.getString("scale", "MAJOR")!!) }
+                .getOrDefault(Scale.MAJOR),
+        )
+    }
+    var strum by remember { mutableStateOf(prefs.getBoolean("strum", false)) }
     val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    var strumJob by remember { mutableStateOf<Job?>(null) }
     val preset = Preset.FACTORY[presetIndex]
 
     fun haptic() {
@@ -143,32 +176,38 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .putString("quality", quality.name)
             .putInt("preset", presetIndex)
             .putFloat("volume", volume)
+            .putString("scale", scale.name)
+            .putBoolean("strum", strum)
             .apply()
     }
 
     fun releaseAll() {
+        strumJob?.cancel()
+        strumJob = null
         heldFreqs.forEach { engine.noteOff(it) }
         heldFreqs = FloatArray(0)
         heldDegrees = listOf<Int>()
     }
 
     fun refreshVoicing() {
+        strumJob?.cancel()
+        strumJob = null
         val target = when {
             heldDegrees.isEmpty() -> FloatArray(0)
             heldDegrees.size == 1 -> {
                 val d = heldDegrees.first()
-                ChordTheory.chordMidis(keyIndex, d, quality, inversion = inversion)
+                ChordTheory.chordMidis(keyIndex, d, quality, inversion = inversion, scale = scale)
                     .map { ChordTheory.midiToFreq(it) }
                     .toFloatArray()
             }
             else -> {
-                // Slash: first-held = bass root, last-held = upper chord
                 ChordTheory.slashMidis(
                     key = keyIndex,
                     bassDegree = heldDegrees.first(),
                     upperDegree = heldDegrees.last(),
                     quality = quality,
                     inversion = inversion,
+                    scale = scale,
                 ).map { ChordTheory.midiToFreq(it) }
                     .toFloatArray()
             }
@@ -176,8 +215,19 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         val toStop = heldFreqs.filter { f -> target.none { it == f } }
         val toStart = target.filter { f -> heldFreqs.none { it == f } }
         toStop.forEach { engine.noteOff(it) }
-        toStart.forEach { engine.noteOn(it) }
         heldFreqs = target
+        when {
+            toStart.isEmpty() -> Unit
+            strum && toStart.size > 1 -> {
+                strumJob = scope.launch {
+                    for (f in toStart) {
+                        engine.noteOn(f)
+                        delay(12)
+                    }
+                }
+            }
+            else -> toStart.forEach { engine.noteOn(it) }
+        }
     }
 
     fun pressDegree(degree: Int) {
@@ -249,13 +299,13 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     Text(
                         text = when {
                             heldDegrees.size >= 2 -> {
-                                val bass = chordLabel(keyIndex, heldDegrees.first(), Quality.DEFAULT)
-                                val upper = chordLabel(keyIndex, heldDegrees.last(), quality)
+                                val bass = chordLabel(keyIndex, heldDegrees.first(), Quality.DEFAULT, scale)
+                                val upper = chordLabel(keyIndex, heldDegrees.last(), quality, scale)
                                 "$upper/$bass · ${ChordTheory.inversionName(inversion)}"
                             }
                             heldDegrees.size == 1 -> {
                                 val d = heldDegrees.first()
-                                "chord $d · ${chordLabel(keyIndex, d, quality)} · ${ChordTheory.inversionName(inversion)}"
+                                "chord $d · ${chordLabel(keyIndex, d, quality, scale)} · ${ChordTheory.inversionName(inversion)}"
                             }
                             else -> "hold a pad"
                         },
@@ -266,14 +316,17 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = quality.name,
+                        text = "${quality.name} · ${scale.label}",
                         color = DisplayFg,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
                         fontFamily = FontFamily.Monospace,
                     )
                     Text(
-                        text = preset.name,
+                        text = buildString {
+                            append(preset.name)
+                            if (strum) append(" · STR")
+                        },
                         color = DisplayFg.copy(alpha = 0.75f),
                         fontSize = 13.sp,
                         fontFamily = FontFamily.Monospace,
@@ -336,7 +389,70 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // —— Scale chips + Strum ——
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Scale.entries.forEach { s ->
+                val selected = scale == s
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp)
+                        .background(
+                            color = if (selected) Ink else Cream,
+                            shape = RoundedCornerShape(8.dp),
+                        )
+                        .pointerInput(s) {
+                            detectTapGestures(onTap = {
+                                haptic()
+                                releaseAll()
+                                scale = s
+                                persist()
+                            })
+                        }
+                        .semantics { contentDescription = "Scale ${s.label}" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = s.label,
+                        fontSize = 13.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) Color.White else Ink,
+                    )
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(start = 6.dp),
+            ) {
+                Text(
+                    text = "Strum",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Ink,
+                )
+                Switch(
+                    checked = strum,
+                    onCheckedChange = { on ->
+                        haptic()
+                        strum = on
+                        persist()
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = Color(0xFF2E7D32),
+                    ),
+                    modifier = Modifier.semantics { contentDescription = "Strum mode" },
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
 
         // —— Pads fill remaining space ——
         Column(
@@ -354,7 +470,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 for (d in 5..7) {
                     PadButton(
                         degree = d,
-                        chord = chordLabel(keyIndex, d, quality),
+                        chord = chordLabel(keyIndex, d, quality, scale),
                         held = d in heldDegrees,
                         modifier = Modifier.weight(1f),
                         onPress = { pressDegree(d) },
@@ -371,7 +487,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 for (d in 1..4) {
                     PadButton(
                         degree = d,
-                        chord = chordLabel(keyIndex, d, quality),
+                        chord = chordLabel(keyIndex, d, quality, scale),
                         held = d in heldDegrees,
                         modifier = Modifier.weight(1f),
                         onPress = { pressDegree(d) },

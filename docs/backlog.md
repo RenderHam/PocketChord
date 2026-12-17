@@ -9,7 +9,7 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Joystick 8-way voicing + center reset~~ done (Phase 7)
 - ~~Scale selection~~ done (Maj/Min/Dor/Mix chips)
 - ~~Smart voice leading (`V.LEAD`)~~ done (Phase 8)
-- Chord Lock (pin voicing per key)
+- ~~Chord Lock (pin voicing per key)~~ done (Phase 12)
 - Voicing banks: Extended / Chromatic / Borrow / OG
 - Key menu: real octave shift done; effects-on-yellow still open
 
@@ -45,5 +45,5 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - Companion app (WAV import, arpeggio grids, text-to-patch)
 
 ## Build / ship
-- Re-enable signed release APK (keystore secrets already in repo)
+- ~~Re-enable signed release APK~~ done (Phase 13)
 - ~~Audio focus via `AudioFocusRequest`~~ done (Phase 10)

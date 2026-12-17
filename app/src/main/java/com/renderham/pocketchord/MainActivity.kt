@@ -237,6 +237,22 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     }
     var bpm by remember { mutableIntStateOf(prefs.getInt("bpm", 0)) }
     var tapStamps by remember { mutableStateOf(listOf<Long>()) }
+    var invLocks by remember {
+        mutableStateOf(
+            prefs.getString("invLocks", "")
+                .orEmpty()
+                .split(",")
+                .mapNotNull { pair ->
+                    val p = pair.split("=")
+                    if (p.size == 2) {
+                        val k = p[0].toIntOrNull()
+                        val v = p[1].toIntOrNull()
+                        if (k != null && v != null) k to v else null
+                    } else null
+                }
+                .toMap(),
+        )
+    }
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     var strumJob by remember { mutableStateOf<Job?>(null) }
@@ -260,7 +276,16 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .putBoolean("vlead", voiceLead)
             .putInt("arpRate", arpRateMs)
             .putInt("bpm", bpm)
+            .putString(
+                "invLocks",
+                invLocks.entries.joinToString(",") { "${it.key}=${it.value}" },
+            )
             .apply()
+    }
+
+    fun applyKey(next: Int) {
+        keyIndex = next
+        inversion = invLocks[next] ?: inversion
     }
 
     fun onTapTempo() {
@@ -412,8 +437,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         haptic()
         when (menu) {
             Menu.KEY -> when (dir) {
-                JoyDir.W -> keyIndex = (keyIndex + 11) % 12
-                JoyDir.E -> keyIndex = (keyIndex + 1) % 12
+                JoyDir.W -> applyKey((keyIndex + 11) % 12)
+                JoyDir.E -> applyKey((keyIndex + 1) % 12)
                 JoyDir.N -> octave = (octave + 1).coerceAtMost(1)
                 JoyDir.S -> octave = (octave - 1).coerceAtLeast(-1)
                 JoyDir.C -> menu = Menu.NONE
@@ -532,10 +557,22 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 .background(DisplayBg, RoundedCornerShape(10.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp)
                 .pointerInput(Unit) {
-                    detectTapGestures(onTap = {
-                        haptic()
-                        inversion = (inversion + 1) % 4
-                    })
+                    detectTapGestures(
+                        onTap = {
+                            haptic()
+                            inversion = (inversion + 1) % 4
+                            invLocks = invLocks + (keyIndex to inversion)
+                            persist()
+                            if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
+                        },
+                        onLongPress = {
+                            haptic()
+                            invLocks = invLocks - keyIndex
+                            inversion = 0
+                            persist()
+                            if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
+                        },
+                    )
                 },
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -649,6 +686,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                 }
                                 append(" · ")
                                 append(ChordTheory.inversionName(inversion))
+                                if (invLocks.containsKey(keyIndex)) {
+                                    append("🔒")
+                                }
                                 if (fxType != FxType.OFF) {
                                     append(" · ")
                                     append(fxType.label)
@@ -692,8 +732,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 onTap = {
                     haptic()
                     menu = Menu.NONE
-                    keyIndex = (keyIndex + 1) % 12
+                    applyKey((keyIndex + 1) % 12)
                     persist()
+                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
                 },
                 onLongPress = { toggleMenu(Menu.KEY) },
             )
@@ -798,7 +839,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
         Text(
             text = when (menu) {
-                Menu.NONE -> "drag stick · tap = voicing · hold = reset"
+                Menu.NONE -> "drag stick · display tap = inv lock · hold = unlock"
                 Menu.KEY -> "stick ←/→ key · ↑/↓ octave · tap Key to close"
                 Menu.SOUND -> "stick ←/→ sound · ↑ fx · tap Sound to close"
                 Menu.MODE -> if (mode == PlayMode.ARP) {

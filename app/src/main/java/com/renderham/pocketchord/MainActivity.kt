@@ -308,22 +308,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     }
     var bpm by remember { mutableIntStateOf(prefs.getInt("bpm", 0)) }
     var tapStamps by remember { mutableStateOf(listOf<Long>()) }
-    var invLocks by remember {
-        mutableStateOf(
-            prefs.getString("invLocks", "")
-                .orEmpty()
-                .split(",")
-                .mapNotNull { pair ->
-                    val p = pair.split("=")
-                    if (p.size == 2) {
-                        val k = p[0].toIntOrNull()
-                        val v = p[1].toIntOrNull()
-                        if (k != null && v != null) k to v else null
-                    } else null
-                }
-                .toMap(),
-        )
-    }
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     var strumJob by remember { mutableStateOf<Job?>(null) }
@@ -352,16 +336,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .putInt("arpRate", arpRateMs)
             .putString("repeatDiv", repeatDiv.name)
             .putInt("bpm", bpm)
-            .putString(
-                "invLocks",
-                invLocks.entries.joinToString(",") { "${it.key}=${it.value}" },
-            )
             .apply()
     }
 
     fun applyKey(next: Int) {
         keyIndex = next
-        inversion = invLocks[next] ?: inversion
     }
 
     fun onTapTempo() {
@@ -700,13 +679,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                         onTap = {
                             haptic()
                             inversion = (inversion + 1) % 4
-                            invLocks = invLocks + (keyIndex to inversion)
                             persist()
                             if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
                         },
                         onLongPress = {
                             haptic()
-                            invLocks = invLocks - keyIndex
                             inversion = 0
                             persist()
                             if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
@@ -839,9 +816,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                 }
                                 append(" · ")
                                 append(ChordTheory.inversionName(inversion))
-                                if (invLocks.containsKey(keyIndex)) {
-                                    append("🔒")
-                                }
                                 if (fxType != FxType.OFF) {
                                     append(" · ")
                                     append(fxType.label)
@@ -1042,7 +1016,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
         Text(
             text = when (menu) {
-                Menu.NONE -> "drag stick · display tap = inv lock · hold = unlock"
+                Menu.NONE -> "drag stick · display tap = inv · hold = reset inv"
                 Menu.KEY -> "stick ←/→ key · ↑/↓ octave · tap Key to close"
                 Menu.SOUND -> "stick ←/→ sound · ↑ fx · ↓ env · tap Sound to close"
                 Menu.MODE -> when (mode) {

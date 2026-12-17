@@ -8,7 +8,7 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Manual inversions~~ done (tap display cycles)
 - ~~Joystick 8-way voicing + center reset~~ done (Phase 7)
 - ~~Scale selection~~ done (Maj/Min/Dor/Mix chips)
-- Smart voice leading (`V. LEAD`)
+- ~~Smart voice leading (`V.LEAD`)~~ done (Phase 8)
 - Chord Lock (pin voicing per key)
 - Voicing banks: Extended / Chromatic / Borrow / OG
 - Key menu: real octave shift done; effects-on-yellow still open
@@ -28,7 +28,8 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - FM (Wurli/Piano), sample playback, hybrid engine
 
 ## Effects
-- LPF, reverb, delay (BPM), chorus, flanger, tremolo, drive
+- ~~Delay, chorus (Sound menu ↑)~~ done (Phase 8)
+- LPF, reverb (BPM delay), flanger, tremolo, drive
 
 ## Looper / mixer
 - 6 loop tracks + metronome; transport state machine

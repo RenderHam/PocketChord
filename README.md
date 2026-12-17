@@ -2,7 +2,7 @@
 
 Android software version of the [HiChord](https://hichord.shop/) chord synthesizer: press a pad, hear a perfect chord.
 
-**Status: v0.1.0 + Phase 7 (hardware UI: joystick + menus)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
+**Status: v0.1.0 + Phase 8 (FX + voice leading)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
 
 ## Install
 
@@ -26,10 +26,10 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 | **Pads 1–7** | Hold to play diatonic chords — layout is hardware **2·4·6 / 1·3·5·7** |
 | **Joystick** | **Drag** for voicing: ↑maj/min ↗dom7 →maj7 ↘9 ↓sus4 ↙6 ←dim ↖aug · **tap knob = reset** |
 | **Key** (grey) | **Tap** = next key · **hold** = key menu (stick ←/→ key, ↑/↓ octave) |
-| **Sound** (yellow) | **Tap** = next preset · **hold** = sound menu |
+| **Sound** (yellow) | **Tap** = next preset · **hold** = sound menu (stick ←/→ sound, **↑ = fx**: Off/Delay/Chorus/Dly+Cho) |
 | **Mode** (red) | **Tap** = Play → Strum → Lead → Drone · **hold** = mode menu |
-| **Display** | Key, chord, quality, mode · **tap = cycle inversion** |
-| **Scale chips** | Maj · Min · Dor · Mix (app extra) |
+| **Display** | Key, chord, quality, mode, fx · **tap = cycle inversion** |
+| **Scale chips** | Maj · Min · Dor · Mix · **V.Lead** (smart voice leading) |
 | **Vol** | Master volume |
 
 **Strum** rolls notes ascending (~45 ms apart). **Drone** latches a chord until you play another or open a menu.

@@ -58,10 +58,12 @@ import kotlin.math.atan2
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import com.renderham.pocketchord.audio.AudioEngine
+import com.renderham.pocketchord.audio.FxType
 import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.theory.ChordTheory
 import com.renderham.pocketchord.theory.Quality
 import com.renderham.pocketchord.theory.Scale
+import com.renderham.pocketchord.theory.VoiceLead
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -186,7 +188,15 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     var heldDegrees by remember { mutableStateOf(listOf<Int>()) }
     var heldFreqs by remember { mutableStateOf(FloatArray(0)) }
     var droneFreqs by remember { mutableStateOf(FloatArray(0)) }
+    var lastMidis by remember { mutableStateOf(IntArray(0)) }
     var volume by remember { mutableFloatStateOf(prefs.getFloat("volume", 0.8f)) }
+    var fxType by remember {
+        mutableStateOf(
+            runCatching { FxType.valueOf(prefs.getString("fx", "OFF")!!) }
+                .getOrDefault(FxType.OFF),
+        )
+    }
+    var voiceLead by remember { mutableStateOf(prefs.getBoolean("vlead", true)) }
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     var strumJob by remember { mutableStateOf<Job?>(null) }
@@ -205,6 +215,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .putString("mode", mode.name)
             .putString("scale", scale.name)
             .putFloat("volume", volume)
+            .putString("fx", fxType.name)
+            .putBoolean("vlead", voiceLead)
             .apply()
     }
 
@@ -216,11 +228,12 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         heldFreqs = FloatArray(0)
         droneFreqs = FloatArray(0)
         heldDegrees = listOf<Int>()
+        lastMidis = IntArray(0)
     }
 
     fun buildTarget(): FloatArray {
         val base = 48 + octave * 12
-        val midis = when {
+        var midis = when {
             heldDegrees.isEmpty() -> return FloatArray(0)
             mode == PlayMode.LEAD -> {
                 // Monophonic: root of the (last) pressed degree
@@ -242,6 +255,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 scale = scale,
             ).map { it + (base - 48) }.toIntArray()
         }
+        if (voiceLead && mode != PlayMode.LEAD) {
+            midis = VoiceLead.choose(midis, lastMidis)
+        }
+        lastMidis = midis
         return midis.map { ChordTheory.midiToFreq(it) }.toFloatArray()
     }
 
@@ -322,7 +339,12 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     presetIndex = (presetIndex + 1) % Preset.FACTORY.size
                     persist()
                 }
-                JoyDir.C, JoyDir.N -> menu = Menu.NONE
+                JoyDir.N -> {
+                    val vals = FxType.entries
+                    fxType = vals[(fxType.ordinal + 1) % vals.size]
+                    persist()
+                }
+                JoyDir.C -> menu = Menu.NONE
                 else -> Unit
             }
             Menu.MODE -> when (dir) {
@@ -359,9 +381,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         }
     }
 
-    LaunchedEffect(presetIndex, volume) {
+    LaunchedEffect(presetIndex, volume, fxType) {
         engine.setPreset(preset)
         engine.setVolume(volume)
+        engine.setFx(fxType)
     }
 
     Column(
@@ -436,7 +459,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                 fontFamily = FontFamily.Monospace,
                             )
                             Text(
-                                text = "L/R sound · C exit",
+                                text = "L/R sound · U fx (${fxType.label}) · C exit",
                                 color = DisplayFg.copy(alpha = 0.75f),
                                 fontSize = 12.sp,
                                 fontFamily = FontFamily.Monospace,
@@ -495,7 +518,15 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                             fontFamily = FontFamily.Monospace,
                         )
                         Text(
-                            text = "${mode.label} · ${ChordTheory.inversionName(inversion)}",
+                            text = buildString {
+                                append(mode.label)
+                                append(" · ")
+                                append(ChordTheory.inversionName(inversion))
+                                if (fxType != FxType.OFF) {
+                                    append(" · ")
+                                    append(fxType.label)
+                                }
+                            },
                             color = DisplayFg.copy(alpha = 0.75f),
                             fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace,
@@ -570,7 +601,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // —— Scale chips (app extra; kept from user request) ——
+        // —— Scale chips + V.LEAD ——
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -604,6 +635,31 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     )
                 }
             }
+            Box(
+                modifier = Modifier
+                    .weight(1.15f)
+                    .height(30.dp)
+                    .background(
+                        color = if (voiceLead) Ink else Cream,
+                        shape = RoundedCornerShape(8.dp),
+                    )
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = {
+                            haptic()
+                            voiceLead = !voiceLead
+                            persist()
+                        })
+                    }
+                    .semantics { contentDescription = "Voice leading toggle" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "V.Lead",
+                    fontSize = 12.sp,
+                    fontWeight = if (voiceLead) FontWeight.Bold else FontWeight.Medium,
+                    color = if (voiceLead) Color.White else Ink,
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -612,7 +668,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             text = when (menu) {
                 Menu.NONE -> "drag stick · tap = voicing · hold = reset"
                 Menu.KEY -> "stick ←/→ key · ↑/↓ octave · tap Key to close"
-                Menu.SOUND -> "stick ←/→ sound · tap Sound to close"
+                Menu.SOUND -> "stick ←/→ sound · ↑ fx · tap Sound to close"
                 Menu.MODE -> "stick ←/→ mode · tap Mode to close"
             },
             fontSize = 11.sp,

@@ -14,6 +14,7 @@ class AudioEngine(
     maxVoices: Int = 6,
 ) {
     private val synth = SynthCore(sampleRate, maxVoices)
+    val fx = FxProcessor(sampleRate)
     private var track: AudioTrack? = null
     private var renderThread: Thread? = null
     @Volatile private var running = false
@@ -49,6 +50,7 @@ class AudioEngine(
             val buf = FloatArray(sampleRate / 20) // 50 ms
             while (running) {
                 synth.render(buf)
+                fx.process(buf)
                 t.write(buf, 0, buf.size, AudioTrack.WRITE_BLOCKING)
             }
         }
@@ -73,6 +75,11 @@ class AudioEngine(
 
     fun setPreset(preset: Preset) {
         synth.preset = preset
+    }
+
+    fun setFx(type: FxType) {
+        fx.type = type
+        fx.reset()
     }
 
     /** Master volume 0..1 (AudioTrack gain). */

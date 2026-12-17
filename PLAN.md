@@ -1,6 +1,6 @@
 # PLAN.md — PocketChord (Android HiChord)
 
-Status: **v0.1.0 + Phase 5–7 (harmony, scales, hardware UI) — CI green** · Companion to `AGENTS.md`
+Status: **v0.1.0 + Phase 5–8 (harmony, scales, hardware UI, FX + voice lead) — CI green** · Companion to `AGENTS.md`
 
 ## 1. What we're building
 
@@ -109,5 +109,6 @@ Looper · drum machine · sampler/vocoder · MIDI/USB · 28 instruments · all 1
 2. ~~Harmony cluster~~ done (Phase 5: 6th, slash, inversions)
 3. ~~Scales + strum~~ done (Phase 6)
 4. ~~Hardware-faithful UI~~ done (Phase 7: joystick, menus, pad 2·4·6/1·3·5·7, modes Play/Strum/Lead/Drone)
-5. Next candidates from [`docs/backlog.md`](docs/backlog.md) — **smart voice leading** or **effects** (delay/chorus/reverb) change play feel most
-6. Optional: signed release, audio-focus API
+5. ~~Effects + voice leading~~ done (Phase 8: Delay/Chorus via Sound ↑, V.LEAD chip)
+6. Next from [`docs/backlog.md`](docs/backlog.md) — **Arp mode** or **reverb/LPF**
+7. Optional: signed release, audio-focus API

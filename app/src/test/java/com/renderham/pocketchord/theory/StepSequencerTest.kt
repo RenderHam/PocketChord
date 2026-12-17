@@ -31,10 +31,13 @@ class StepSequencerTest {
     @Test
     fun writeRejectsInvalidDegree() {
         val seq = StepSequencer(8)
-        assertFalse(seq.write(0))
         assertFalse(seq.write(8))
         assertFalse(seq.write(-1))
         assertEquals(0, seq.filledSteps())
+        // 0 is a valid explicit rest
+        assertTrue(seq.write(0))
+        assertEquals(0, seq.filledSteps())
+        assertEquals(1, seq.writePos)
     }
 
     @Test

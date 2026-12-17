@@ -26,10 +26,10 @@ class StepSequencer(val length: Int = 8) {
         playing = false
     }
 
-    /** Write [degree] (1..7) at the cursor and advance. No-op if playing or degree invalid. */
+    /** Write [degree] at the cursor and advance (0 = rest, 1..7 = degree). No-op if playing. */
     fun write(degree: Int): Boolean {
         if (playing) return false
-        if (degree !in 1..7) return false
+        if (degree !in 0..7) return false
         steps[writePos] = degree
         writePos = (writePos + 1) % length
         return true

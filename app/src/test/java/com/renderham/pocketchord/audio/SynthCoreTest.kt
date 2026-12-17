@@ -304,4 +304,49 @@ class SynthCoreTest {
         val first = env.next()
         assertTrue("first=$first", first < 0.1f)
     }
+
+    @Test
+    fun touchEnvelopePeakDoesNotBurstAboveSustain() {
+        val touch = EnvelopePreset.TOUCH
+        val env = AdsrEnvelope(
+            sampleRate = 44_100,
+            attack = touch.attack,
+            decay = touch.decay,
+            sustain = touch.sustain,
+            release = touch.release,
+            peak = touch.peak,
+        )
+        env.noteOnFromZero()
+        var maxLevel = 0f
+        // Run through attack + decay (well past 8 ms attack + 120 ms decay)
+        repeat(44_100 / 4) { maxLevel = maxOf(maxLevel, env.next()) }
+        // Peak must stay near the preset peak, not jump to 1.0 vs sustain 0.55
+        assertTrue("max=$maxLevel", maxLevel <= touch.peak + 0.02f)
+        assertTrue("ratio", maxLevel / touch.sustain < 1.5f)
+        // After decay, level settles at sustain
+        assertEquals(touch.sustain, env.level, 0.02f)
+    }
+
+    @Test
+    fun heldChordLevelStaysNearSustainNotPeak() {
+        val synth = SynthCore(sampleRate = 44_100, maxVoices = 4)
+        // Force TOUCH via override (same as UI default)
+        synth.envelopeOverride = EnvelopePreset.TOUCH
+        val notes = floatArrayOf(220f, 277.18f, 329.63f)
+        notes.forEach { synth.noteOn(it) }
+        val burst = FloatArray(256) // ~6 ms — attack peak region
+        synth.render(burst)
+        val burstPeak = burst.maxOf { abs(it) }
+        // Hold well past decay to sustain
+        val held = FloatArray(44_100) // 1 s
+        synth.render(held)
+        val heldRms = kotlin.math.sqrt(held.map { it * it }.average().toFloat())
+        val burstRms = kotlin.math.sqrt(burst.map { it * it }.average().toFloat())
+        // Burst should not be a large multiple of held energy
+        assertTrue(
+            "burstRms=$burstRms heldRms=$heldRms",
+            burstRms < heldRms * 2.2f,
+        )
+        assertTrue(burstPeak <= 1f)
+    }
 }

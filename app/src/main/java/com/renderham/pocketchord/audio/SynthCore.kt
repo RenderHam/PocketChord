@@ -65,11 +65,14 @@ class SynthCore(
             v.env.decay = e.decay
             v.env.sustain = e.sustain
             v.env.release = e.release
+            v.env.peak = e.peak
         } else {
             v.env.attack = preset.attack
             v.env.decay = preset.decay
             v.env.sustain = preset.sustain
             v.env.release = preset.release
+            // Cap attack peak near sustain so factory presets cannot burst either.
+            v.env.peak = minOf(1f, preset.sustain + 0.25f)
         }
     }
 

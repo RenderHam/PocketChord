@@ -3,6 +3,9 @@ package com.renderham.pocketchord.audio
 /**
  * Linear ADSR envelope. Stages: IDLE → ATTACK → DECAY → SUSTAIN → (noteOff) RELEASE → IDLE.
  * All times are seconds. Sample-rate fixed at construction.
+ *
+ * [peak] is the attack ceiling (usually 1.0). Keep peak close to [sustain]
+ * for pad-like curves — a full-scale peak into low sustain is an audible burst.
  */
 class AdsrEnvelope(
     private val sampleRate: Int,
@@ -10,6 +13,7 @@ class AdsrEnvelope(
     var decay: Float = 0.08f,
     var sustain: Float = 0.7f,
     var release: Float = 0.15f,
+    var peak: Float = 1f,
 ) {
     enum class Stage { IDLE, ATTACK, DECAY, SUSTAIN, RELEASE }
 
@@ -22,10 +26,14 @@ class AdsrEnvelope(
     var level: Float = 0f
         private set
 
+    private val attackTarget get() = peak.coerceIn(sustain, 1f)
     private val attackStep
-        get() = 1f / (attack.coerceAtLeast(minAttackSec) * sampleRate).coerceAtLeast(1f)
-    private val decayStep get() = (1f - sustain) / (decay * sampleRate).coerceAtLeast(1f)
-    private val releaseStep get() = sustain / (release * sampleRate).coerceAtLeast(1f)
+        get() = attackTarget / (attack.coerceAtLeast(minAttackSec) * sampleRate).coerceAtLeast(1f)
+    private val decayStep
+        get() = (attackTarget - sustain).coerceAtLeast(0f) /
+            (decay * sampleRate).coerceAtLeast(1f)
+    private val releaseStep
+        get() = sustain / (release * sampleRate).coerceAtLeast(1f)
 
     fun noteOn() {
         stage = Stage.ATTACK
@@ -46,12 +54,13 @@ class AdsrEnvelope(
 
     /** Advances one sample; returns level 0..1. */
     fun next(): Float {
+        val target = attackTarget
         when (stage) {
             Stage.IDLE -> level = 0f
             Stage.ATTACK -> {
                 level += attackStep
-                if (level >= 1f) {
-                    level = 1f
+                if (level >= target) {
+                    level = target
                     stage = Stage.DECAY
                 }
             }

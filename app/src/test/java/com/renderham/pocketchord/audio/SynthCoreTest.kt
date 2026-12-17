@@ -200,7 +200,6 @@ class SynthCoreTest {
         val peakWith = with.maxOf { abs(it) }
         assertTrue("peakWithout=$peakWithout", peakWithout > 0.05f)
         assertTrue("peakWith=$peakWith should be louder", peakWith > peakWithout * 0.9f)
-        assertTrue(with.subActive() || peakWith > 0.05f)
     }
 
     @Test

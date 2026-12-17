@@ -72,6 +72,7 @@ import com.renderham.pocketchord.audio.VoicingBank
 import com.renderham.pocketchord.theory.ChordTheory
 import com.renderham.pocketchord.theory.Quality
 import com.renderham.pocketchord.theory.Scale
+import com.renderham.pocketchord.theory.StepSequencer
 import com.renderham.pocketchord.theory.VoiceLead
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -96,6 +97,7 @@ enum class PlayMode(val label: String) {
     ARP("Arp"),
     DRONE("Drone"),
     REPEAT("Repeat"),
+    SEQ("Seq"),
 }
 
 /** Clock subdivisions for Repeat mode (beats per step = quarter-note multiples). */
@@ -313,6 +315,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     var strumJob by remember { mutableStateOf<Job?>(null) }
     var arpJob by remember { mutableStateOf<Job?>(null) }
     var repeatJob by remember { mutableStateOf<Job?>(null) }
+    var seqJob by remember { mutableStateOf<Job?>(null) }
+    val sequencer = remember { StepSequencer(length = 8) }
+    var seqTick by remember { mutableIntStateOf(0) } // UI refresh counter while playing
     val preset = Preset.FACTORY[presetIndex]
 
     fun haptic() {
@@ -365,6 +370,65 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         repeatJob = null
     }
 
+    fun stopSeq() {
+        seqJob?.cancel()
+        seqJob = null
+        sequencer.stop()
+        heldFreqs.forEach { engine.noteOff(it) }
+        heldFreqs = FloatArray(0)
+    }
+
+    fun seqStepMs(): Int {
+        val clockBpm = if (bpm > 0) bpm else 120
+        return TapTempo.subdivisionMs(clockBpm, 0.5f) // eighth notes
+    }
+
+    fun freqsForDegree(degree: Int): FloatArray {
+        val base = 48 + octave * 12
+        val midis = ChordTheory.chordMidis(
+            keyIndex, degree, quality,
+            baseMidi = base, inversion = inversion, scale = scale,
+        )
+        return midis.map { ChordTheory.midiToFreq(it) }.toFloatArray()
+    }
+
+    fun startSeqPlayback() {
+        stopSeq()
+        if (!sequencer.togglePlay()) {
+            seqTick++
+            return
+        }
+        if (!sequencer.isNotEmpty()) {
+            sequencer.stop()
+            seqTick++
+            return
+        }
+        seqTick++
+        heldFreqs.forEach { engine.noteOff(it) }
+        heldFreqs = FloatArray(0)
+        val stepMs = seqStepMs().toLong()
+        seqJob = scope.launch {
+            while (true) {
+                val degree = sequencer.advance()
+                seqTick++
+                if (degree in 1..7) {
+                    val chord = freqsForDegree(degree)
+                    chord.forEach { engine.noteOn(it) }
+                    delay(stepMs)
+                    chord.forEach { engine.noteOff(it) }
+                } else {
+                    delay(stepMs)
+                }
+            }
+        }
+    }
+
+    fun stopSeqPlayback() {
+        sequencer.stop()
+        stopSeq()
+        seqTick++
+    }
+
     fun startArp(notes: FloatArray) {
         stopArp()
         if (notes.isEmpty()) return
@@ -409,6 +473,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         strumJob = null
         stopArp()
         stopRepeat()
+        stopSeq()
         heldFreqs.forEach { engine.noteOff(it) }
         droneFreqs.forEach { engine.noteOff(it) }
         heldFreqs = FloatArray(0)
@@ -455,6 +520,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         if (mode == PlayMode.ARP) {
             stopArp()
             stopRepeat()
+            stopSeq()
             heldFreqs.forEach { engine.noteOff(it) }
             heldFreqs = FloatArray(0)
             val target = buildTarget()
@@ -467,12 +533,27 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         if (mode == PlayMode.REPEAT) {
             stopRepeat()
             stopArp()
+            stopSeq()
             heldFreqs.forEach { engine.noteOff(it) }
             heldFreqs = FloatArray(0)
             val target = buildTarget()
             if (target.isEmpty()) return
             heldFreqs = target
             startRepeat(target)
+            return
+        }
+
+        if (mode == PlayMode.SEQ) {
+            // Playback owns the audio clock; live pads only preview when stopped.
+            stopArp()
+            stopRepeat()
+            if (sequencer.playing) return
+            val target = buildTarget()
+            val toStop = heldFreqs.filter { f -> target.none { it == f } }
+            val toStart = target.filter { f -> heldFreqs.none { it == f } }
+            toStop.forEach { engine.noteOff(it) }
+            heldFreqs = target
+            toStart.forEach { engine.noteOn(it) }
             return
         }
 
@@ -514,7 +595,12 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         if (degree in heldDegrees) return
         haptic()
         if (menu != Menu.NONE) menu = Menu.NONE
+        val firstPad = heldDegrees.isEmpty()
         heldDegrees = heldDegrees + degree
+        if (mode == PlayMode.SEQ && firstPad && !sequencer.playing) {
+            sequencer.write(degree)
+            seqTick++
+        }
         refreshVoicing()
     }
 
@@ -576,27 +662,43 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     persist()
                 }
                 JoyDir.N -> {
-                    if (mode == PlayMode.ARP) {
-                        arpRateMs = (arpRateMs - 20).coerceAtLeast(50)
-                        persist()
-                        if (heldDegrees.isNotEmpty()) refreshVoicing()
-                    } else if (mode == PlayMode.REPEAT) {
-                        val vals = RepeatDiv.entries
-                        repeatDiv = vals[(repeatDiv.ordinal + vals.size - 1) % vals.size]
-                        persist()
-                        if (heldDegrees.isNotEmpty()) refreshVoicing()
+                    when (mode) {
+                        PlayMode.ARP -> {
+                            arpRateMs = (arpRateMs - 20).coerceAtLeast(50)
+                            persist()
+                            if (heldDegrees.isNotEmpty()) refreshVoicing()
+                        }
+                        PlayMode.REPEAT -> {
+                            val vals = RepeatDiv.entries
+                            repeatDiv = vals[(repeatDiv.ordinal + vals.size - 1) % vals.size]
+                            persist()
+                            if (heldDegrees.isNotEmpty()) refreshVoicing()
+                        }
+                        PlayMode.SEQ -> {
+                            if (sequencer.playing) stopSeqPlayback() else startSeqPlayback()
+                        }
+                        else -> Unit
                     }
                 }
                 JoyDir.S -> {
-                    if (mode == PlayMode.ARP) {
-                        arpRateMs = (arpRateMs + 20).coerceAtMost(500)
-                        persist()
-                        if (heldDegrees.isNotEmpty()) refreshVoicing()
-                    } else if (mode == PlayMode.REPEAT) {
-                        val vals = RepeatDiv.entries
-                        repeatDiv = vals[(repeatDiv.ordinal + 1) % vals.size]
-                        persist()
-                        if (heldDegrees.isNotEmpty()) refreshVoicing()
+                    when (mode) {
+                        PlayMode.ARP -> {
+                            arpRateMs = (arpRateMs + 20).coerceAtMost(500)
+                            persist()
+                            if (heldDegrees.isNotEmpty()) refreshVoicing()
+                        }
+                        PlayMode.REPEAT -> {
+                            val vals = RepeatDiv.entries
+                            repeatDiv = vals[(repeatDiv.ordinal + 1) % vals.size]
+                            persist()
+                            if (heldDegrees.isNotEmpty()) refreshVoicing()
+                        }
+                        PlayMode.SEQ -> {
+                            stopSeqPlayback()
+                            sequencer.clear()
+                            seqTick++
+                        }
+                        else -> Unit
                     }
                 }
                 JoyDir.C -> menu = Menu.NONE
@@ -634,6 +736,19 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     // Re-gate Repeat when the clock or subdivision changes while a chord is held.
     LaunchedEffect(bpm, repeatDiv) {
         if (mode == PlayMode.REPEAT && heldDegrees.isNotEmpty()) refreshVoicing()
+    }
+
+    // Restart sequencer on the new clock without losing the pattern.
+    LaunchedEffect(bpm) {
+        if (mode == PlayMode.SEQ && sequencer.playing) {
+            startSeqPlayback()
+        }
+    }
+
+    DisposableEffect(mode) {
+        onDispose {
+            if (mode != PlayMode.SEQ) stopSeqPlayback()
+        }
     }
 
     DisposableEffect(engine) {
@@ -743,6 +858,12 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                             append(" ")
                                             append(repeatDiv.label)
                                         }
+                                        PlayMode.SEQ -> {
+                                            @Suppress("UNUSED_EXPRESSION") seqTick
+                                            append(" ")
+                                            if (sequencer.playing) append("▶ ")
+                                            append(sequencer.patternLabel())
+                                        }
                                         else -> Unit
                                     }
                                 },
@@ -755,6 +876,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                 text = when (mode) {
                                     PlayMode.ARP -> "L/R mode · U/D rate · C exit"
                                     PlayMode.REPEAT -> "L/R mode · U/D div · C exit"
+                                    PlayMode.SEQ -> "L/R mode · U play · D clear · C exit"
                                     else -> "L/R mode · C exit"
                                 },
                                 color = DisplayFg.copy(alpha = 0.75f),
@@ -811,6 +933,12 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                     PlayMode.REPEAT -> {
                                         append(" ")
                                         append(repeatDiv.label)
+                                    }
+                                    PlayMode.SEQ -> {
+                                        @Suppress("UNUSED_EXPRESSION") seqTick
+                                        append(" ")
+                                        if (sequencer.playing) append("▶")
+                                        append(sequencer.patternLabel())
                                     }
                                     else -> Unit
                                 }
@@ -1022,6 +1150,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 Menu.MODE -> when (mode) {
                     PlayMode.ARP -> "stick ←/→ mode · ↑/↓ rate · tap Mode to close"
                     PlayMode.REPEAT -> "stick ←/→ mode · ↑/↓ div · tap Mode to close"
+                    PlayMode.SEQ -> "stick ←/→ mode · ↑ play · ↓ clear · tap Mode to close"
                     else -> "stick ←/→ mode · tap Mode to close"
                 }
             },

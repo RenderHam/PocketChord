@@ -27,8 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -70,7 +68,21 @@ private val DisplayFg = Color(0xFF7DFCA8)
 private val GreyBtn = Color(0xFF9AA0A6)
 private val YellowBtn = Color(0xFFF0B90B)
 private val RedBtn = Color(0xFFE2574C)
-private val BlueBtn = Color(0xFF5B7CFA)
+private val JoyBg = Color(0xFFD8D4CC)
+
+/** Top-level play modes (hardware Mode menu). */
+enum class PlayMode(val label: String) {
+    PLAY("Play"),
+    STRUM("Strum"),
+    LEAD("Lead"),
+    DRONE("Drone"),
+}
+
+/** Transient menus opened by the three colored buttons; joystick then navigates. */
+enum class Menu { NONE, KEY, SOUND, MODE }
+
+/** Joystick 8-way + center. */
+enum class JoyDir { NW, N, NE, W, C, E, SW, S, SE }
 
 class MainActivity : ComponentActivity() {
     private var engine: AudioEngine? = null
@@ -105,42 +117,42 @@ private fun chordLabel(key: Int, degree: Int, quality: Quality, scale: Scale): S
     val suffix = when (quality) {
         Quality.DEFAULT -> when (scale) {
             Scale.MAJOR -> when (degree) {
-                2, 3, 6 -> "m"
-                7 -> "°"
-                else -> ""
+                2, 3, 6 -> "m"; 7 -> "°"; else -> ""
             }
             Scale.MINOR -> when (degree) {
-                1, 4, 5 -> "m"
-                2 -> "°"
-                else -> ""
+                1, 4, 5 -> "m"; 2 -> "°"; else -> ""
             }
             Scale.DORIAN -> when (degree) {
-                1, 4, 5 -> "m"
-                6 -> "°"
-                else -> ""
+                1, 4, 5 -> "m"; 6 -> "°"; else -> ""
             }
             Scale.MIXOLYDIAN -> when (degree) {
-                2, 5, 6 -> "m"
-                3 -> "°"
-                else -> ""
+                2, 5, 6 -> "m"; 3 -> "°"; else -> ""
             }
         }
-        Quality.MAJOR -> ""
-        Quality.MINOR -> "m"
-        Quality.DOM7 -> "7"
-        Quality.MAJ7 -> "maj7"
-        Quality.NINE -> "9"
-        Quality.SUS4 -> "sus4"
-        Quality.SIXTH -> "6"
-        Quality.DIM -> "°"
-        Quality.AUG -> "+"
+        Quality.MAJOR -> ""; Quality.MINOR -> "m"; Quality.DOM7 -> "7"
+        Quality.MAJ7 -> "maj7"; Quality.NINE -> "9"; Quality.SUS4 -> "sus4"
+        Quality.SIXTH -> "6"; Quality.DIM -> "°"; Quality.AUG -> "+"
     }
     return root + suffix
+}
+
+/** Joystick direction → quality (Default bank from the official manual). */
+private fun qualityForDir(dir: JoyDir, current: Quality): Quality = when (dir) {
+    JoyDir.NW -> Quality.AUG
+    JoyDir.N -> if (current == Quality.MINOR) Quality.MAJOR else Quality.MINOR // Maj/Min flip
+    JoyDir.NE -> Quality.DOM7
+    JoyDir.E -> Quality.MAJ7
+    JoyDir.SE -> Quality.NINE
+    JoyDir.S -> Quality.SUS4
+    JoyDir.SW -> Quality.SIXTH
+    JoyDir.W -> Quality.DIM
+    JoyDir.C -> Quality.DEFAULT
 }
 
 @Composable
 fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences) {
     var keyIndex by remember { mutableIntStateOf(prefs.getInt("key", 0)) }
+    var octave by remember { mutableIntStateOf(prefs.getInt("octave", 0).coerceIn(-1, 1)) }
     var quality by remember {
         mutableStateOf(
             runCatching { Quality.valueOf(prefs.getString("quality", "DEFAULT")!!) }
@@ -150,17 +162,24 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     var presetIndex by remember {
         mutableIntStateOf(prefs.getInt("preset", 0).coerceIn(0, Preset.FACTORY.lastIndex))
     }
-    var heldDegrees by remember { mutableStateOf(listOf<Int>()) }
-    var inversion by remember { mutableIntStateOf(0) }
-    var heldFreqs by remember { mutableStateOf(FloatArray(0)) }
-    var volume by remember { mutableFloatStateOf(prefs.getFloat("volume", 0.8f)) }
+    var mode by remember {
+        mutableStateOf(
+            runCatching { PlayMode.valueOf(prefs.getString("mode", "PLAY")!!) }
+                .getOrDefault(PlayMode.PLAY),
+        )
+    }
+    var menu by remember { mutableStateOf(Menu.NONE) }
     var scale by remember {
         mutableStateOf(
             runCatching { Scale.valueOf(prefs.getString("scale", "MAJOR")!!) }
                 .getOrDefault(Scale.MAJOR),
         )
     }
-    var strum by remember { mutableStateOf(prefs.getBoolean("strum", false)) }
+    var inversion by remember { mutableIntStateOf(0) }
+    var heldDegrees by remember { mutableStateOf(listOf<Int>()) }
+    var heldFreqs by remember { mutableStateOf(FloatArray(0)) }
+    var droneFreqs by remember { mutableStateOf(FloatArray(0)) }
+    var volume by remember { mutableFloatStateOf(prefs.getFloat("volume", 0.8f)) }
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     var strumJob by remember { mutableStateOf<Job?>(null) }
@@ -173,56 +192,83 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     fun persist() {
         prefs.edit()
             .putInt("key", keyIndex)
+            .putInt("octave", octave)
             .putString("quality", quality.name)
             .putInt("preset", presetIndex)
-            .putFloat("volume", volume)
+            .putString("mode", mode.name)
             .putString("scale", scale.name)
-            .putBoolean("strum", strum)
+            .putFloat("volume", volume)
             .apply()
     }
 
-    fun releaseAll() {
+    fun stopAllAudio() {
         strumJob?.cancel()
         strumJob = null
         heldFreqs.forEach { engine.noteOff(it) }
+        droneFreqs.forEach { engine.noteOff(it) }
         heldFreqs = FloatArray(0)
+        droneFreqs = FloatArray(0)
         heldDegrees = listOf<Int>()
+    }
+
+    fun buildTarget(): FloatArray {
+        val base = 48 + octave * 12
+        val midis = when {
+            heldDegrees.isEmpty() -> return FloatArray(0)
+            mode == PlayMode.LEAD -> {
+                // Monophonic: root of the (last) pressed degree
+                val d = heldDegrees.last()
+                intArrayOf(ChordTheory.chordMidis(keyIndex, d, quality, baseMidi = base, inversion = 0, scale = scale).first())
+            }
+            heldDegrees.size == 1 -> {
+                ChordTheory.chordMidis(
+                    keyIndex, heldDegrees.first(), quality,
+                    baseMidi = base, inversion = inversion, scale = scale,
+                )
+            }
+            else -> ChordTheory.slashMidis(
+                key = keyIndex,
+                bassDegree = heldDegrees.first(),
+                upperDegree = heldDegrees.last(),
+                quality = quality,
+                inversion = inversion,
+                scale = scale,
+            ).map { it + (base - 48) }.toIntArray()
+        }
+        return midis.map { ChordTheory.midiToFreq(it) }.toFloatArray()
     }
 
     fun refreshVoicing() {
         strumJob?.cancel()
         strumJob = null
-        val target = when {
-            heldDegrees.isEmpty() -> FloatArray(0)
-            heldDegrees.size == 1 -> {
-                val d = heldDegrees.first()
-                ChordTheory.chordMidis(keyIndex, d, quality, inversion = inversion, scale = scale)
-                    .map { ChordTheory.midiToFreq(it) }
-                    .toFloatArray()
-            }
-            else -> {
-                ChordTheory.slashMidis(
-                    key = keyIndex,
-                    bassDegree = heldDegrees.first(),
-                    upperDegree = heldDegrees.last(),
-                    quality = quality,
-                    inversion = inversion,
-                    scale = scale,
-                ).map { ChordTheory.midiToFreq(it) }
-                    .toFloatArray()
-            }
+
+        if (mode == PlayMode.DRONE) {
+            // Latch: new chord replaces drone; release does not stop audio.
+            val target = buildTarget()
+            if (target.isEmpty()) return
+            droneFreqs.forEach { engine.noteOff(it) }
+            heldFreqs.forEach { engine.noteOff(it) }
+            target.forEach { engine.noteOn(it) }
+            droneFreqs = target
+            heldFreqs = target
+            return
         }
+
+        val target = buildTarget()
         val toStop = heldFreqs.filter { f -> target.none { it == f } }
         val toStart = target.filter { f -> heldFreqs.none { it == f } }
         toStop.forEach { engine.noteOff(it) }
         heldFreqs = target
+
         when {
             toStart.isEmpty() -> Unit
-            strum && toStart.size > 1 -> {
+            mode == PlayMode.STRUM && toStart.size > 1 -> {
+                // Ascending roll — audible guitar-style strum
+                val sorted = toStart.sorted()
                 strumJob = scope.launch {
-                    for (f in toStart) {
+                    for (f in sorted) {
                         engine.noteOn(f)
-                        delay(12)
+                        delay(45)
                     }
                 }
             }
@@ -233,6 +279,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     fun pressDegree(degree: Int) {
         if (degree in heldDegrees) return
         haptic()
+        if (menu != Menu.NONE) menu = Menu.NONE
         heldDegrees = heldDegrees + degree
         refreshVoicing()
     }
@@ -240,7 +287,69 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     fun releaseDegree(degree: Int) {
         if (degree !in heldDegrees) return
         heldDegrees = heldDegrees - degree
+        if (mode == PlayMode.DRONE) {
+            // keep latched sound; only rebuild if other pads still held
+            if (heldDegrees.isNotEmpty()) refreshVoicing()
+            return
+        }
         refreshVoicing()
+    }
+
+    fun onJoy(dir: JoyDir) {
+        haptic()
+        when (menu) {
+            Menu.KEY -> when (dir) {
+                JoyDir.W -> keyIndex = (keyIndex + 11) % 12
+                JoyDir.E -> keyIndex = (keyIndex + 1) % 12
+                JoyDir.N -> octave = (octave + 1).coerceAtMost(1)
+                JoyDir.S -> octave = (octave - 1).coerceAtLeast(-1)
+                JoyDir.C -> menu = Menu.NONE
+                else -> Unit
+            }
+            Menu.SOUND -> when (dir) {
+                JoyDir.W -> {
+                    presetIndex = (presetIndex + Preset.FACTORY.size - 1) % Preset.FACTORY.size
+                    persist()
+                }
+                JoyDir.E -> {
+                    presetIndex = (presetIndex + 1) % Preset.FACTORY.size
+                    persist()
+                }
+                JoyDir.C, JoyDir.N -> menu = Menu.NONE
+                else -> Unit
+            }
+            Menu.MODE -> when (dir) {
+                JoyDir.W -> {
+                    val vals = PlayMode.entries
+                    mode = vals[(mode.ordinal + vals.size - 1) % vals.size]
+                    stopAllAudio()
+                    persist()
+                }
+                JoyDir.E -> {
+                    val vals = PlayMode.entries
+                    mode = vals[(mode.ordinal + 1) % vals.size]
+                    stopAllAudio()
+                    persist()
+                }
+                JoyDir.C -> menu = Menu.NONE
+                else -> Unit
+            }
+            Menu.NONE -> {
+                quality = qualityForDir(dir, quality)
+                persist()
+                if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
+                if (mode == PlayMode.DRONE && droneFreqs.isNotEmpty()) refreshVoicing()
+            }
+        }
+    }
+
+    fun toggleMenu(m: Menu) {
+        haptic()
+        menu = if (menu == m) Menu.NONE else m
+        if (menu != Menu.NONE) {
+            // opening a menu stops drone latch so navigation is predictable
+            if (mode == PlayMode.DRONE) stopAllAudio()
+        }
     }
 
     LaunchedEffect(presetIndex, volume) {
@@ -253,10 +362,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .fillMaxSize()
             .background(Shell)
             .windowInsetsPadding(WindowInsets.systemBars)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // —— Header ——
+        // —— Header: logo + speaker ——
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -264,23 +373,29 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         ) {
             Text(
                 text = "HiChord",
-                fontSize = 20.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.SansSerif,
                 color = Ink,
             )
-            SpeakerGrill(modifier = Modifier.size(56.dp))
+            SpeakerGrill(modifier = Modifier.size(44.dp))
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
-        // —— OLED display ——
+        // —— OLED ——
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(72.dp)
+                .height(68.dp)
                 .background(DisplayBg, RoundedCornerShape(10.dp))
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = {
+                        haptic()
+                        inversion = (inversion + 1) % 4
+                    })
+                },
             contentAlignment = Alignment.CenterStart,
         ) {
             Row(
@@ -289,55 +404,110 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
-                    Text(
-                        text = ChordTheory.keyName(keyIndex),
-                        color = DisplayFg,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                    Text(
-                        text = when {
-                            heldDegrees.size >= 2 -> {
-                                val bass = chordLabel(keyIndex, heldDegrees.first(), Quality.DEFAULT, scale)
-                                val upper = chordLabel(keyIndex, heldDegrees.last(), quality, scale)
-                                "$upper/$bass · ${ChordTheory.inversionName(inversion)}"
-                            }
-                            heldDegrees.size == 1 -> {
-                                val d = heldDegrees.first()
-                                "chord $d · ${chordLabel(keyIndex, d, quality, scale)} · ${ChordTheory.inversionName(inversion)}"
-                            }
-                            else -> "hold a pad"
-                        },
-                        color = DisplayFg.copy(alpha = 0.75f),
-                        fontSize = 13.sp,
-                        fontFamily = FontFamily.Monospace,
-                    )
+                    when (menu) {
+                        Menu.KEY -> {
+                            Text(
+                                text = "KEY ${ChordTheory.keyName(keyIndex)}",
+                                color = DisplayFg,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                            Text(
+                                text = "L/R key · U/D oct ${if (octave >= 0) "+" else ""}$octave",
+                                color = DisplayFg.copy(alpha = 0.75f),
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        }
+                        Menu.SOUND -> {
+                            Text(
+                                text = preset.name.uppercase(),
+                                color = DisplayFg,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                            Text(
+                                text = "L/R sound · C exit",
+                                color = DisplayFg.copy(alpha = 0.75f),
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        }
+                        Menu.MODE -> {
+                            Text(
+                                text = mode.label.uppercase(),
+                                color = DisplayFg,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                            Text(
+                                text = "L/R mode · C exit",
+                                color = DisplayFg.copy(alpha = 0.75f),
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        }
+                        Menu.NONE -> {
+                            Text(
+                                text = ChordTheory.keyName(keyIndex),
+                                color = DisplayFg,
+                                fontSize = 28.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                            Text(
+                                text = when {
+                                    heldDegrees.size >= 2 -> {
+                                        val bass = chordLabel(keyIndex, heldDegrees.first(), Quality.DEFAULT, scale)
+                                        val upper = chordLabel(keyIndex, heldDegrees.last(), quality, scale)
+                                        "$upper/$bass"
+                                    }
+                                    heldDegrees.size == 1 -> {
+                                        val d = heldDegrees.first()
+                                        chordLabel(keyIndex, d, quality, scale)
+                                    }
+                                    else -> "press a chord"
+                                },
+                                color = DisplayFg.copy(alpha = 0.75f),
+                                fontSize = 13.sp,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        }
+                    }
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = "${quality.name} · ${scale.label}",
-                        color = DisplayFg,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                    Text(
-                        text = buildString {
-                            append(preset.name)
-                            if (strum) append(" · STR")
-                        },
-                        color = DisplayFg.copy(alpha = 0.75f),
-                        fontSize = 13.sp,
-                        fontFamily = FontFamily.Monospace,
-                    )
+                    if (menu == Menu.NONE) {
+                        Text(
+                            text = "${quality.name} · ${scale.label}",
+                            color = DisplayFg,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                        Text(
+                            text = "${mode.label} · ${ChordTheory.inversionName(inversion)}",
+                            color = DisplayFg.copy(alpha = 0.75f),
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    } else {
+                        Text(
+                            text = scale.label,
+                            color = DisplayFg.copy(alpha = 0.6f),
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
-        // —— Function keys (min 48dp touch targets) ——
+        // —— 3 hardware menu buttons: Key · Sound · Mode ——
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -347,54 +517,32 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 value = ChordTheory.keyName(keyIndex),
                 color = GreyBtn,
                 textColor = Ink,
+                active = menu == Menu.KEY,
                 modifier = Modifier.weight(1f),
-            ) {
-                haptic(); releaseAll()
-                keyIndex = (keyIndex + 1) % 12
-                persist()
-            }
+            ) { toggleMenu(Menu.KEY) }
             FnKey(
                 label = "Sound",
                 value = preset.name,
                 color = YellowBtn,
                 textColor = Ink,
+                active = menu == Menu.SOUND,
                 modifier = Modifier.weight(1f),
-            ) {
-                haptic(); releaseAll()
-                presetIndex = (presetIndex + 1) % Preset.FACTORY.size
-                persist()
-            }
+            ) { toggleMenu(Menu.SOUND) }
             FnKey(
-                label = "Quality",
-                value = quality.name,
-                color = BlueBtn,
-                textColor = Color.White,
-                modifier = Modifier.weight(1f),
-            ) {
-                haptic(); releaseAll()
-                val all = Quality.entries
-                quality = all[(all.indexOf(quality) + 1) % all.size]
-                persist()
-            }
-            FnKey(
-                label = "Inv",
-                value = ChordTheory.inversionName(inversion),
+                label = "Mode",
+                value = mode.label,
                 color = RedBtn,
                 textColor = Color.White,
+                active = menu == Menu.MODE,
                 modifier = Modifier.weight(1f),
-            ) {
-                haptic()
-                inversion = (inversion + 1) % 4
-                refreshVoicing() // live re-voice if a chord is held
-            }
+            ) { toggleMenu(Menu.MODE) }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
-        // —— Scale chips + Strum ——
+        // —— Scale chips (app extra; kept from user request) ——
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Scale.entries.forEach { s ->
@@ -402,7 +550,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(36.dp)
+                        .height(30.dp)
                         .background(
                             color = if (selected) Ink else Cream,
                             shape = RoundedCornerShape(8.dp),
@@ -410,7 +558,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                         .pointerInput(s) {
                             detectTapGestures(onTap = {
                                 haptic()
-                                releaseAll()
+                                stopAllAudio()
                                 scale = s
                                 persist()
                             })
@@ -420,54 +568,51 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 ) {
                     Text(
                         text = s.label,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         color = if (selected) Color.White else Ink,
                     )
                 }
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(start = 6.dp),
-            ) {
-                Text(
-                    text = "Strum",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Ink,
-                )
-                Switch(
-                    checked = strum,
-                    onCheckedChange = { on ->
-                        haptic()
-                        strum = on
-                        persist()
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedTrackColor = Color(0xFF2E7D32),
-                    ),
-                    modifier = Modifier.semantics { contentDescription = "Strum mode" },
-                )
-            }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
-        // —— Pads fill remaining space ——
+        // —— Joystick (8-way + center) ——
+        Joystick(
+            onDir = { onJoy(it) },
+            highlight = when (menu) {
+                Menu.NONE -> when (quality) {
+                    Quality.DEFAULT -> null
+                    Quality.MAJOR, Quality.MINOR -> JoyDir.N
+                    Quality.DOM7 -> JoyDir.NE
+                    Quality.MAJ7 -> JoyDir.E
+                    Quality.NINE -> JoyDir.SE
+                    Quality.SUS4 -> JoyDir.S
+                    Quality.SIXTH -> JoyDir.SW
+                    Quality.DIM -> JoyDir.W
+                    Quality.AUG -> JoyDir.NW
+                }
+                else -> null
+            },
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // —— Pads: hardware order 2·4·6 / 1·3·5·7 ——
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                for (d in 5..7) {
+                for (d in listOf(2, 4, 6)) {
                     PadButton(
                         degree = d,
                         chord = chordLabel(keyIndex, d, quality, scale),
@@ -481,10 +626,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1.35f),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    .weight(1.25f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                for (d in 1..4) {
+                for (d in listOf(1, 3, 5, 7)) {
                     PadButton(
                         degree = d,
                         chord = chordLabel(keyIndex, d, quality, scale),
@@ -497,13 +642,13 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
-        // —— Volume slider (accessible) ——
+        // —— Volume wheel (slider) ——
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
                 text = "Vol",
@@ -531,13 +676,57 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 textAlign = TextAlign.End,
             )
         }
+    }
+}
 
+@Composable
+private fun Joystick(onDir: (JoyDir) -> Unit, highlight: JoyDir?) {
+    val rows = listOf(
+        listOf(JoyDir.NW, JoyDir.N, JoyDir.NE),
+        listOf(JoyDir.W, JoyDir.C, JoyDir.E),
+        listOf(JoyDir.SW, JoyDir.S, JoyDir.SE),
+    )
+    val symbols = mapOf(
+        JoyDir.NW to "↖", JoyDir.N to "↑", JoyDir.NE to "↗",
+        JoyDir.W to "←", JoyDir.C to "●", JoyDir.E to "→",
+        JoyDir.SW to "↙", JoyDir.S to "↓", JoyDir.SE to "↘",
+    )
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         Text(
-            text = "Chord Synthesizer 1.0",
-            fontSize = 11.sp,
-            color = Color(0xFF777777),
-            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+            text = if (highlight == null) " " else "voicing",
+            fontSize = 10.sp,
+            color = Ink.copy(alpha = 0.45f),
         )
+        rows.forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                row.forEach { dir ->
+                    val active = dir == highlight
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .background(
+                                color = if (active) Color(0xFF5B7CFA) else JoyBg,
+                                shape = RoundedCornerShape(if (dir == JoyDir.C) 50 else 10.dp),
+                            )
+                            .pointerInput(dir) {
+                                detectTapGestures(onTap = { onDir(dir) })
+                            }
+                            .semantics { contentDescription = "Joystick $dir" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = symbols.getValue(dir),
+                            fontSize = if (dir == JoyDir.C) 14.sp else 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (active) Color.White else Ink,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -547,13 +736,20 @@ private fun FnKey(
     value: String,
     color: Color,
     textColor: Color,
+    active: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     Column(
         modifier = modifier
-            .height(58.dp)
+            .height(54.dp)
             .background(color, RoundedCornerShape(10.dp))
+            .then(
+                if (active) Modifier.background(
+                    color.copy(alpha = 0.85f),
+                    RoundedCornerShape(10.dp),
+                ) else Modifier,
+            )
             .pointerInput(label) {
                 detectTapGestures(onTap = { onClick() })
             }
@@ -571,7 +767,7 @@ private fun FnKey(
         )
         Text(
             text = value,
-            fontSize = 14.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             color = textColor,
             maxLines = 1,
@@ -594,7 +790,7 @@ private fun PadButton(
             .fillMaxHeight()
             .background(
                 color = if (held) Color(0xFFB8E0B8) else Cream,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
             )
             .pointerInput(degree) {
                 detectTapGestures(
@@ -614,21 +810,21 @@ private fun PadButton(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 modifier = Modifier
-                    .size(width = 40.dp, height = 26.dp)
+                    .size(width = 36.dp, height = 24.dp)
                     .background(CreamDark, RoundedCornerShape(6.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = degree.toString(),
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = Ink,
                 )
             }
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = chord,
-                fontSize = 20.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = Ink,
             )
@@ -641,7 +837,7 @@ private fun SpeakerGrill(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val rows = 7
         val cols = 7
-        val dotR = 3.dp.toPx()
+        val dotR = 2.5.dp.toPx()
         val gapX = size.width / cols
         val gapY = size.height / rows
         for (r in 0 until rows) {

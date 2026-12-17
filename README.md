@@ -29,7 +29,8 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 | **Sound** (yellow) | **Tap** = next preset · **hold** = sound menu (stick ←/→ sound, **↑ = fx** Off/Delay/Chorus/Reverb/LPF/Dly+Cho/Flang/Trem/Drive, **↓ = envelope** TOUCH/PLUCK/SWELL/LONG/SHORT/SUSTAIN) |
 | **Mode** (red) | **Tap** = Play → Strum → Lead → Arp → Drone → Repeat → Seq · **hold** = mode menu (Arp ↑/↓ rate · Repeat ↑/↓ div · Seq ↑ play / ↓ clear) |
 | **Display** | Key, chord, quality, mode, fx, bpm · **tap = cycle inv** · **hold = reset inv** |
-| **Scale chips** | Maj · Min · Dor · Mix · Harm · Mel · Phr · Lyd · Loc (scroll) · **V.Lead** · **bank** (Def/Ext/Chr/Bor/OG = stick→quality map, not timbre) · **Glide** |
+| **Scale chips** | Maj · Min · Dor · Mix · Harm · Mel · Phr · Lyd · Loc (scroll) · **V.Lead** · **Glide** |
+| **Chord Lock** | Hold chord key + stick direction → tap **Sound** (middle) = lock that quality on the key · same steps = unlock (stick resets to Default) |
 | **Vol** | Master volume |
 | **TAP** | Tap 2–4 times to set BPM — **delay locks to quarter notes** |
 

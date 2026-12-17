@@ -68,7 +68,6 @@ import com.renderham.pocketchord.audio.EnvelopePreset
 import com.renderham.pocketchord.audio.FxType
 import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.audio.TapTempo
-import com.renderham.pocketchord.audio.VoicingBank
 import com.renderham.pocketchord.theory.ChordTheory
 import com.renderham.pocketchord.theory.Quality
 import com.renderham.pocketchord.theory.Scale
@@ -192,68 +191,17 @@ private fun chordLabel(key: Int, degree: Int, quality: Quality, scale: Scale): S
 }
 
 /** Joystick direction → quality by voicing bank (hardware banks). */
-private fun qualityForDir(bank: VoicingBank, dir: JoyDir, current: Quality): Quality = when (bank) {
-    VoicingBank.DEFAULT -> when (dir) {
-        JoyDir.NW -> Quality.AUG
-        JoyDir.N -> if (current == Quality.MINOR) Quality.MAJOR else Quality.MINOR
-        JoyDir.NE -> Quality.DOM7
-        JoyDir.E -> Quality.MAJ7
-        JoyDir.SE -> Quality.NINE
-        JoyDir.S -> Quality.SUS4
-        JoyDir.SW -> Quality.SIXTH
-        JoyDir.W -> Quality.DIM
-        JoyDir.C -> Quality.DEFAULT
-    }
-    VoicingBank.EXTENDED -> when (dir) {
-        JoyDir.NW -> Quality.MAJ7
-        JoyDir.N -> if (current == Quality.MINOR) Quality.MAJOR else Quality.MINOR
-        JoyDir.NE -> Quality.NINE
-        JoyDir.E -> Quality.AUG
-        JoyDir.SE -> Quality.SIXTH
-        JoyDir.S -> Quality.SUS4
-        JoyDir.SW -> Quality.DIM
-        JoyDir.W -> Quality.DOM7
-        JoyDir.C -> Quality.DEFAULT
-    }
-    VoicingBank.CHROMATIC -> when (dir) {
-        JoyDir.NW -> Quality.NINE
-        JoyDir.N -> Quality.MAJ7
-        JoyDir.NE -> Quality.SUS4
-        JoyDir.E -> Quality.DIM
-        JoyDir.SE -> Quality.AUG
-        JoyDir.S -> Quality.SIXTH
-        JoyDir.SW -> Quality.DOM7
-        JoyDir.W -> Quality.MINOR
-        JoyDir.C -> Quality.DEFAULT
-    }
-    VoicingBank.BORROW -> when (dir) {
-        JoyDir.NW -> Quality.MINOR
-        JoyDir.N -> if (current == Quality.MINOR) Quality.MAJOR else Quality.MINOR
-        JoyDir.NE -> Quality.DOM7
-        JoyDir.E -> Quality.MAJ7
-        JoyDir.SE -> Quality.DIM
-        JoyDir.S -> Quality.MINOR
-        JoyDir.SW -> Quality.AUG
-        JoyDir.W -> Quality.SIXTH
-        JoyDir.C -> Quality.DEFAULT
-    }
-    VoicingBank.OG -> when (dir) {
-        JoyDir.N -> if (current == Quality.MINOR) Quality.MAJOR else Quality.MINOR
-        JoyDir.NE -> Quality.DOM7
-        JoyDir.SE -> Quality.SUS4
-        JoyDir.SW -> Quality.SIXTH
-        JoyDir.C -> Quality.DEFAULT
-        else -> current
-    }
-}
-
-/** Short on-screen description of what the stick does in each bank. */
-private fun bankHint(b: VoicingBank): String = when (b) {
-    VoicingBank.DEFAULT -> "Def stick: N flip · NE 7 · E maj7 · SE 9 · S sus4"
-    VoicingBank.EXTENDED -> "Ext stick: NE 9 · E aug · SE 6 · W 7"
-    VoicingBank.CHROMATIC -> "Chr stick: N maj7 · NE sus4 · E dim · SE aug"
-    VoicingBank.BORROW -> "Bor stick: NW m · NE 7 · SE dim · SW aug"
-    VoicingBank.OG -> "OG stick: N flip · NE 7 · SE sus4 · SW 6"
+/** Joystick direction → quality (hardware Default mapping — HiChord has no bank remap). */
+private fun qualityForDir(dir: JoyDir, current: Quality): Quality = when (dir) {
+    JoyDir.NW -> Quality.AUG
+    JoyDir.N -> if (current == Quality.MINOR) Quality.MAJOR else Quality.MINOR
+    JoyDir.NE -> Quality.DOM7
+    JoyDir.E -> Quality.MAJ7
+    JoyDir.SE -> Quality.NINE
+    JoyDir.S -> Quality.SUS4
+    JoyDir.SW -> Quality.SIXTH
+    JoyDir.W -> Quality.DIM
+    JoyDir.C -> Quality.DEFAULT
 }
 
 @Composable
@@ -295,12 +243,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         )
     }
     var voiceLead by remember { mutableStateOf(prefs.getBoolean("vlead", true)) }
-    var voicingBank by remember {
-        mutableStateOf(
-            runCatching { VoicingBank.valueOf(prefs.getString("bank", "DEFAULT")!!) }
-                .getOrDefault(VoicingBank.DEFAULT),
-        )
-    }
     var envPreset by remember {
         mutableStateOf(
             runCatching { EnvelopePreset.valueOf(prefs.getString("env", "TOUCH")!!) }
@@ -308,7 +250,26 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         )
     }
     var glideOn by remember { mutableStateOf(prefs.getBoolean("glide", false)) }
-    var bankHint by remember { mutableStateOf("") }
+    /** Per-key Chord Lock: degree → locked quality (hardware: hold key+stick, middle button). */
+    var lockedQualities by remember {
+        mutableStateOf(
+            prefs.getString("locks", "")
+                .orEmpty()
+                .split(",")
+                .mapNotNull { pair ->
+                    val p = pair.split("=")
+                    if (p.size == 2) {
+                        val k = p[0].toIntOrNull()
+                        val q = runCatching { Quality.valueOf(p[1]) }.getOrNull()
+                        if (k != null && q != null) k to q else null
+                    } else null
+                }
+                .toMap(),
+        )
+    }
+    /** Stick direction while finger is held off-center (for Chord Lock). */
+    var activeStickDir by remember { mutableStateOf<JoyDir?>(null) }
+    var lockMsg by remember { mutableStateOf("") }
     var arpRateMs by remember {
         mutableIntStateOf(prefs.getInt("arpRate", 140).coerceIn(50, 500))
     }
@@ -345,12 +306,15 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .putFloat("volume", volume)
             .putString("fx", fxType.name)
             .putBoolean("vlead", voiceLead)
-            .putString("bank", voicingBank.name)
             .putString("env", envPreset.name)
             .putBoolean("glide", glideOn)
             .putInt("arpRate", arpRateMs)
             .putString("repeatDiv", repeatDiv.name)
             .putInt("bpm", bpm)
+            .putString(
+                "locks",
+                lockedQualities.entries.joinToString(",") { "${it.key}=${it.value.name}" },
+            )
             .apply()
     }
 
@@ -492,6 +456,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         lastMidis = IntArray(0)
     }
 
+    fun qualityForDegree(degree: Int): Quality = lockedQualities[degree] ?: quality
+
     fun buildTarget(): FloatArray {
         val base = 48 + octave * 12
         var midis = when {
@@ -499,11 +465,16 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             mode == PlayMode.LEAD -> {
                 // Monophonic: root of the (last) pressed degree
                 val d = heldDegrees.last()
-                intArrayOf(ChordTheory.chordMidis(keyIndex, d, quality, baseMidi = base, inversion = 0, scale = scale).first())
+                intArrayOf(
+                    ChordTheory.chordMidis(
+                        keyIndex, d, qualityForDegree(d),
+                        baseMidi = base, inversion = 0, scale = scale,
+                    ).first(),
+                )
             }
             heldDegrees.size == 1 -> {
                 ChordTheory.chordMidis(
-                    keyIndex, heldDegrees.first(), quality,
+                    keyIndex, heldDegrees.first(), qualityForDegree(heldDegrees.first()),
                     baseMidi = base, inversion = inversion, scale = scale,
                 )
             }
@@ -511,7 +482,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 key = keyIndex,
                 bassDegree = heldDegrees.first(),
                 upperDegree = heldDegrees.last(),
-                quality = quality,
+                quality = qualityForDegree(heldDegrees.last()),
                 inversion = inversion,
                 scale = scale,
             ).map { it + (base - 48) }.toIntArray()
@@ -715,7 +686,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 else -> Unit
             }
             Menu.NONE -> {
-                quality = qualityForDir(voicingBank, dir, quality)
+                quality = qualityForDir(dir, quality)
                 persist()
                 if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
                 if (mode == PlayMode.DRONE && droneFreqs.isNotEmpty()) refreshVoicing()
@@ -748,12 +719,32 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         if (mode == PlayMode.REPEAT && heldDegrees.isNotEmpty()) refreshVoicing()
     }
 
-    // Transient voicing-bank help after tapping the chip.
-    LaunchedEffect(bankHint) {
-        if (bankHint.isNotEmpty()) {
+    // Transient Chord Lock message.
+    LaunchedEffect(lockMsg) {
+        if (lockMsg.isNotEmpty()) {
             kotlinx.coroutines.delay(3500)
-            bankHint = ""
+            lockMsg = ""
         }
+    }
+
+    /** Hardware Chord Lock: hold key + stick direction, tap middle (Sound) button. */
+    fun toggleChordLock() {
+        val degree = heldDegrees.firstOrNull() ?: return
+        val dir = activeStickDir ?: return
+        if (dir == JoyDir.C) return
+        val target = qualityForDir(dir, quality)
+        if (lockedQualities[degree] == target) {
+            // Same steps again → unlock; joystick quality resets to DEFAULT.
+            lockedQualities = lockedQualities - degree
+            quality = Quality.DEFAULT
+            lockMsg = "Unlock key $degree · stick reset"
+        } else {
+            lockedQualities = lockedQualities + (degree to target)
+            quality = target
+            lockMsg = "Lock $degree → ${target.name}"
+        }
+        persist()
+        refreshVoicing()
     }
 
     // Restart sequencer on the new clock without losing the pattern.
@@ -914,12 +905,12 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                 text = when {
                                     heldDegrees.size >= 2 -> {
                                         val bass = chordLabel(keyIndex, heldDegrees.first(), Quality.DEFAULT, scale)
-                                        val upper = chordLabel(keyIndex, heldDegrees.last(), quality, scale)
+                                        val upper = chordLabel(keyIndex, heldDegrees.last(), qualityForDegree(heldDegrees.last()), scale)
                                         "$upper/$bass"
                                     }
                                     heldDegrees.size == 1 -> {
                                         val d = heldDegrees.first()
-                                        chordLabel(keyIndex, d, quality, scale)
+                                        chordLabel(keyIndex, d, qualityForDegree(d), scale)
                                     }
                                     else -> "press a chord"
                                 },
@@ -933,7 +924,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 Column(horizontalAlignment = Alignment.End) {
                     if (menu == Menu.NONE) {
                         Text(
-                            text = "${voicingBank.label} · ${quality.name} · ${scale.label}",
+                            text = "${quality.name} · ${scale.label}",
                             color = DisplayFg,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
@@ -1020,9 +1011,19 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 modifier = Modifier.weight(1f),
                 onTap = {
                     haptic()
-                    menu = Menu.NONE
-                    presetIndex = (presetIndex + 1) % Preset.FACTORY.size
-                    persist()
+                    // Chord Lock confirm: hold key + stick, tap middle button (hardware).
+                    if (
+                        heldDegrees.isNotEmpty() &&
+                        activeStickDir != null &&
+                        activeStickDir != JoyDir.C &&
+                        menu == Menu.NONE
+                    ) {
+                        toggleChordLock()
+                    } else {
+                        menu = Menu.NONE
+                        presetIndex = (presetIndex + 1) % Preset.FACTORY.size
+                        persist()
+                    }
                 },
                 onLongPress = { toggleMenu(Menu.SOUND) },
             )
@@ -1113,33 +1114,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     .width(56.dp)
                     .height(30.dp)
                     .background(
-                        color = if (voicingBank == VoicingBank.DEFAULT) Cream else Ink,
-                        shape = RoundedCornerShape(8.dp),
-                    )
-                    .pointerInput(Unit) {
-                        detectTapGestures(onTap = {
-                            haptic()
-                            val vals = VoicingBank.entries
-                            voicingBank = vals[(voicingBank.ordinal + 1) % vals.size]
-                            bankHint = bankHint(voicingBank)
-                            persist()
-                        })
-                    }
-                    .semantics { contentDescription = "Voicing bank ${voicingBank.label}" },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = voicingBank.label,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (voicingBank == VoicingBank.DEFAULT) Ink else Color.White,
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .width(56.dp)
-                    .height(30.dp)
-                    .background(
                         color = if (glideOn) Ink else Cream,
                         shape = RoundedCornerShape(8.dp),
                     )
@@ -1167,8 +1141,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         Text(
             text = when (menu) {
                 Menu.NONE -> when {
-                    bankHint.isNotEmpty() -> bankHint
-                    else -> "drag stick = quality · bank chip remaps stick"
+                    lockMsg.isNotEmpty() -> lockMsg
+                    else -> "hold key+stick, tap Sound = lock · same to unlock"
                 }
                 Menu.KEY -> "stick ←/→ key · ↑/↓ octave · tap Key to close"
                 Menu.SOUND -> "stick ←/→ sound · ↑ fx · ↓ env · tap Sound to close"
@@ -1188,6 +1162,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         // —— Real drag joystick ——
         Joystick(
             onDir = { onJoy(it) },
+            onHeldDir = { activeStickDir = it },
             highlight = when (menu) {
                 Menu.NONE -> when (quality) {
                     Quality.DEFAULT -> null
@@ -1222,7 +1197,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 for (d in listOf(2, 4, 6)) {
                     PadButton(
                         degree = d,
-                        chord = chordLabel(keyIndex, d, quality, scale),
+                        chord = chordLabel(keyIndex, d, qualityForDegree(d), scale),
                         held = d in heldDegrees,
                         modifier = Modifier.weight(1f),
                         onPress = { pressDegree(d) },
@@ -1239,7 +1214,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 for (d in listOf(1, 3, 5, 7)) {
                     PadButton(
                         degree = d,
-                        chord = chordLabel(keyIndex, d, quality, scale),
+                        chord = chordLabel(keyIndex, d, qualityForDegree(d), scale),
                         held = d in heldDegrees,
                         modifier = Modifier.weight(1f),
                         onPress = { pressDegree(d) },
@@ -1325,7 +1300,11 @@ private fun dirFromOffset(dx: Float, dy: Float): JoyDir? {
 }
 
 @Composable
-private fun Joystick(onDir: (JoyDir) -> Unit, highlight: JoyDir?) {
+private fun Joystick(
+    onDir: (JoyDir) -> Unit,
+    onHeldDir: ((JoyDir?) -> Unit)? = null,
+    highlight: JoyDir?,
+) {
     var knobX by remember { mutableFloatStateOf(0f) }
     var knobY by remember { mutableFloatStateOf(0f) }
     val cell = 120.dp
@@ -1340,10 +1319,13 @@ private fun Joystick(onDir: (JoyDir) -> Unit, highlight: JoyDir?) {
                 val threshold = 16.dp.toPx()
                 var totalX = 0f
                 var totalY = 0f
+                var lastDir: JoyDir? = null
                 detectDragGestures(
                     onDragStart = {
                         totalX = 0f
                         totalY = 0f
+                        lastDir = null
+                        onHeldDir?.invoke(null)
                     },
                     onDrag = { change, amount ->
                         totalX += amount.x
@@ -1356,18 +1338,34 @@ private fun Joystick(onDir: (JoyDir) -> Unit, highlight: JoyDir?) {
                         knobX = totalX
                         knobY = totalY
                         change.consume()
+                        // Live direction while held (needed for Chord Lock).
+                        if (len >= threshold) {
+                            val dir = dirFromOffset(totalX, totalY)
+                            if (dir != null && dir != JoyDir.C) {
+                                onHeldDir?.invoke(dir)
+                                if (dir != lastDir) {
+                                    lastDir = dir
+                                    onDir(dir)
+                                }
+                            }
+                        }
                     },
                     onDragEnd = {
+                        val len = sqrt(totalX * totalX + totalY * totalY)
                         val dir = dirFromOffset(totalX, totalY)
                         knobX = 0f
                         knobY = 0f
-                        if (dir != null && sqrt(totalX * totalX + totalY * totalY) >= threshold) {
+                        onHeldDir?.invoke(null)
+                        lastDir = null
+                        if (dir != null && len >= threshold && dir != lastDir) {
                             onDir(dir)
                         }
                     },
                     onDragCancel = {
                         knobX = 0f
                         knobY = 0f
+                        onHeldDir?.invoke(null)
+                        lastDir = null
                     },
                 )
             }
@@ -1423,7 +1421,10 @@ private fun Joystick(onDir: (JoyDir) -> Unit, highlight: JoyDir?) {
                 .size(48.dp)
                 .background(Color(0xFF3A3A3A), CircleShape)
                 .pointerInput(Unit) {
-                    detectTapGestures(onTap = { onDir(JoyDir.C) })
+                    detectTapGestures(onTap = {
+                        onHeldDir?.invoke(null)
+                        onDir(JoyDir.C)
+                    })
                 },
             contentAlignment = Alignment.Center,
         ) {

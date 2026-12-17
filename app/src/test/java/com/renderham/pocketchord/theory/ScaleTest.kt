@@ -47,6 +47,28 @@ class ScaleTest {
     }
 
     @Test
+    fun harmonicMinor_dominantV() {
+        // C harmonic minor degree 5 = G major (raised leading tone)
+        val pcs = ChordTheory.chordMidis(0, 5, Quality.DEFAULT, scale = Scale.HARMONIC_MINOR)
+            .map { it % 12 }.toIntArray()
+        assertArrayEquals(intArrayOf(7, 11, 2), pcs)
+    }
+
+    @Test
+    fun lydian_degreeIVisDim() {
+        // C lydian degree 4 = F#° (F# A C)
+        val pcs = ChordTheory.chordMidis(0, 4, Quality.DEFAULT, scale = Scale.LYDIAN)
+            .map { it % 12 }.toIntArray()
+        assertArrayEquals(intArrayOf(6, 9, 0), pcs)
+    }
+
+    @Test
+    fun locrian_degreeIisDim() {
+        val triad = ChordTheory.diatonicTriad(Scale.LOCRIAN, 1)
+        assertArrayEquals(intArrayOf(0, 3, 6), triad)
+    }
+
+    @Test
     fun allScales_allDegrees_allKeys_valid() {
         for (scale in Scale.entries) {
             for (key in 0..11) {
@@ -81,5 +103,10 @@ class ScaleTest {
         assertEquals("Min", Scale.MINOR.label)
         assertEquals("Dor", Scale.DORIAN.label)
         assertEquals("Mix", Scale.MIXOLYDIAN.label)
+        assertEquals("Harm", Scale.HARMONIC_MINOR.label)
+        assertEquals("Mel", Scale.MELODIC_MINOR.label)
+        assertEquals("Phr", Scale.PHRYGIAN.label)
+        assertEquals("Lyd", Scale.LYDIAN.label)
+        assertEquals("Loc", Scale.LOCRIAN.label)
     }
 }

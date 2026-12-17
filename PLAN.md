@@ -1,6 +1,6 @@
 # PLAN.md — PocketChord (Android HiChord)
 
-Status: **v0.2.0 + Phase 5–15 (feel, ship, 2-osc, sub) — CI green** · Companion to `AGENTS.md`
+Status: **v0.2.0 + Phase 5–16 (feel, ship, 2-osc, scales/FX/banks) — CI green** · Companion to `AGENTS.md`
 
 ## 1. What we're building
 
@@ -116,4 +116,5 @@ Looper · drum machine · sampler/vocoder · MIDI/USB · 28 instruments · all 1
 9. ~~Chord Lock + signed release~~ done (Phase 12–13)
 10. ~~2-osc + pitch LFO~~ done (Phase 14)
 11. ~~Sub-bass~~ removed (user request; Phase 15 rolled back)
-12. Next: remaining HiChord blueprint phases (scales, glide, voicing banks, extra FX, Repeat, Drums, Looper…)
+12. ~~Full scales + ADSR presets + glide + voicing banks + Flang/Trem/Drive~~ done (Phase 16)
+13. Next from backlog: Repeat → Drums → Sequencer → Looper → tuner/random/P1–P4 → MIDI → companion

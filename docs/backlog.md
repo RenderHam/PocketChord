@@ -8,9 +8,10 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Manual inversions~~ done (tap display cycles)
 - ~~Joystick 8-way voicing + center reset~~ done (Phase 7)
 - ~~Scale selection~~ done (Maj/Min/Dor/Mix chips)
+- ~~Full scales~~ done (Harm/Mel/Phr/Lyd/Loc — Phase 16)
 - ~~Smart voice leading (`V.LEAD`)~~ done (Phase 8)
 - ~~Chord Lock (pin voicing per key)~~ done (Phase 12)
-- Voicing banks: Extended / Chromatic / Borrow / OG
+- ~~Voicing banks: Extended / Chromatic / Borrow / OG~~ done (Phase 16)
 - Key menu: real octave shift done; effects-on-yellow still open
 
 ## Modes (hardware Mode menu — Play · Strum · Lead · Arp · Drone done)
@@ -19,20 +20,20 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Arp~~ done (Phase 9: rate via Mode ↑/↓)
 - ~~Drone~~ done (latched chord)
 - Beat/Drums · Sequencer · Chord Hiro · Mixer
-- Vocoder · Sampler · Ear trainer
+- Vocoder · Sampler · Ear trainer · Repeat mode
 
 ## Synth
 - 2 oscillators per voice (Phase 14 done); sub-bass removed by user request
-- ADSR presets: TOUCH, PLUCK, SWELL, LONG, SHORT, SUSTAIN
+- ~~ADSR presets: TOUCH, PLUCK, SWELL, LONG, SHORT, SUSTAIN~~ done (Phase 16: Sound ↓)
 - ~~LFO pitch/filter~~ done (Phase 14: pitch LFO via preset; filter LFO still open)
-- glide (portamento)
+- ~~glide (portamento)~~ done (Phase 16: Glide chip)
 - Voicing spread / stereo unison
 - FM (Wurli/Piano), sample playback, hybrid engine
 
 ## Effects
 - ~~Delay, chorus (Sound menu ↑)~~ done (Phase 8)
 - ~~Reverb, LPF~~ done (Phase 10)
-- flanger, tremolo, drive
+- ~~flanger, tremolo, drive~~ done (Phase 16)
 
 ## Looper / mixer
 - 6 loop tracks + metronome; transport state machine

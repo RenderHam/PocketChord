@@ -2,7 +2,7 @@
 
 Android software version of the [HiChord](https://hichord.shop/) chord synthesizer: press a pad, hear a perfect chord.
 
-**Status: v0.2.0 + Phase 14 (2-osc + LFO; sub removed)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
+**Status: v0.2.0 + Phase 16 (full scales, ADSR, glide, banks, extra FX)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
 
 ## Install
 
@@ -26,10 +26,10 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 | **Pads 1–7** | Hold to play diatonic chords — layout is hardware **2·4·6 / 1·3·5·7** |
 | **Joystick** | **Drag** for voicing: ↑maj/min ↗dom7 →maj7 ↘9 ↓sus4 ↙6 ←dim ↖aug · **tap knob = reset** |
 | **Key** (grey) | **Tap** = next key · **hold** = key menu (stick ←/→ key, ↑/↓ octave) |
-| **Sound** (yellow) | **Tap** = next preset · **hold** = sound menu (stick ←/→ sound, **↑ = fx**: Off/Delay/Chorus/Reverb/LPF/Dly+Cho) |
+| **Sound** (yellow) | **Tap** = next preset · **hold** = sound menu (stick ←/→ sound, **↑ = fx** Off/Delay/Chorus/Reverb/LPF/Dly+Cho/Flang/Trem/Drive, **↓ = envelope** TOUCH/PLUCK/SWELL/LONG/SHORT/SUSTAIN) |
 | **Mode** (red) | **Tap** = Play → Strum → Lead → Arp → Drone · **hold** = mode menu (Arp: stick ↑/↓ rate) |
 | **Display** | Key, chord, quality, mode, fx, bpm · **tap = cycle inv + lock key** · **hold = unlock key** |
-| **Scale chips** | Maj · Min · Dor · Mix · **V.Lead** |
+| **Scale chips** | Maj · Min · Dor · Mix · Harm · Mel · Phr · Lyd · Loc (scroll) · **V.Lead** · bank (**Def/Ext/Chr/Bor/OG**) · **Glide** |
 | **Vol** | Master volume |
 | **TAP** | Tap 2–4 times to set BPM — **delay locks to quarter notes** |
 

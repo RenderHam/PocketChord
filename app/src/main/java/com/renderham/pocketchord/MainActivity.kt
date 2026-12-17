@@ -12,6 +12,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -62,9 +64,11 @@ import kotlin.math.atan2
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import com.renderham.pocketchord.audio.AudioEngine
+import com.renderham.pocketchord.audio.EnvelopePreset
 import com.renderham.pocketchord.audio.FxType
 import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.audio.TapTempo
+import com.renderham.pocketchord.audio.VoicingBank
 import com.renderham.pocketchord.theory.ChordTheory
 import com.renderham.pocketchord.theory.Quality
 import com.renderham.pocketchord.theory.Scale
@@ -159,18 +163,13 @@ class MainActivity : ComponentActivity() {
 private fun chordLabel(key: Int, degree: Int, quality: Quality, scale: Scale): String {
     val root = ChordTheory.KEY_NAMES[ChordTheory.degreeRoot(key, degree, scale)]
     val suffix = when (quality) {
-        Quality.DEFAULT -> when (scale) {
-            Scale.MAJOR -> when (degree) {
-                2, 3, 6 -> "m"; 7 -> "°"; else -> ""
-            }
-            Scale.MINOR -> when (degree) {
-                1, 4, 5 -> "m"; 2 -> "°"; else -> ""
-            }
-            Scale.DORIAN -> when (degree) {
-                1, 4, 5 -> "m"; 6 -> "°"; else -> ""
-            }
-            Scale.MIXOLYDIAN -> when (degree) {
-                2, 5, 6 -> "m"; 3 -> "°"; else -> ""
+        Quality.DEFAULT -> {
+            val t = ChordTheory.diatonicTriad(scale, degree)
+            when {
+                t[1] == 3 && t[2] == 6 -> "°"
+                t[1] == 4 && t[2] == 8 -> "+"
+                t[1] == 3 -> "m"
+                else -> ""
             }
         }
         Quality.MAJOR -> ""; Quality.MINOR -> "m"; Quality.DOM7 -> "7"
@@ -180,17 +179,60 @@ private fun chordLabel(key: Int, degree: Int, quality: Quality, scale: Scale): S
     return root + suffix
 }
 
-/** Joystick direction → quality (Default bank from the official manual). */
-private fun qualityForDir(dir: JoyDir, current: Quality): Quality = when (dir) {
-    JoyDir.NW -> Quality.AUG
-    JoyDir.N -> if (current == Quality.MINOR) Quality.MAJOR else Quality.MINOR // Maj/Min flip
-    JoyDir.NE -> Quality.DOM7
-    JoyDir.E -> Quality.MAJ7
-    JoyDir.SE -> Quality.NINE
-    JoyDir.S -> Quality.SUS4
-    JoyDir.SW -> Quality.SIXTH
-    JoyDir.W -> Quality.DIM
-    JoyDir.C -> Quality.DEFAULT
+/** Joystick direction → quality by voicing bank (hardware banks). */
+private fun qualityForDir(bank: VoicingBank, dir: JoyDir, current: Quality): Quality = when (bank) {
+    VoicingBank.DEFAULT -> when (dir) {
+        JoyDir.NW -> Quality.AUG
+        JoyDir.N -> if (current == Quality.MINOR) Quality.MAJOR else Quality.MINOR
+        JoyDir.NE -> Quality.DOM7
+        JoyDir.E -> Quality.MAJ7
+        JoyDir.SE -> Quality.NINE
+        JoyDir.S -> Quality.SUS4
+        JoyDir.SW -> Quality.SIXTH
+        JoyDir.W -> Quality.DIM
+        JoyDir.C -> Quality.DEFAULT
+    }
+    VoicingBank.EXTENDED -> when (dir) {
+        JoyDir.NW -> Quality.MAJ7
+        JoyDir.N -> if (current == Quality.MINOR) Quality.MAJOR else Quality.MINOR
+        JoyDir.NE -> Quality.NINE
+        JoyDir.E -> Quality.AUG
+        JoyDir.SE -> Quality.SIXTH
+        JoyDir.S -> Quality.SUS4
+        JoyDir.SW -> Quality.DIM
+        JoyDir.W -> Quality.DOM7
+        JoyDir.C -> Quality.DEFAULT
+    }
+    VoicingBank.CHROMATIC -> when (dir) {
+        JoyDir.NW -> Quality.NINE
+        JoyDir.N -> Quality.MAJ7
+        JoyDir.NE -> Quality.SUS4
+        JoyDir.E -> Quality.DIM
+        JoyDir.SE -> Quality.AUG
+        JoyDir.S -> Quality.SIXTH
+        JoyDir.SW -> Quality.DOM7
+        JoyDir.W -> Quality.MINOR
+        JoyDir.C -> Quality.DEFAULT
+    }
+    VoicingBank.BORROW -> when (dir) {
+        JoyDir.NW -> Quality.MINOR
+        JoyDir.N -> if (current == Quality.MINOR) Quality.MAJOR else Quality.MINOR
+        JoyDir.NE -> Quality.DOM7
+        JoyDir.E -> Quality.MAJ7
+        JoyDir.SE -> Quality.DIM
+        JoyDir.S -> Quality.MINOR
+        JoyDir.SW -> Quality.AUG
+        JoyDir.W -> Quality.SIXTH
+        JoyDir.C -> Quality.DEFAULT
+    }
+    VoicingBank.OG -> when (dir) {
+        JoyDir.N -> if (current == Quality.MINOR) Quality.MAJOR else Quality.MINOR
+        JoyDir.NE -> Quality.DOM7
+        JoyDir.SE -> Quality.SUS4
+        JoyDir.SW -> Quality.SIXTH
+        JoyDir.C -> Quality.DEFAULT
+        else -> current
+    }
 }
 
 @Composable
@@ -232,6 +274,19 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         )
     }
     var voiceLead by remember { mutableStateOf(prefs.getBoolean("vlead", true)) }
+    var voicingBank by remember {
+        mutableStateOf(
+            runCatching { VoicingBank.valueOf(prefs.getString("bank", "DEFAULT")!!) }
+                .getOrDefault(VoicingBank.DEFAULT),
+        )
+    }
+    var envPreset by remember {
+        mutableStateOf(
+            runCatching { EnvelopePreset.valueOf(prefs.getString("env", "TOUCH")!!) }
+                .getOrDefault(EnvelopePreset.TOUCH),
+        )
+    }
+    var glideOn by remember { mutableStateOf(prefs.getBoolean("glide", false)) }
     var arpRateMs by remember {
         mutableIntStateOf(prefs.getInt("arpRate", 140).coerceIn(50, 500))
     }
@@ -274,6 +329,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .putFloat("volume", volume)
             .putString("fx", fxType.name)
             .putBoolean("vlead", voiceLead)
+            .putString("bank", voicingBank.name)
+            .putString("env", envPreset.name)
+            .putBoolean("glide", glideOn)
             .putInt("arpRate", arpRateMs)
             .putInt("bpm", bpm)
             .putString(
@@ -458,6 +516,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     fxType = vals[(fxType.ordinal + 1) % vals.size]
                     persist()
                 }
+                JoyDir.S -> {
+                    val vals = EnvelopePreset.entries
+                    envPreset = vals[(envPreset.ordinal + 1) % vals.size]
+                    persist()
+                }
                 JoyDir.C -> menu = Menu.NONE
                 else -> Unit
             }
@@ -492,7 +555,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 else -> Unit
             }
             Menu.NONE -> {
-                quality = qualityForDir(dir, quality)
+                quality = qualityForDir(voicingBank, dir, quality)
                 persist()
                 if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
                 if (mode == PlayMode.DRONE && droneFreqs.isNotEmpty()) refreshVoicing()
@@ -509,10 +572,12 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         }
     }
 
-    LaunchedEffect(presetIndex, volume, fxType, bpm) {
+    LaunchedEffect(presetIndex, volume, fxType, bpm, envPreset, glideOn) {
         engine.setPreset(preset)
         engine.setVolume(volume)
         engine.setFx(fxType)
+        engine.setEnvelope(envPreset)
+        engine.setGlide(if (glideOn) 80f else 0f)
         if (bpm > 0) {
             engine.fx.delay.timeMs = TapTempo.quarterNoteMs(bpm)
         }
@@ -774,16 +839,18 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // —— Scale chips + V.LEAD ——
+        // —— Scale chips (scroll) + V.LEAD + Bank + Glide ——
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Scale.entries.forEach { s ->
                 val selected = scale == s
                 Box(
                     modifier = Modifier
-                        .weight(1f)
+                        .width(52.dp)
                         .height(30.dp)
                         .background(
                             color = if (selected) Ink else Cream,
@@ -810,7 +877,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             }
             Box(
                 modifier = Modifier
-                    .weight(1.1f)
+                    .width(64.dp)
                     .height(30.dp)
                     .background(
                         color = if (voiceLead) Ink else Cream,
@@ -833,6 +900,54 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     color = if (voiceLead) Color.White else Ink,
                 )
             }
+            Box(
+                modifier = Modifier
+                    .width(56.dp)
+                    .height(30.dp)
+                    .background(Cream, shape = RoundedCornerShape(8.dp))
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = {
+                            haptic()
+                            val vals = VoicingBank.entries
+                            voicingBank = vals[(voicingBank.ordinal + 1) % vals.size]
+                            persist()
+                        })
+                    }
+                    .semantics { contentDescription = "Voicing bank" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = voicingBank.label,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Ink,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .width(56.dp)
+                    .height(30.dp)
+                    .background(
+                        color = if (glideOn) Ink else Cream,
+                        shape = RoundedCornerShape(8.dp),
+                    )
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = {
+                            haptic()
+                            glideOn = !glideOn
+                            persist()
+                        })
+                    }
+                    .semantics { contentDescription = "Glide toggle" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Glide",
+                    fontSize = 12.sp,
+                    fontWeight = if (glideOn) FontWeight.Bold else FontWeight.Medium,
+                    color = if (glideOn) Color.White else Ink,
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -841,7 +956,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             text = when (menu) {
                 Menu.NONE -> "drag stick · display tap = inv lock · hold = unlock"
                 Menu.KEY -> "stick ←/→ key · ↑/↓ octave · tap Key to close"
-                Menu.SOUND -> "stick ←/→ sound · ↑ fx · tap Sound to close"
+                Menu.SOUND -> "stick ←/→ sound · ↑ fx · ↓ env · tap Sound to close"
                 Menu.MODE -> if (mode == PlayMode.ARP) {
                     "stick ←/→ mode · ↑/↓ rate · tap Mode to close"
                 } else {

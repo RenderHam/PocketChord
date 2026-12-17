@@ -91,6 +91,14 @@ class AudioEngine(
         fx.reset()
     }
 
+    fun setEnvelope(preset: EnvelopePreset) {
+        synth.envelopeOverride = preset
+    }
+
+    fun setGlide(ms: Float) {
+        synth.glideMs = ms.coerceAtLeast(0f)
+    }
+
     /** Master volume 0..1 (AudioTrack gain). */
     fun setVolume(volume: Float) {
         track?.setVolume(volume.coerceIn(0f, 1f))

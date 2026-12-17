@@ -20,6 +20,7 @@ class SynthCore(
     ) {
         var active = false
         var frequency = 0f
+        var currentFrequency = 0f
         var age = 0L
     }
 
@@ -33,6 +34,16 @@ class SynthCore(
 
     private var lfoPhase = 0f
 
+    /** Portamento time in ms (0 = off). */
+    var glideMs = 0f
+
+    /** When set, overrides preset ADSR curves (hardware envelope presets). */
+    var envelopeOverride: EnvelopePreset? = null
+        set(value) {
+            field = value
+            for (v in voices) applyPreset(v)
+        }
+
     var preset: Preset = Preset.FACTORY.first()
         set(value) {
             field = value
@@ -44,17 +55,32 @@ class SynthCore(
     private fun applyPreset(v: Voice) {
         v.osc1.waveform = preset.waveform
         v.osc2.waveform = preset.waveform
-        v.env.attack = preset.attack
-        v.env.decay = preset.decay
-        v.env.sustain = preset.sustain
-        v.env.release = preset.release
+        val e = envelopeOverride
+        if (e != null) {
+            v.env.attack = e.attack
+            v.env.decay = e.decay
+            v.env.sustain = e.sustain
+            v.env.release = e.release
+        } else {
+            v.env.attack = preset.attack
+            v.env.decay = preset.decay
+            v.env.sustain = preset.sustain
+            v.env.release = preset.release
+        }
     }
 
     private fun setVoiceFreq(v: Voice, frequency: Float) {
         v.frequency = frequency
+        if (glideMs <= 0f || v.currentFrequency <= 0f || !v.active) {
+            v.currentFrequency = frequency
+        }
+        applyOscFreq(v)
+    }
+
+    private fun applyOscFreq(v: Voice) {
         val detune = 2f.pow(preset.osc2DetuneCents / 1200f)
-        v.osc1.frequency = frequency
-        v.osc2.frequency = frequency * detune
+        v.osc1.frequency = v.currentFrequency
+        v.osc2.frequency = v.currentFrequency * detune
     }
 
     /** Number of currently sounding (non-idle) voices. For tests. */
@@ -92,6 +118,11 @@ class SynthCore(
         val depthCents = preset.lfoDepthCents
         val lfoHz = preset.lfoRateHz
         val lfoInc = lfoHz / sampleRate
+        val glideStep = if (glideMs > 0f) {
+            1f / (glideMs * 0.001f * sampleRate).coerceAtLeast(1f)
+        } else {
+            1f
+        }
 
         for (i in buffer.indices) {
             // Shared pitch LFO (sine, -1..1)
@@ -111,6 +142,16 @@ class SynthCore(
                     v.active = false
                     continue
                 }
+                if (glideMs > 0f && v.currentFrequency != v.frequency) {
+                    val delta = v.frequency - v.currentFrequency
+                    val step = delta * glideStep
+                    v.currentFrequency += if (kotlin.math.abs(step) < kotlin.math.abs(delta)) {
+                        step
+                    } else {
+                        delta
+                    }
+                    applyOscFreq(v)
+                }
                 val env = v.env.next()
                 if (v.env.isIdle()) {
                     v.active = false
@@ -118,8 +159,8 @@ class SynthCore(
                 }
                 if (depthCents > 0f) {
                     val detune = 2f.pow(preset.osc2DetuneCents / 1200f)
-                    v.osc1.frequency = v.frequency * pitchMod
-                    v.osc2.frequency = v.frequency * detune * pitchMod
+                    v.osc1.frequency = v.currentFrequency * pitchMod
+                    v.osc2.frequency = v.currentFrequency * detune * pitchMod
                 }
                 var voice = v.osc1.next()
                 if (mix > 0f) {

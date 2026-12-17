@@ -11,6 +11,9 @@ enum class FxType(val label: String) {
     REVERB("Reverb"),
     LPF("LPF"),
     BOTH("Dly+Cho"),
+    FLANGER("Flang"),
+    TREMOLO("Trem"),
+    DRIVE("Drive"),
 }
 
 /** Mono feedback delay. */
@@ -160,12 +163,79 @@ class LpfFx {
     }
 }
 
+/** Flanger: short modulated delay mixed with dry. */
+class FlangerFx(private val sampleRate: Int) {
+    private val buf = FloatArray((sampleRate * 0.02).toInt().coerceAtLeast(64)) // 20 ms max
+    private var w = 0
+    private var phase = 0.0
+
+    var rateHz = 0.25f
+    var depth = 0.6f // 0..1
+    var mix = 0.5f
+
+    fun process(x: Float): Float {
+        phase += 2.0 * Math.PI * rateHz / sampleRate
+        if (phase > 2.0 * Math.PI) phase -= 2.0 * Math.PI
+        val lfo = (0.5 + 0.5 * kotlin.math.sin(phase)).toFloat()
+        val delayMs = 1f + depth * 4f * lfo // 1–5 ms
+        val delaySamples = (delayMs * sampleRate / 1000f).toInt().coerceIn(1, buf.size - 1)
+        buf[w] = x
+        val r = (w - delaySamples + buf.size) % buf.size
+        val out = x * (1f - mix) + buf[r] * mix
+        w = (w + 1) % buf.size
+        return out
+    }
+
+    fun reset() {
+        buf.fill(0f)
+        w = 0
+        phase = 0.0
+    }
+}
+
+/** Amplitude tremolo. */
+class TremoloFx(private val sampleRate: Int) {
+    var rateHz = 5f
+    var depth = 0.5f // 0..1
+    private var phase = 0.0
+
+    fun process(x: Float): Float {
+        phase += 2.0 * Math.PI * rateHz / sampleRate
+        if (phase > 2.0 * Math.PI) phase -= 2.0 * Math.PI
+        val lfo = (0.5 + 0.5 * kotlin.math.sin(phase)).toFloat()
+        val gain = 1f - depth * (1f - lfo)
+        return x * gain
+    }
+
+    fun reset() {
+        phase = 0.0
+    }
+}
+
+/** Soft-clip drive / saturation. */
+class DriveFx {
+    /** 1..8 — higher = more gain into the clipper. */
+    var amount = 2.5f
+    var mix = 0.7f
+
+    fun process(x: Float): Float {
+        val g = amount.coerceIn(1f, 8f)
+        val driven = kotlin.math.tanh(x * g)
+        return x * (1f - mix) + driven * mix
+    }
+
+    fun reset() = Unit
+}
+
 /** Runs the active [FxType] over a rendered block. Safe to change type mid-stream. */
 class FxProcessor(sampleRate: Int) {
     val delay = DelayFx(sampleRate)
     val chorus = ChorusFx(sampleRate)
     val reverb = ReverbFx(sampleRate)
     val lpf = LpfFx()
+    val flanger = FlangerFx(sampleRate)
+    val tremolo = TremoloFx(sampleRate)
+    val drive = DriveFx()
 
     @Volatile
     var type: FxType = FxType.OFF
@@ -181,6 +251,9 @@ class FxProcessor(sampleRate: Int) {
                 buffer[i] = chorus.process(buffer[i])
                 buffer[i] = delay.process(buffer[i])
             }
+            FxType.FLANGER -> for (i in buffer.indices) buffer[i] = flanger.process(buffer[i])
+            FxType.TREMOLO -> for (i in buffer.indices) buffer[i] = tremolo.process(buffer[i])
+            FxType.DRIVE -> for (i in buffer.indices) buffer[i] = drive.process(buffer[i])
         }
     }
 
@@ -189,5 +262,8 @@ class FxProcessor(sampleRate: Int) {
         chorus.reset()
         reverb.reset()
         lpf.reset()
+        flanger.reset()
+        tremolo.reset()
+        drive.reset()
     }
 }

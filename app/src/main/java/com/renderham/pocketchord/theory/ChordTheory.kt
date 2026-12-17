@@ -9,6 +9,11 @@ enum class Scale(val intervals: IntArray, val label: String) {
     MINOR(intArrayOf(0, 2, 3, 5, 7, 8, 10), "Min"),
     DORIAN(intArrayOf(0, 2, 3, 5, 7, 9, 10), "Dor"),
     MIXOLYDIAN(intArrayOf(0, 2, 4, 5, 7, 9, 10), "Mix"),
+    HARMONIC_MINOR(intArrayOf(0, 2, 3, 5, 7, 8, 11), "Harm"),
+    MELODIC_MINOR(intArrayOf(0, 2, 3, 5, 7, 9, 11), "Mel"),
+    PHRYGIAN(intArrayOf(0, 1, 3, 5, 7, 8, 10), "Phr"),
+    LYDIAN(intArrayOf(0, 2, 4, 6, 7, 9, 11), "Lyd"),
+    LOCRIAN(intArrayOf(0, 1, 3, 5, 6, 8, 10), "Loc"),
 }
 
 /**
@@ -37,28 +42,19 @@ object ChordTheory {
             Quality.AUG -> intArrayOf(0, 4, 8)
         }
 
+    /** Scale degree pitch offset from key root (1-based; degree > 7 wraps up an octave). */
+    fun scaleNoteOffset(scale: Scale, degree: Int): Int {
+        val i = (degree - 1).mod(7)
+        val oct = (degree - 1) / 7
+        return scale.intervals[i] + 12 * oct
+    }
+
     /** Diatonic triad intervals (from degree root) for [scale] degree 1..7. */
-    fun diatonicTriad(scale: Scale, degree: Int): IntArray = when (scale) {
-        Scale.MAJOR -> when (degree) {
-            1, 4, 5 -> intArrayOf(0, 4, 7)
-            2, 3, 6 -> intArrayOf(0, 3, 7)
-            else -> intArrayOf(0, 3, 6) // vii°
-        }
-        Scale.MINOR -> when (degree) {
-            1, 4, 5 -> intArrayOf(0, 3, 7) // i iv v
-            2 -> intArrayOf(0, 3, 6) // ii°
-            else -> intArrayOf(0, 4, 7) // III VI VII
-        }
-        Scale.DORIAN -> when (degree) {
-            1, 4, 5 -> intArrayOf(0, 3, 7) // i iv v
-            6 -> intArrayOf(0, 3, 6) // vi°
-            else -> intArrayOf(0, 4, 7) // ii III IV VII
-        }
-        Scale.MIXOLYDIAN -> when (degree) {
-            1, 4, 7 -> intArrayOf(0, 4, 7) // I IV VII
-            3 -> intArrayOf(0, 3, 6) // iii°
-            else -> intArrayOf(0, 3, 7) // ii v vi
-        }
+    fun diatonicTriad(scale: Scale, degree: Int): IntArray {
+        val r = scaleNoteOffset(scale, degree)
+        val t = scaleNoteOffset(scale, degree + 2) - r
+        val f = scaleNoteOffset(scale, degree + 4) - r
+        return intArrayOf(0, t, f)
     }
 
     /** Root pitch class 0..11 of [degree] in [key] under [scale]. */

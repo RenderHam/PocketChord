@@ -99,4 +99,45 @@ class FxTest {
             fx.reset()
         }
     }
+
+    @Test
+    fun flangerModulatesWithoutCrash() {
+        val fl = FlangerFx(44_100)
+        var peak = 0f
+        repeat(8000) {
+            val y = fl.process(0.7f)
+            peak = maxOf(peak, abs(y))
+        }
+        assertTrue(peak > 0.1f)
+        assertTrue(peak <= 1.5f)
+    }
+
+    @Test
+    fun tremoloAmplitudeModulates() {
+        val tr = TremoloFx(44_100)
+        tr.rateHz = 20f
+        tr.depth = 0.9f
+        var min = Float.MAX_VALUE
+        var max = Float.MIN_VALUE
+        // settle LFO, then sample over a few cycles
+        repeat(2000) { tr.process(1f) }
+        repeat(4410) {
+            val y = tr.process(1f)
+            min = minOf(min, y)
+            max = maxOf(max, y)
+        }
+        assertTrue("depth range min=$min max=$max", max - min > 0.3f)
+    }
+
+    @Test
+    fun driveIncreasesRmsIntoClip() {
+        val dr = DriveFx()
+        dr.amount = 6f
+        dr.mix = 1f
+        val soft = abs(dr.process(0.2f))
+        dr.amount = 1f
+        val clean = abs(dr.process(0.2f))
+        assertTrue(soft >= clean)
+        assertTrue(soft <= 1f)
+    }
 }

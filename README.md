@@ -24,10 +24,10 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 | Control | Action |
 |--------|--------|
 | **Pads 1–7** | Hold to play diatonic chords — layout is hardware **2·4·6 / 1·3·5·7** |
-| **Joystick** | 8-way voicing: ↖aug ↑maj/min ↗dom7 →maj7 ↘9 ↓sus4 ↙6 ←dim · **● resets** (stays until center) |
-| **Key** (grey) | Opens key menu — joystick ←/→ key, ↑/↓ octave, ● exit |
-| **Sound** (yellow) | Opens sound menu — joystick ←/→ preset, ● exit |
-| **Mode** (red) | Opens mode menu — **Play · Strum · Lead · Drone**, joystick ←/→ pick, ● exit |
+| **Joystick** | **Drag** for voicing: ↑maj/min ↗dom7 →maj7 ↘9 ↓sus4 ↙6 ←dim ↖aug · **tap knob = reset** |
+| **Key** (grey) | **Tap** = next key · **hold** = key menu (stick ←/→ key, ↑/↓ octave) |
+| **Sound** (yellow) | **Tap** = next preset · **hold** = sound menu |
+| **Mode** (red) | **Tap** = Play → Strum → Lead → Drone · **hold** = mode menu |
 | **Display** | Key, chord, quality, mode · **tap = cycle inversion** |
 | **Scale chips** | Maj · Min · Dor · Mix (app extra) |
 | **Vol** | Master volume |

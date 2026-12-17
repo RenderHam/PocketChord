@@ -69,6 +69,8 @@ class AudioEngine(
 
     fun noteOff(frequency: Float) = synth.noteOff(frequency)
 
+    fun allNotesOff() = synth.allNotesOff()
+
     fun setPreset(preset: Preset) {
         synth.preset = preset
     }

@@ -61,6 +61,11 @@ class SynthCore(
         voices.filter { it.active && it.frequency == frequency }.forEach { it.env.noteOff() }
     }
 
+    /** Immediate release of every voice (app pause / audio focus loss). */
+    fun allNotesOff() {
+        voices.forEach { if (it.active) it.env.noteOff() }
+    }
+
     /**
      * Fills [buffer] with mixed mono output in -1..1.
      * Soft-clip (tanh) instead of hard clip so stacked chords don't crunch.

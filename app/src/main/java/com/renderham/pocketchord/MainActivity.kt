@@ -81,6 +81,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onPause() {
+        engine?.allNotesOff()
+        super.onPause()
+    }
+
     override fun onDestroy() {
         engine?.stop()
         engine = null

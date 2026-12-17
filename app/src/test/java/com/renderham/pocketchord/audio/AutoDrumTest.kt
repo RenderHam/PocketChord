@@ -74,7 +74,7 @@ class AutoDrumTest {
             val bar = AutoDrum.bar(LoopGenre.LATIN, zone, seed = 9)
             for (step in bar) {
                 for ((voice, vel) in step) {
-                    assertTrue(vel in 0.01f..1f, "$zone vel=$vel")
+                    assertTrue("$zone vel=$vel", vel in 0.01f..1f)
                     assertTrue(voice.name.isNotEmpty())
                 }
             }

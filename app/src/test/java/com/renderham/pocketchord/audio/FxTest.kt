@@ -61,4 +61,42 @@ class FxTest {
         val labels = FxType.entries.map { it.label }
         assertEquals(labels.size, labels.toSet().size)
     }
+
+    @Test
+    fun reverbProducesTail() {
+        val rev = ReverbFx(44_100)
+        rev.process(1f)
+        var energy = 0f
+        repeat(8000) {
+            energy += abs(rev.process(0f))
+        }
+        assertTrue("reverb tail energy=$energy", energy > 0.01f)
+    }
+
+    @Test
+    fun lpfAttenuatesHighsOverTime() {
+        val lpf = LpfFx()
+        lpf.cutoff = 0.05f
+        // square-ish high content: +1/-1 at high rate
+        var out = 0f
+        var peak = 0f
+        repeat(500) { i ->
+            val x = if (i % 2 == 0) 1f else -1f
+            out = lpf.process(x)
+            if (i > 200) peak = maxOf(peak, abs(out))
+        }
+        assertTrue("lpf peak=$peak", peak < 0.5f)
+    }
+
+    @Test
+    fun allFxTypesProcessCleanly() {
+        for (t in FxType.entries) {
+            val fx = FxProcessor(44_100)
+            fx.type = t
+            val buf = FloatArray(512) { kotlin.math.sin(it * 0.07f).toFloat() }
+            fx.process(buf)
+            assertTrue(buf.all { !it.isNaN() })
+            fx.reset()
+        }
+    }
 }

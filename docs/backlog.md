@@ -30,7 +30,8 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 
 ## Effects
 - ~~Delay, chorus (Sound menu ↑)~~ done (Phase 8)
-- LPF, reverb (BPM delay), flanger, tremolo, drive
+- ~~Reverb, LPF~~ done (Phase 10)
+- flanger, tremolo, drive
 
 ## Looper / mixer
 - 6 loop tracks + metronome; transport state machine
@@ -45,4 +46,4 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 
 ## Build / ship
 - Re-enable signed release APK (keystore secrets already in repo)
-- Audio focus via `AudioFocusRequest` (currently notes-off on pause)
+- ~~Audio focus via `AudioFocusRequest`~~ done (Phase 10)

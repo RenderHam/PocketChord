@@ -1,12 +1,14 @@
 package com.renderham.pocketchord
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvasimport androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +34,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -96,10 +99,13 @@ enum class JoyDir { NW, N, NE, W, C, E, SW, S, SE }
 
 class MainActivity : ComponentActivity() {
     private var engine: AudioEngine? = null
+    private var audioManager: AudioManager? = null
+    private var focusRequest: AudioFocusRequest? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         engine = AudioEngine().also { it.start() }
+        requestAudioFocus()
         val prefs = getSharedPreferences("pocketchord", Context.MODE_PRIVATE)
         setContent {
             MaterialTheme {
@@ -110,12 +116,38 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun requestAudioFocus() {
+        val am = getSystemService(AudioManager::class.java) ?: return
+        audioManager = am
+        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build(),
+            )
+            .setWillPauseWhenDucked(false)
+            .setOnAudioFocusChangeListener { change ->
+                when (change) {
+                    AudioManager.AUDIOFOCUS_LOSS,
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK,
+                    -> engine?.notifyFocusLoss()
+                    else -> Unit
+                }
+            }
+            .build()
+        focusRequest = req
+        am.requestAudioFocus(req)
+    }
+
     override fun onPause() {
         engine?.allNotesOff()
         super.onPause()
     }
 
     override fun onDestroy() {
+        focusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
         engine?.stop()
         engine = null
         super.onDestroy()
@@ -439,6 +471,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         engine.setPreset(preset)
         engine.setVolume(volume)
         engine.setFx(fxType)
+    }
+
+    DisposableEffect(engine) {
+        engine.onFocusLoss = { stopAllAudio() }
+        onDispose { engine.onFocusLoss = null }
     }
 
     Column(

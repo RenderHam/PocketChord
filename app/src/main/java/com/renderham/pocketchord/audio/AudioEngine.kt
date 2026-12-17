@@ -19,6 +19,15 @@ class AudioEngine(
     private var renderThread: Thread? = null
     @Volatile private var running = false
 
+    /** Set from UI; invoked on audio-focus loss (stop jobs + notes). */
+    @Volatile
+    var onFocusLoss: (() -> Unit)? = null
+
+    fun notifyFocusLoss() {
+        onFocusLoss?.invoke()
+        allNotesOff()
+    }
+
     fun start() {
         if (running) return
         val minBuf = AudioTrack.getMinBufferSize(

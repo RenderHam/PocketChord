@@ -64,8 +64,6 @@ import kotlin.math.atan2
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import com.renderham.pocketchord.audio.AudioEngine
-import com.renderham.pocketchord.audio.AutoDrum
-import com.renderham.pocketchord.audio.AutoZone
 import com.renderham.pocketchord.audio.DrumKit
 import com.renderham.pocketchord.audio.DrumPatterns
 import com.renderham.pocketchord.audio.DrumSynth
@@ -105,7 +103,6 @@ enum class PlayMode(val label: String) {
     SEQ("Seq"),
     DRUMS("Drums"),
     LOOPS("Loops"),
-    AUTODRUM("Auto"),
 }
 
 /** Clock subdivisions for Repeat mode (beats per step = quarter-note multiples). */
@@ -200,19 +197,6 @@ private fun chordLabel(key: Int, degree: Int, quality: Quality, scale: Scale): S
 }
 
 /** Joystick direction → quality by voicing bank (hardware banks). */
-/** Joystick direction → Auto-Drum variation zone (hardware stick position). */
-private fun autoZoneForDir(dir: JoyDir): AutoZone = when (dir) {
-    JoyDir.C -> AutoZone.BASE
-    JoyDir.N -> AutoZone.BUSY
-    JoyDir.S -> AutoZone.SPARSE
-    JoyDir.E -> AutoZone.FILL
-    JoyDir.W -> AutoZone.KICK
-    JoyDir.NE -> AutoZone.HAT
-    JoyDir.NW -> AutoZone.PERC
-    JoyDir.SW -> AutoZone.TOM
-    JoyDir.SE -> AutoZone.FILL
-}
-
 /** Joystick direction → quality (hardware Default mapping — HiChord has no bank remap). */
 private fun qualityForDir(dir: JoyDir, current: Quality): Quality = when (dir) {
     JoyDir.NW -> Quality.AUG
@@ -284,13 +268,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 .getOrDefault(LoopGenre.ROCK),
         )
     }
-    var autoZone by remember {
-        mutableStateOf(
-            runCatching { AutoZone.valueOf(prefs.getString("autoZone", "BASE")!!) }
-                .getOrDefault(AutoZone.BASE),
-        )
-    }
-    var autoBar by remember { mutableIntStateOf(0) }
     var arpRateMs by remember {
         mutableIntStateOf(prefs.getInt("arpRate", 140).coerceIn(50, 500))
     }
@@ -334,7 +311,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .putInt("bpm", bpm)
             .putString("drumKit", drumKit.name)
             .putString("loopGenre", loopGenre.name)
-            .putString("autoZone", autoZone.name)
             .apply()
     }
 
@@ -591,7 +567,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     }
 
     fun pressDegree(degree: Int) {
-        if (mode == PlayMode.DRUMS || mode == PlayMode.LOOPS || mode == PlayMode.AUTODRUM) {
+        if (mode == PlayMode.DRUMS || mode == PlayMode.LOOPS) {
             haptic()
             if (menu != Menu.NONE) menu = Menu.NONE
             engine.drumHit(DrumSynth.voiceForDegree(degree), drumKit)
@@ -610,9 +586,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     }
 
     fun releaseDegree(degree: Int) {
-        if (mode == PlayMode.DRUMS || mode == PlayMode.LOOPS || mode == PlayMode.AUTODRUM) {
-            return // one-shot hits
-        }
+        if (mode == PlayMode.DRUMS || mode == PlayMode.LOOPS) return // one-shot hits
         if (degree !in heldDegrees) return
         heldDegrees = heldDegrees - degree
         if (mode == PlayMode.DRONE) {
@@ -695,11 +669,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                             loopGenre = vals[(loopGenre.ordinal + vals.size - 1) % vals.size]
                             persist()
                         }
-                        PlayMode.AUTODRUM -> {
-                            val vals = LoopGenre.entries
-                            loopGenre = vals[(loopGenre.ordinal + vals.size - 1) % vals.size]
-                            persist()
-                        }
                         else -> Unit
                     }
                 }
@@ -731,11 +700,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                             loopGenre = vals[(loopGenre.ordinal + 1) % vals.size]
                             persist()
                         }
-                        PlayMode.AUTODRUM -> {
-                            val vals = LoopGenre.entries
-                            loopGenre = vals[(loopGenre.ordinal + 1) % vals.size]
-                            persist()
-                        }
                         else -> Unit
                     }
                 }
@@ -743,15 +707,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 else -> Unit
             }
             Menu.NONE -> {
-                if (mode == PlayMode.AUTODRUM) {
-                    autoZone = autoZoneForDir(dir)
-                    persist()
-                } else {
-                    quality = qualityForDir(dir, quality)
-                    persist()
-                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
-                    if (mode == PlayMode.DRONE && droneFreqs.isNotEmpty()) refreshVoicing()
-                }
+                quality = qualityForDir(dir, quality)
+                persist()
+                if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
+                if (mode == PlayMode.DRONE && droneFreqs.isNotEmpty()) refreshVoicing()
             }
         }
     }
@@ -794,22 +753,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         val steps = DrumPatterns.stepsFor(loopGenre)
         val stepMs = TapTempo.subdivisionMs(bpm, DrumPatterns.BEATS_PER_STEP).toLong()
         while (true) {
-            for (step in steps) {
-                for ((voice, vel) in step) {
-                    engine.drumHit(voice, drumKit, vel)
-                }
-                delay(stepMs)
-            }
-        }
-    }
-
-    // Auto-Drum: regenerate each bar from stick zone + seed (blueprint mode 10).
-    LaunchedEffect(mode, loopGenre, bpm) {
-        if (mode != PlayMode.AUTODRUM) return@LaunchedEffect
-        val stepMs = TapTempo.subdivisionMs(bpm, DrumPatterns.BEATS_PER_STEP).toLong()
-        while (true) {
-            val steps = AutoDrum.bar(loopGenre, autoZone, autoBar)
-            autoBar++
             for (step in steps) {
                 for ((voice, vel) in step) {
                     engine.drumHit(voice, drumKit, vel)
@@ -946,12 +889,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                             append(" ")
                                             append(loopGenre.label)
                                         }
-                                        PlayMode.AUTODRUM -> {
-                                            append(" ")
-                                            append(loopGenre.label)
-                                            append("·")
-                                            append(autoZone.label)
-                                        }
                                         else -> Unit
                                     }
                                 },
@@ -967,7 +904,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                     PlayMode.SEQ -> "L/R mode · U play · D clear · C exit"
                                     PlayMode.DRUMS -> "L/R mode · U/D kit · C exit"
                                     PlayMode.LOOPS -> "L/R mode · U/D genre · C exit"
-                                    PlayMode.AUTODRUM -> "L/R mode · U/D genre · stick zone"
                                     else -> "L/R mode · C exit"
                                 },
                                 color = DisplayFg.copy(alpha = 0.75f),
@@ -1038,12 +974,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                     PlayMode.LOOPS -> {
                                         append(" ")
                                         append(loopGenre.label)
-                                    }
-                                    PlayMode.AUTODRUM -> {
-                                        append(" ")
-                                        append(loopGenre.label)
-                                        append("·")
-                                        append(autoZone.label)
                                     }
                                     else -> Unit
                                 }
@@ -1226,10 +1156,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
         Text(
             text = when (menu) {
-                Menu.NONE -> when (mode) {
-                    PlayMode.AUTODRUM -> "drag stick = pattern zone · pads = hits"
-                    else -> "drag stick = quality · knob tap = reset"
-                }
+                Menu.NONE -> "drag stick = quality · knob tap = reset"
                 Menu.KEY -> "stick ←/→ key · ↑/↓ octave · tap Key to close"
                 Menu.SOUND -> "stick ←/→ sound · ↑ fx · ↓ env · tap Sound to close"
                 Menu.MODE -> when (mode) {
@@ -1238,7 +1165,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     PlayMode.SEQ -> "stick ←/→ mode · ↑ play · ↓ clear · tap Mode to close"
                     PlayMode.DRUMS -> "stick ←/→ mode · ↑/↓ kit · tap Mode to close"
                     PlayMode.LOOPS -> "stick ←/→ mode · ↑/↓ genre · tap Mode to close"
-                    PlayMode.AUTODRUM -> "stick ←/→ mode · ↑/↓ genre · stick zone"
                     else -> "stick ←/→ mode · tap Mode to close"
                 }
             },
@@ -1252,28 +1178,16 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         Joystick(
             onDir = { onJoy(it) },
             highlight = when (menu) {
-                Menu.NONE -> when {
-                    mode == PlayMode.AUTODRUM -> when (autoZone) {
-                        AutoZone.BASE -> null
-                        AutoZone.BUSY -> JoyDir.N
-                        AutoZone.SPARSE -> JoyDir.S
-                        AutoZone.FILL -> JoyDir.E
-                        AutoZone.KICK -> JoyDir.W
-                        AutoZone.HAT -> JoyDir.NE
-                        AutoZone.PERC -> JoyDir.NW
-                        AutoZone.TOM -> JoyDir.SW
-                    }
-                    else -> when (quality) {
-                        Quality.DEFAULT -> null
-                        Quality.MAJOR, Quality.MINOR -> JoyDir.N
-                        Quality.DOM7 -> JoyDir.NE
-                        Quality.MAJ7 -> JoyDir.E
-                        Quality.NINE -> JoyDir.SE
-                        Quality.SUS4 -> JoyDir.S
-                        Quality.SIXTH -> JoyDir.SW
-                        Quality.DIM -> JoyDir.W
-                        Quality.AUG -> JoyDir.NW
-                    }
+                Menu.NONE -> when (quality) {
+                    Quality.DEFAULT -> null
+                    Quality.MAJOR, Quality.MINOR -> JoyDir.N
+                    Quality.DOM7 -> JoyDir.NE
+                    Quality.MAJ7 -> JoyDir.E
+                    Quality.NINE -> JoyDir.SE
+                    Quality.SUS4 -> JoyDir.S
+                    Quality.SIXTH -> JoyDir.SW
+                    Quality.DIM -> JoyDir.W
+                    Quality.AUG -> JoyDir.NW
                 }
                 else -> null
             },
@@ -1297,11 +1211,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 for (d in listOf(2, 4, 6)) {
                     PadButton(
                         degree = d,
-                        chord = if (
-                            mode == PlayMode.DRUMS ||
-                            mode == PlayMode.LOOPS ||
-                            mode == PlayMode.AUTODRUM
-                        ) {
+                        chord = if (mode == PlayMode.DRUMS || mode == PlayMode.LOOPS) {
                             DrumSynth.voiceForDegree(d).label
                         } else {
                             chordLabel(keyIndex, d, quality, scale)
@@ -1322,11 +1232,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 for (d in listOf(1, 3, 5, 7)) {
                     PadButton(
                         degree = d,
-                        chord = if (
-                            mode == PlayMode.DRUMS ||
-                            mode == PlayMode.LOOPS ||
-                            mode == PlayMode.AUTODRUM
-                        ) {
+                        chord = if (mode == PlayMode.DRUMS || mode == PlayMode.LOOPS) {
                             DrumSynth.voiceForDegree(d).label
                         } else {
                             chordLabel(keyIndex, d, quality, scale)

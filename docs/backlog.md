@@ -14,7 +14,7 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Voicing banks~~ removed (real HiChord has no joystick remap)
 - Key menu: real octave shift done; effects-on-yellow still open
 
-## Modes (hardware Mode menu — Play · Strum · Lead · Arp · Drone · Repeat · Seq · Drums done)
+## Modes (hardware Mode menu — Play · Strum · Lead · Arp · Drone · Repeat · Seq · Drums · Loops done)
 - ~~Strum~~ done (Phase 7: mode, 45ms ascending)
 - ~~Lead~~ done (monophonic root)
 - ~~Arp~~ done (Phase 9: rate via Mode ↑/↓)
@@ -22,7 +22,8 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Repeat~~ done (Phase 17: BPM-synced chop, div via Mode ↑/↓)
 - ~~Sequencer~~ done (Phase 18: 8-step chord pattern, Mode ↑ play / ↓ clear)
 - ~~Drums~~ done (Phase 19: 7 procedural hits, kit via Mode ↑/↓)
-- Drum Loops · Auto-Drum · Mixer
+- ~~Drum Loops~~ done (Phase 20: 6 genres, 16th grid @ TAP BPM, Mode ↑/↓ genre)
+- Auto-Drum · Mixer
 - Vocoder · Sampler · Ear trainer
 
 ## Synth

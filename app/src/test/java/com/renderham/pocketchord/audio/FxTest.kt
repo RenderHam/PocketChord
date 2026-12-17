@@ -1,9 +1,9 @@
 package com.renderham.pocketchord.audio
 
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
 import kotlin.math.abs
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 class FxTest {
     @Test
@@ -23,15 +23,14 @@ class FxTest {
         delay.timeMs = 10f
         delay.feedback = 0.5f
         delay.mix = 0.5f
-        // impulse then silence — wet tail should be non-zero later
-        var out = delay.process(1f)
+        val out = delay.process(1f)
         assertTrue(abs(out) > 0f)
         var energy = 0f
         repeat(1000) {
-            out = delay.process(0f)
-            energy += abs(out)
+            val y = delay.process(0f)
+            energy += abs(y)
         }
-        assertTrue(energy > 0.01f, "expected delay tail, energy=$energy")
+        assertTrue("expected delay tail, energy=$energy", energy > 0.01f)
     }
 
     @Test

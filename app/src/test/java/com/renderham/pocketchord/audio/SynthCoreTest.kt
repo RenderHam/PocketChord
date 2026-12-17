@@ -129,4 +129,57 @@ class SynthCoreTest {
         synth.render(buf)
         assertTrue(buf.all { it in -1f..1f })
     }
+
+    @Test
+    fun dualOscPresetRendersLoudEnough() {
+        val synth = SynthCore(sampleRate = 44_100, maxVoices = 6)
+        synth.preset = Preset.FACTORY.first { it.name == "Saw2" }
+        synth.noteOn(220f)
+        val buf = FloatArray(4410)
+        synth.render(buf)
+        val peak = buf.maxOf { abs(it) }
+        assertTrue("Saw2 peak=$peak", peak > 0.1f)
+    }
+
+    @Test
+    fun lfoDepthChangesOutputOverTime() {
+        fun renderWithDepth(depth: Float): FloatArray {
+            val synth = SynthCore(sampleRate = 44_100, maxVoices = 2)
+            synth.preset = Preset(
+                name = "T",
+                waveform = Waveform.SINE,
+                attack = 0.001f,
+                decay = 0.01f,
+                sustain = 1f,
+                release = 0.1f,
+                osc2Mix = 0f,
+                lfoDepthCents = depth,
+                lfoRateHz = 8f,
+            )
+            synth.noteOn(440f)
+            val buf = FloatArray(8820) // 200 ms
+            synth.render(buf)
+            return buf
+        }
+        val flat = renderWithDepth(0f)
+        val vib = renderWithDepth(30f)
+        // Both audible; vib should not be identical to flat (pitch moves)
+        assertTrue(flate.maxOf { abs(it) } > 0.05f)
+        assertTrue(vib.maxOf { abs(it) } > 0.05f)
+        var diff = 0f
+        for (i in flat.indices) diff += abs(flat[i] - vib[i])
+        assertTrue("expected LFO divergence, diff=$diff", diff > 1f)
+    }
+
+    @Test
+    fun factoryPresetsAllRender() {
+        for (p in Preset.FACTORY) {
+            val synth = SynthCore(sampleRate = 44_100, maxVoices = 3)
+            synth.preset = p
+            synth.noteOn(330f)
+            val buf = FloatArray(2205)
+            synth.render(buf)
+            assertTrue("${p.name} peak", buf.maxOf { abs(it) } > 0.01f)
+        }
+    }
 }

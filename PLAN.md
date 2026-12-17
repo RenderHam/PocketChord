@@ -1,6 +1,6 @@
 # PLAN.md — PocketChord (Android HiChord)
 
-Status: **v0.1.0 shipped — Phase 5+ TBD from backlog** · Companion to `AGENTS.md`
+Status: **v0.1.0 + Phase 5 harmony (6th / slash / inversions) — CI green** · Companion to `AGENTS.md`
 
 ## 1. What we're building
 

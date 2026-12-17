@@ -3,10 +3,10 @@
 Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field notes. Nothing here is committed scope until a phase says so.
 
 ## Harmony (closest to instrument feel)
-- Sixth quality (blueprint SW) — we cycle 8 + Dia, no `6` yet
+- ~~Sixth quality~~ done (Phase 5)
+- ~~Slash chords: hold 1 then 3 → Em/C~~ done (Phase 5)
+- ~~Manual invisions (Inv key cycles R/1st/2nd/3rd)~~ done (Phase 5)
 - Joystick-style direction mapping (N=maj/min flip, NE=7, E=maj7, SE=9, S=sus4, SW=6, W=dim, NW=aug)
-- Slash chords: hold 1 then 3 → Em/C
-- Manual inversions (hold chord + tap modifier)
 - Smart voice leading (`V. LEAD`)
 - Scale selection: minor, modes (Dorian…Locrian) — we only major
 - Chord Lock (pin voicing per key)

@@ -250,26 +250,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         )
     }
     var glideOn by remember { mutableStateOf(prefs.getBoolean("glide", false)) }
-    /** Per-key Chord Lock: degree → locked quality (hardware: hold key+stick, middle button). */
-    var lockedQualities by remember {
-        mutableStateOf(
-            prefs.getString("locks", "")
-                .orEmpty()
-                .split(",")
-                .mapNotNull { pair ->
-                    val p = pair.split("=")
-                    if (p.size == 2) {
-                        val k = p[0].toIntOrNull()
-                        val q = runCatching { Quality.valueOf(p[1]) }.getOrNull()
-                        if (k != null && q != null) k to q else null
-                    } else null
-                }
-                .toMap(),
-        )
-    }
-    /** Stick direction while finger is held off-center (for Chord Lock). */
-    var activeStickDir by remember { mutableStateOf<JoyDir?>(null) }
-    var lockMsg by remember { mutableStateOf("") }
     var arpRateMs by remember {
         mutableIntStateOf(prefs.getInt("arpRate", 140).coerceIn(50, 500))
     }
@@ -311,10 +291,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .putInt("arpRate", arpRateMs)
             .putString("repeatDiv", repeatDiv.name)
             .putInt("bpm", bpm)
-            .putString(
-                "locks",
-                lockedQualities.entries.joinToString(",") { "${it.key}=${it.value.name}" },
-            )
             .apply()
     }
 
@@ -456,8 +432,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         lastMidis = IntArray(0)
     }
 
-    fun qualityForDegree(degree: Int): Quality = lockedQualities[degree] ?: quality
-
     fun buildTarget(): FloatArray {
         val base = 48 + octave * 12
         var midis = when {
@@ -467,14 +441,14 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 val d = heldDegrees.last()
                 intArrayOf(
                     ChordTheory.chordMidis(
-                        keyIndex, d, qualityForDegree(d),
+                        keyIndex, d, quality,
                         baseMidi = base, inversion = 0, scale = scale,
                     ).first(),
                 )
             }
             heldDegrees.size == 1 -> {
                 ChordTheory.chordMidis(
-                    keyIndex, heldDegrees.first(), qualityForDegree(heldDegrees.first()),
+                    keyIndex, heldDegrees.first(), quality,
                     baseMidi = base, inversion = inversion, scale = scale,
                 )
             }
@@ -482,7 +456,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 key = keyIndex,
                 bassDegree = heldDegrees.first(),
                 upperDegree = heldDegrees.last(),
-                quality = qualityForDegree(heldDegrees.last()),
+                quality = quality,
                 inversion = inversion,
                 scale = scale,
             ).map { it + (base - 48) }.toIntArray()
@@ -719,34 +693,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         if (mode == PlayMode.REPEAT && heldDegrees.isNotEmpty()) refreshVoicing()
     }
 
-    // Transient Chord Lock message.
-    LaunchedEffect(lockMsg) {
-        if (lockMsg.isNotEmpty()) {
-            kotlinx.coroutines.delay(3500)
-            lockMsg = ""
-        }
-    }
-
-    /** Hardware Chord Lock: hold key + stick direction, tap middle (Sound) button. */
-    fun toggleChordLock() {
-        val degree = heldDegrees.firstOrNull() ?: return
-        val dir = activeStickDir ?: return
-        if (dir == JoyDir.C) return
-        val target = qualityForDir(dir, quality)
-        if (lockedQualities[degree] == target) {
-            // Same steps again → unlock; joystick quality resets to DEFAULT.
-            lockedQualities = lockedQualities - degree
-            quality = Quality.DEFAULT
-            lockMsg = "Unlock key $degree · stick reset"
-        } else {
-            lockedQualities = lockedQualities + (degree to target)
-            quality = target
-            lockMsg = "Lock $degree → ${target.name}"
-        }
-        persist()
-        refreshVoicing()
-    }
-
     // Restart sequencer on the new clock without losing the pattern.
     LaunchedEffect(bpm) {
         if (mode == PlayMode.SEQ && sequencer.playing) {
@@ -905,12 +851,12 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                 text = when {
                                     heldDegrees.size >= 2 -> {
                                         val bass = chordLabel(keyIndex, heldDegrees.first(), Quality.DEFAULT, scale)
-                                        val upper = chordLabel(keyIndex, heldDegrees.last(), qualityForDegree(heldDegrees.last()), scale)
+                                        val upper = chordLabel(keyIndex, heldDegrees.last(), quality, scale)
                                         "$upper/$bass"
                                     }
                                     heldDegrees.size == 1 -> {
                                         val d = heldDegrees.first()
-                                        chordLabel(keyIndex, d, qualityForDegree(d), scale)
+                                        chordLabel(keyIndex, d, quality, scale)
                                     }
                                     else -> "press a chord"
                                 },
@@ -1011,19 +957,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 modifier = Modifier.weight(1f),
                 onTap = {
                     haptic()
-                    // Chord Lock confirm: hold key + stick, tap middle button (hardware).
-                    if (
-                        heldDegrees.isNotEmpty() &&
-                        activeStickDir != null &&
-                        activeStickDir != JoyDir.C &&
-                        menu == Menu.NONE
-                    ) {
-                        toggleChordLock()
-                    } else {
-                        menu = Menu.NONE
-                        presetIndex = (presetIndex + 1) % Preset.FACTORY.size
-                        persist()
-                    }
+                    menu = Menu.NONE
+                    presetIndex = (presetIndex + 1) % Preset.FACTORY.size
+                    persist()
                 },
                 onLongPress = { toggleMenu(Menu.SOUND) },
             )
@@ -1140,10 +1076,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
         Text(
             text = when (menu) {
-                Menu.NONE -> when {
-                    lockMsg.isNotEmpty() -> lockMsg
-                    else -> "hold key+stick, tap Sound = lock · same to unlock"
-                }
+                Menu.NONE -> "drag stick = quality · knob tap = reset"
                 Menu.KEY -> "stick ←/→ key · ↑/↓ octave · tap Key to close"
                 Menu.SOUND -> "stick ←/→ sound · ↑ fx · ↓ env · tap Sound to close"
                 Menu.MODE -> when (mode) {
@@ -1162,7 +1095,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         // —— Real drag joystick ——
         Joystick(
             onDir = { onJoy(it) },
-            onHeldDir = { activeStickDir = it },
             highlight = when (menu) {
                 Menu.NONE -> when (quality) {
                     Quality.DEFAULT -> null
@@ -1197,7 +1129,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 for (d in listOf(2, 4, 6)) {
                     PadButton(
                         degree = d,
-                        chord = chordLabel(keyIndex, d, qualityForDegree(d), scale),
+                        chord = chordLabel(keyIndex, d, quality, scale),
                         held = d in heldDegrees,
                         modifier = Modifier.weight(1f),
                         onPress = { pressDegree(d) },
@@ -1214,7 +1146,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 for (d in listOf(1, 3, 5, 7)) {
                     PadButton(
                         degree = d,
-                        chord = chordLabel(keyIndex, d, qualityForDegree(d), scale),
+                        chord = chordLabel(keyIndex, d, quality, scale),
                         held = d in heldDegrees,
                         modifier = Modifier.weight(1f),
                         onPress = { pressDegree(d) },
@@ -1300,11 +1232,7 @@ private fun dirFromOffset(dx: Float, dy: Float): JoyDir? {
 }
 
 @Composable
-private fun Joystick(
-    onDir: (JoyDir) -> Unit,
-    onHeldDir: ((JoyDir?) -> Unit)? = null,
-    highlight: JoyDir?,
-) {
+private fun Joystick(onDir: (JoyDir) -> Unit, highlight: JoyDir?) {
     var knobX by remember { mutableFloatStateOf(0f) }
     var knobY by remember { mutableFloatStateOf(0f) }
     val cell = 120.dp
@@ -1319,13 +1247,10 @@ private fun Joystick(
                 val threshold = 16.dp.toPx()
                 var totalX = 0f
                 var totalY = 0f
-                var lastDir: JoyDir? = null
                 detectDragGestures(
                     onDragStart = {
                         totalX = 0f
                         totalY = 0f
-                        lastDir = null
-                        onHeldDir?.invoke(null)
                     },
                     onDrag = { change, amount ->
                         totalX += amount.x
@@ -1338,34 +1263,19 @@ private fun Joystick(
                         knobX = totalX
                         knobY = totalY
                         change.consume()
-                        // Live direction while held (needed for Chord Lock).
-                        if (len >= threshold) {
-                            val dir = dirFromOffset(totalX, totalY)
-                            if (dir != null && dir != JoyDir.C) {
-                                onHeldDir?.invoke(dir)
-                                if (dir != lastDir) {
-                                    lastDir = dir
-                                    onDir(dir)
-                                }
-                            }
-                        }
                     },
                     onDragEnd = {
                         val len = sqrt(totalX * totalX + totalY * totalY)
                         val dir = dirFromOffset(totalX, totalY)
                         knobX = 0f
                         knobY = 0f
-                        onHeldDir?.invoke(null)
-                        lastDir = null
-                        if (dir != null && len >= threshold && dir != lastDir) {
+                        if (dir != null && len >= threshold) {
                             onDir(dir)
                         }
                     },
                     onDragCancel = {
                         knobX = 0f
                         knobY = 0f
-                        onHeldDir?.invoke(null)
-                        lastDir = null
                     },
                 )
             }
@@ -1421,10 +1331,7 @@ private fun Joystick(
                 .size(48.dp)
                 .background(Color(0xFF3A3A3A), CircleShape)
                 .pointerInput(Unit) {
-                    detectTapGestures(onTap = {
-                        onHeldDir?.invoke(null)
-                        onDir(JoyDir.C)
-                    })
+                    detectTapGestures(onTap = { onDir(JoyDir.C) })
                 },
             contentAlignment = Alignment.Center,
         ) {

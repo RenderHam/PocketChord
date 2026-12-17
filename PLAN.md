@@ -113,7 +113,7 @@ Looper · drum machine · sampler/vocoder · MIDI/USB · 28 instruments · all 1
 6. ~~Arp mode~~ done (Phase 9: Mode menu, rate ↑/↓)
 7. ~~Reverb/LPF + audio focus~~ done (Phase 10)
 8. ~~Tap tempo + delay sync~~ done (Phase 11)
-9. ~~Chord Lock~~ done (hardware: hold key+stick, Sound = lock/unlock) · ~~signed release~~ done (Phase 13)
+9. ~~Chord Lock~~ removed (user request; no Sound-button lock) · ~~signed release~~ done (Phase 13)
 10. ~~2-osc + pitch LFO~~ done (Phase 14)
 11. ~~Sub-bass~~ removed (user request; Phase 15 rolled back)
 12. ~~Full scales + ADSR presets + glide + voicing banks + Flang/Trem/Drive~~ done (Phase 16)

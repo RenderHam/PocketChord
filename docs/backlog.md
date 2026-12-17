@@ -10,7 +10,7 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Scale selection~~ done (Maj/Min/Dor/Mix chips)
 - ~~Full scales~~ done (Harm/Mel/Phr/Lyd/Loc — Phase 16)
 - ~~Smart voice leading (`V.LEAD`)~~ done (Phase 8)
-- ~~Chord Lock~~ done (hardware-style: hold key+stick, tap Sound to lock/unlock; unlock resets stick)
+- ~~Chord Lock (inversion pin)~~ removed earlier (user request); joystick quality stays until stick moves again
 - ~~Voicing banks~~ removed (real HiChord has no joystick remap)
 - Key menu: real octave shift done; effects-on-yellow still open
 

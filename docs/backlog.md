@@ -39,7 +39,7 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 
 ## Utilities
 - Chromatic tuner (mic)
-- BPM + tap tempo
+- ~~BPM + tap tempo~~ done (Phase 11: TAP button, quarter-note delay sync)
 - Random sound / pattern / all
 - Preset slots P1–P4 (full snapshots)
 - Companion app (WAV import, arpeggio grids, text-to-patch)

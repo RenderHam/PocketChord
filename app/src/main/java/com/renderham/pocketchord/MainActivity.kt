@@ -64,6 +64,7 @@ import kotlin.math.sqrt
 import com.renderham.pocketchord.audio.AudioEngine
 import com.renderham.pocketchord.audio.FxType
 import com.renderham.pocketchord.audio.Preset
+import com.renderham.pocketchord.audio.TapTempo
 import com.renderham.pocketchord.theory.ChordTheory
 import com.renderham.pocketchord.theory.Quality
 import com.renderham.pocketchord.theory.Scale
@@ -234,6 +235,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     var arpRateMs by remember {
         mutableIntStateOf(prefs.getInt("arpRate", 140).coerceIn(50, 500))
     }
+    var bpm by remember { mutableIntStateOf(prefs.getInt("bpm", 0)) }
+    var tapStamps by remember { mutableStateOf(listOf<Long>()) }
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     var strumJob by remember { mutableStateOf<Job?>(null) }
@@ -256,7 +259,20 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .putString("fx", fxType.name)
             .putBoolean("vlead", voiceLead)
             .putInt("arpRate", arpRateMs)
+            .putInt("bpm", bpm)
             .apply()
+    }
+
+    fun onTapTempo() {
+        haptic()
+        val now = System.currentTimeMillis()
+        tapStamps = TapTempo.recent(tapStamps + now, now)
+        val b = TapTempo.bpm(tapStamps)
+        if (b != null) {
+            bpm = b
+            engine.fx.delay.timeMs = TapTempo.quarterNoteMs(b)
+            persist()
+        }
     }
 
     fun stopArp() {
@@ -468,10 +484,13 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         }
     }
 
-    LaunchedEffect(presetIndex, volume, fxType) {
+    LaunchedEffect(presetIndex, volume, fxType, bpm) {
         engine.setPreset(preset)
         engine.setVolume(volume)
         engine.setFx(fxType)
+        if (bpm > 0) {
+            engine.fx.delay.timeMs = TapTempo.quarterNoteMs(bpm)
+        }
     }
 
     DisposableEffect(engine) {
@@ -633,6 +652,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                 if (fxType != FxType.OFF) {
                                     append(" · ")
                                     append(fxType.label)
+                                }
+                                if (bpm > 0) {
+                                    append(" · ")
+                                    append(bpm)
+                                    append("bpm")
                                 }
                             },
                             color = DisplayFg.copy(alpha = 0.75f),
@@ -855,7 +879,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // —— Volume wheel (slider) ——
+        // —— Volume + tap tempo ——
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -883,9 +907,30 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 text = "${(volume * 100).toInt()}%",
                 fontSize = 13.sp,
                 color = Ink,
-                modifier = Modifier.width(40.dp),
+                modifier = Modifier.width(44.dp),
                 textAlign = TextAlign.End,
             )
+            Box(
+                modifier = Modifier
+                    .height(34.dp)
+                    .background(
+                        color = if (bpm > 0) Ink else Cream,
+                        shape = RoundedCornerShape(8.dp),
+                    )
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = { onTapTempo() })
+                    }
+                    .semantics { contentDescription = "Tap tempo" }
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = if (bpm > 0) "TAP $bpm" else "TAP",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (bpm > 0) Color.White else Ink,
+                )
+            }
         }
     }
 }

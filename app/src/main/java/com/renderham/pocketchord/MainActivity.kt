@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,8 +50,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.atan2
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import com.renderham.pocketchord.audio.AudioEngine
 import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.theory.ChordTheory
@@ -520,7 +525,14 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 textColor = Ink,
                 active = menu == Menu.KEY,
                 modifier = Modifier.weight(1f),
-            ) { toggleMenu(Menu.KEY) }
+                onTap = {
+                    haptic()
+                    menu = Menu.NONE
+                    keyIndex = (keyIndex + 1) % 12
+                    persist()
+                },
+                onLongPress = { toggleMenu(Menu.KEY) },
+            )
             FnKey(
                 label = "Sound",
                 value = preset.name,
@@ -528,7 +540,14 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 textColor = Ink,
                 active = menu == Menu.SOUND,
                 modifier = Modifier.weight(1f),
-            ) { toggleMenu(Menu.SOUND) }
+                onTap = {
+                    haptic()
+                    menu = Menu.NONE
+                    presetIndex = (presetIndex + 1) % Preset.FACTORY.size
+                    persist()
+                },
+                onLongPress = { toggleMenu(Menu.SOUND) },
+            )
             FnKey(
                 label = "Mode",
                 value = mode.label,
@@ -536,7 +555,16 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 textColor = Color.White,
                 active = menu == Menu.MODE,
                 modifier = Modifier.weight(1f),
-            ) { toggleMenu(Menu.MODE) }
+                onTap = {
+                    haptic()
+                    menu = Menu.NONE
+                    stopAllAudio()
+                    val vals = PlayMode.entries
+                    mode = vals[(mode.ordinal + 1) % vals.size]
+                    persist()
+                },
+                onLongPress = { toggleMenu(Menu.MODE) },
+            )
         }
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -579,7 +607,20 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // —— Joystick (8-way + center) ——
+        Text(
+            text = when (menu) {
+                Menu.NONE -> "drag stick · tap = voicing · hold = reset"
+                Menu.KEY -> "stick ←/→ key · ↑/↓ octave · tap Key to close"
+                Menu.SOUND -> "stick ←/→ sound · tap Sound to close"
+                Menu.MODE -> "stick ←/→ mode · tap Mode to close"
+            },
+            fontSize = 11.sp,
+            color = Ink.copy(alpha = 0.5f),
+        )
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        // —— Real drag joystick ——
         Joystick(
             onDir = { onJoy(it) },
             highlight = when (menu) {
@@ -680,53 +721,131 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     }
 }
 
+/** Direction from a drag offset (x right, y down). */
+private fun dirFromOffset(dx: Float, dy: Float): JoyDir? {
+    val dist = sqrt(dx * dx + dy * dy)
+    if (dist < 18f) return JoyDir.C
+    val angle = Math.toDegrees(atan2(-dy.toDouble(), dx.toDouble())) // 0° = right, CCW
+    return when {
+        angle >= -22.5 && angle < 22.5 -> JoyDir.E
+        angle >= 22.5 && angle < 67.5 -> JoyDir.NE
+        angle >= 67.5 && angle < 112.5 -> JoyDir.N
+        angle >= 112.5 && angle < 157.5 -> JoyDir.NW
+        angle >= 157.5 || angle < -157.5 -> JoyDir.W
+        angle >= -157.5 && angle < -112.5 -> JoyDir.SW
+        angle >= -112.5 && angle < -67.5 -> JoyDir.S
+        else -> JoyDir.SE
+    }
+}
+
 @Composable
 private fun Joystick(onDir: (JoyDir) -> Unit, highlight: JoyDir?) {
-    val rows = listOf(
-        listOf(JoyDir.NW, JoyDir.N, JoyDir.NE),
-        listOf(JoyDir.W, JoyDir.C, JoyDir.E),
-        listOf(JoyDir.SW, JoyDir.S, JoyDir.SE),
-    )
-    val symbols = mapOf(
-        JoyDir.NW to "↖", JoyDir.N to "↑", JoyDir.NE to "↗",
-        JoyDir.W to "←", JoyDir.C to "●", JoyDir.E to "→",
-        JoyDir.SW to "↙", JoyDir.S to "↓", JoyDir.SE to "↘",
-    )
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(
-            text = if (highlight == null) " " else "voicing",
-            fontSize = 10.sp,
-            color = Ink.copy(alpha = 0.45f),
-        )
-        rows.forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                row.forEach { dir ->
-                    val active = dir == highlight
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .background(
-                                color = if (active) Color(0xFF5B7CFA) else JoyBg,
-                                shape = if (dir == JoyDir.C) CircleShape else RoundedCornerShape(10.dp),
-                            )
-                            .pointerInput(dir) {
-                                detectTapGestures(onTap = { onDir(dir) })
-                            }
-                            .semantics { contentDescription = "Joystick $dir" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = symbols.getValue(dir),
-                            fontSize = if (dir == JoyDir.C) 14.sp else 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (active) Color.White else Ink,
-                        )
-                    }
-                }
+    var knobX by remember { mutableFloatStateOf(0f) }
+    var knobY by remember { mutableFloatStateOf(0f) }
+    val cell = 120.dp
+    val maxPull = 36.dp
+
+    Box(
+        modifier = Modifier
+            .size(cell)
+            .background(JoyBg, RoundedCornerShape(50))
+            .pointerInput(Unit) {
+                val maxPx = maxPull.toPx()
+                val threshold = 16.dp.toPx()
+                var totalX = 0f
+                var totalY = 0f
+                detectDragGestures(
+                    onDragStart = {
+                        totalX = 0f
+                        totalY = 0f
+                    },
+                    onDrag = { change, amount ->
+                        totalX += amount.x
+                        totalY += amount.y
+                        val len = sqrt(totalX * totalX + totalY * totalY)
+                        if (len > maxPx) {
+                            totalX = totalX * maxPx / len
+                            totalY = totalY * maxPx / len
+                        }
+                        knobX = totalX
+                        knobY = totalY
+                        change.consume()
+                    },
+                    onDragEnd = {
+                        val dir = dirFromOffset(totalX, totalY)
+                        knobX = 0f
+                        knobY = 0f
+                        if (dir != null && sqrt(totalX * totalX + totalY * totalY) >= threshold) {
+                            onDir(dir)
+                        }
+                    },
+                    onDragCancel = {
+                        knobX = 0f
+                        knobY = 0f
+                    },
+                )
             }
+            .semantics { contentDescription = "Joystick — drag for direction, tap knob to reset" },
+        contentAlignment = Alignment.Center,
+    ) {
+        // direction ticks
+        val tickColor = Ink.copy(alpha = 0.35f)
+        listOf(
+            Offset(0f, -44f) to "↑",
+            Offset(44f, 0f) to "→",
+            Offset(0f, 44f) to "↓",
+            Offset(-44f, 0f) to "←",
+        ).forEach { (off, label) ->
+            Text(
+                text = label,
+                fontSize = 12.sp,
+                color = tickColor,
+                modifier = Modifier.offset { IntOffset(off.x.roundToInt(), off.y.roundToInt()) },
+            )
+        }
+        // highlight flash for current quality direction
+        if (highlight != null && highlight != JoyDir.C) {
+            val hx = when (highlight) {
+                JoyDir.NE, JoyDir.E, JoyDir.SE -> 34f
+                JoyDir.NW, JoyDir.W, JoyDir.SW -> -34f
+                else -> 0f
+            }
+            val hy = when (highlight) {
+                JoyDir.NW, JoyDir.N, JoyDir.NE -> -34f
+                JoyDir.SW, JoyDir.S, JoyDir.SE -> 34f
+                else -> 0f
+            }
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .offset { IntOffset(hx.dp.toPx().roundToInt(), hy.dp.toPx().roundToInt()) }
+                    .background(Color(0xFF5B7CFA), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "•",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        // knob
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(knobX.roundToInt(), knobY.roundToInt()) }
+                .size(48.dp)
+                .background(Color(0xFF3A3A3A), CircleShape)
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = { onDir(JoyDir.C) })
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(14.dp)
+                    .background(Cream, CircleShape),
+            )
         }
     }
 }
@@ -739,22 +858,20 @@ private fun FnKey(
     textColor: Color,
     active: Boolean = false,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit,
+    onTap: () -> Unit,
+    onLongPress: () -> Unit,
 ) {
     Column(
         modifier = modifier
             .height(54.dp)
             .background(color, RoundedCornerShape(10.dp))
-            .then(
-                if (active) Modifier.background(
-                    color.copy(alpha = 0.85f),
-                    RoundedCornerShape(10.dp),
-                ) else Modifier,
-            )
             .pointerInput(label) {
-                detectTapGestures(onTap = { onClick() })
+                detectTapGestures(
+                    onTap = { onTap() },
+                    onLongPress = { onLongPress() },
+                )
             }
-            .semantics { contentDescription = "$label $value" }
+            .semantics { contentDescription = "$label $value. Tap to change, hold for menu." }
             .padding(horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -767,7 +884,7 @@ private fun FnKey(
             maxLines = 1,
         )
         Text(
-            text = value,
+            text = if (active) "▾ $value" else value,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             color = textColor,

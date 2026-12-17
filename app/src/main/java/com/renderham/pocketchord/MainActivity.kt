@@ -84,6 +84,7 @@ enum class PlayMode(val label: String) {
     PLAY("Play"),
     STRUM("Strum"),
     LEAD("Lead"),
+    ARP("Arp"),
     DRONE("Drone"),
 }
 
@@ -197,9 +198,13 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         )
     }
     var voiceLead by remember { mutableStateOf(prefs.getBoolean("vlead", true)) }
+    var arpRateMs by remember {
+        mutableIntStateOf(prefs.getInt("arpRate", 140).coerceIn(50, 500))
+    }
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     var strumJob by remember { mutableStateOf<Job?>(null) }
+    var arpJob by remember { mutableStateOf<Job?>(null) }
     val preset = Preset.FACTORY[presetIndex]
 
     fun haptic() {
@@ -217,12 +222,36 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .putFloat("volume", volume)
             .putString("fx", fxType.name)
             .putBoolean("vlead", voiceLead)
+            .putInt("arpRate", arpRateMs)
             .apply()
+    }
+
+    fun stopArp() {
+        arpJob?.cancel()
+        arpJob = null
+    }
+
+    fun startArp(notes: FloatArray) {
+        stopArp()
+        if (notes.isEmpty()) return
+        val seq = notes.sorted()
+        var step = 0
+        val rate = arpRateMs
+        arpJob = scope.launch {
+            while (true) {
+                val f = seq[step % seq.size]
+                engine.noteOn(f)
+                delay(rate.toLong())
+                engine.noteOff(f)
+                step++
+            }
+        }
     }
 
     fun stopAllAudio() {
         strumJob?.cancel()
         strumJob = null
+        stopArp()
         heldFreqs.forEach { engine.noteOff(it) }
         droneFreqs.forEach { engine.noteOff(it) }
         heldFreqs = FloatArray(0)
@@ -265,6 +294,17 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     fun refreshVoicing() {
         strumJob?.cancel()
         strumJob = null
+
+        if (mode == PlayMode.ARP) {
+            stopArp()
+            heldFreqs.forEach { engine.noteOff(it) }
+            heldFreqs = FloatArray(0)
+            val target = buildTarget()
+            if (target.isEmpty()) return
+            heldFreqs = target
+            startArp(target)
+            return
+        }
 
         if (mode == PlayMode.DRONE) {
             // Latch: new chord replaces drone; release does not stop audio.
@@ -359,6 +399,20 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     mode = vals[(mode.ordinal + 1) % vals.size]
                     stopAllAudio()
                     persist()
+                }
+                JoyDir.N -> {
+                    if (mode == PlayMode.ARP) {
+                        arpRateMs = (arpRateMs - 20).coerceAtLeast(50)
+                        persist()
+                        if (heldDegrees.isNotEmpty()) refreshVoicing()
+                    }
+                }
+                JoyDir.S -> {
+                    if (mode == PlayMode.ARP) {
+                        arpRateMs = (arpRateMs + 20).coerceAtMost(500)
+                        persist()
+                        if (heldDegrees.isNotEmpty()) refreshVoicing()
+                    }
                 }
                 JoyDir.C -> menu = Menu.NONE
                 else -> Unit
@@ -467,14 +521,25 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                         }
                         Menu.MODE -> {
                             Text(
-                                text = mode.label.uppercase(),
+                                text = buildString {
+                                    append(mode.label.uppercase())
+                                    if (mode == PlayMode.ARP) {
+                                        append(" ")
+                                        append(arpRateMs)
+                                        append("ms")
+                                    }
+                                },
                                 color = DisplayFg,
                                 fontSize = 24.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace,
                             )
                             Text(
-                                text = "L/R mode · C exit",
+                                text = if (mode == PlayMode.ARP) {
+                                    "L/R mode · U/D rate · C exit"
+                                } else {
+                                    "L/R mode · C exit"
+                                },
                                 color = DisplayFg.copy(alpha = 0.75f),
                                 fontSize = 12.sp,
                                 fontFamily = FontFamily.Monospace,
@@ -520,6 +585,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                         Text(
                             text = buildString {
                                 append(mode.label)
+                                if (mode == PlayMode.ARP) {
+                                    append(" ")
+                                    append(arpRateMs)
+                                    append("ms")
+                                }
                                 append(" · ")
                                 append(ChordTheory.inversionName(inversion))
                                 if (fxType != FxType.OFF) {
@@ -669,7 +739,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 Menu.NONE -> "drag stick · tap = voicing · hold = reset"
                 Menu.KEY -> "stick ←/→ key · ↑/↓ octave · tap Key to close"
                 Menu.SOUND -> "stick ←/→ sound · ↑ fx · tap Sound to close"
-                Menu.MODE -> "stick ←/→ mode · tap Mode to close"
+                Menu.MODE -> if (mode == PlayMode.ARP) {
+                    "stick ←/→ mode · ↑/↓ rate · tap Mode to close"
+                } else {
+                    "stick ←/→ mode · tap Mode to close"
+                }
             },
             fontSize = 11.sp,
             color = Ink.copy(alpha = 0.5f),

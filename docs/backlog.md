@@ -13,11 +13,12 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - Voicing banks: Extended / Chromatic / Borrow / OG
 - Key menu: real octave shift done; effects-on-yellow still open
 
-## Modes (hardware Mode menu — Play · Strum · Lead · Drone done)
+## Modes (hardware Mode menu — Play · Strum · Lead · Arp · Drone done)
 - ~~Strum~~ done (Phase 7: mode, 45ms ascending)
 - ~~Lead~~ done (monophonic root)
+- ~~Arp~~ done (Phase 9: rate via Mode ↑/↓)
 - ~~Drone~~ done (latched chord)
-- Arp · Beat/Drums · Sequencer · Chord Hiro · Mixer
+- Beat/Drums · Sequencer · Chord Hiro · Mixer
 - Vocoder · Sampler · Ear trainer
 
 ## Synth

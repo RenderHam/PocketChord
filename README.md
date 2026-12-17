@@ -2,7 +2,7 @@
 
 Android software version of the [HiChord](https://hichord.shop/) chord synthesizer: press a pad, hear a perfect chord.
 
-**Status: v0.1.0 + Phase 8 (FX + voice leading)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
+**Status: v0.1.0 + Phase 9 (Arp mode)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
 
 ## Install
 
@@ -27,7 +27,7 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 | **Joystick** | **Drag** for voicing: ↑maj/min ↗dom7 →maj7 ↘9 ↓sus4 ↙6 ←dim ↖aug · **tap knob = reset** |
 | **Key** (grey) | **Tap** = next key · **hold** = key menu (stick ←/→ key, ↑/↓ octave) |
 | **Sound** (yellow) | **Tap** = next preset · **hold** = sound menu (stick ←/→ sound, **↑ = fx**: Off/Delay/Chorus/Dly+Cho) |
-| **Mode** (red) | **Tap** = Play → Strum → Lead → Drone · **hold** = mode menu |
+| **Mode** (red) | **Tap** = Play → Strum → Lead → Arp → Drone · **hold** = mode menu (Arp: stick ↑/↓ rate) |
 | **Display** | Key, chord, quality, mode, fx · **tap = cycle inversion** |
 | **Scale chips** | Maj · Min · Dor · Mix · **V.Lead** (smart voice leading) |
 | **Vol** | Master volume |

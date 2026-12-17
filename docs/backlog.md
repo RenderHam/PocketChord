@@ -5,18 +5,20 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 ## Harmony (closest to instrument feel)
 - ~~Sixth quality~~ done (Phase 5)
 - ~~Slash chords: hold 1 then 3 → Em/C~~ done (Phase 5)
-- ~~Manual inversions (Inv key cycles R/1st/2nd/3rd)~~ done (Phase 5)
-- Joystick-style direction mapping (N=maj/min flip, NE=7, E=maj7, SE=9, S=sus4, SW=6, W=dim, NW=aug)
+- ~~Manual inversions~~ done (tap display cycles)
+- ~~Joystick 8-way voicing + center reset~~ done (Phase 7)
+- ~~Scale selection~~ done (Maj/Min/Dor/Mix chips)
 - Smart voice leading (`V. LEAD`)
-- ~~Scale selection: minor, modes~~ done (Phase 6: Maj/Min/Dor/Mix)
 - Chord Lock (pin voicing per key)
 - Voicing banks: Extended / Chromatic / Borrow / OG
+- Key menu: real octave shift done; effects-on-yellow still open
 
-## Modes (14 — Play + Strum done)
-- ~~Strum~~ done (Phase 6: 12ms stagger toggle)
-- Lead · Drone · Arp · Repeat · Sequencer
-- Drums · Drum loops · Auto-drum
-- Vocoder · Sampler · Chord Hiro · Ear trainer
+## Modes (hardware Mode menu — Play · Strum · Lead · Drone done)
+- ~~Strum~~ done (Phase 7: mode, 45ms ascending)
+- ~~Lead~~ done (monophonic root)
+- ~~Drone~~ done (latched chord)
+- Arp · Beat/Drums · Sequencer · Chord Hiro · Mixer
+- Vocoder · Sampler · Ear trainer
 
 ## Synth
 - 2 oscillators per voice + sub-bass root follower

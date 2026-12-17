@@ -2,6 +2,7 @@ package com.renderham.pocketchord.audio
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TapTempoTest {
@@ -45,5 +46,37 @@ class TapTempoTest {
     fun quarterNoteMsMatchesBpm() {
         assertEquals(1000f, TapTempo.quarterNoteMs(60), 0.01f)
         assertEquals(500f, TapTempo.quarterNoteMs(120), 0.01f)
+    }
+
+    @Test
+    fun subdivisionMs_eighthAt120Is250() {
+        assertEquals(250, TapTempo.subdivisionMs(120, 0.5f))
+    }
+
+    @Test
+    fun subdivisionMs_sixteenthAt120Is125() {
+        assertEquals(125, TapTempo.subdivisionMs(120, 0.25f))
+    }
+
+    @Test
+    fun subdivisionMs_clampsToRange() {
+        // absurdly slow BPM + long step → clamped to max 2000
+        assertEquals(2_000, TapTempo.subdivisionMs(40, 8f))
+        // absurdly fast → clamped to min 25
+        assertEquals(25, TapTempo.subdivisionMs(300, 0.01f))
+    }
+
+    @Test
+    fun gateMs_isPartOfStep() {
+        val gate = TapTempo.gateMs(200)
+        assertTrue(gate in 15..200)
+        assertEquals(15, TapTempo.gateMs(10)) // min floor, still ≤ step
+    }
+
+    @Test
+    fun gateMs_neverExceedsStep() {
+        for (step in listOf(25, 50, 100, 500, 2000)) {
+            assertTrue(TapTempo.gateMs(step) <= step)
+        }
     }
 }

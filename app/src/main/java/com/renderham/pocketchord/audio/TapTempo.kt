@@ -23,4 +23,16 @@ object TapTempo {
 
     /** Quarter-note delay time in ms for [bpm]. */
     fun quarterNoteMs(bpm: Int): Float = 60_000f / bpm.coerceIn(MIN_BPM, MAX_BPM)
+
+    /**
+     * Length of one step in ms: [beatsPerStep] × quarter note at [bpm].
+     * `beatsPerStep` 1 = quarter, 0.5 = eighth, etc.
+     */
+    fun subdivisionMs(bpm: Int, beatsPerStep: Float): Int {
+        val q = quarterNoteMs(bpm)
+        return (q * beatsPerStep).toInt().coerceIn(25, 2_000)
+    }
+
+    /** Gate (note-on) length for a chop/repeat step — ~45% of the step, min 15 ms. */
+    fun gateMs(stepMs: Int): Int = (stepMs * 0.45f).toInt().coerceIn(15, stepMs)
 }

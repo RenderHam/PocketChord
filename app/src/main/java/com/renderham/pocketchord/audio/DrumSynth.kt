@@ -34,7 +34,6 @@ class DrumSynth(private val sampleRate: Int) {
     fun trigger(voice: DrumVoice, kit: DrumKit, velocity: Float = 1f) {
         val samples = renderHit(voice, kit, sampleRate)
         active.add(Active(samples, 0, velocity.coerceIn(0f, 1f)))
-        // Cap polyphony so a spam-tap cannot grow unbounded
         while (active.size > 8) active.removeAt(0)
     }
 
@@ -61,6 +60,18 @@ class DrumSynth(private val sampleRate: Int) {
     }
 
     companion object {
+        private fun expF(x: Float): Float = exp(x.toDouble()).toFloat()
+
+        private fun sinF(x: Double): Float = sin(x).toFloat()
+
+        private fun nextNoise(state: Int): Pair<Float, Int> {
+            var n = state
+            n = n xor (n shl 13)
+            n = n xor (n ushr 17)
+            n = n xor (n shl 5)
+            return ((n and 0xFFFF) / 32768f - 1f) to n
+        }
+
         /**
          * Render one hit. Lengths and curves differ per kit for a little variety.
          * Output roughly -1..1 before master soft-clip.
@@ -94,13 +105,11 @@ class DrumSynth(private val sampleRate: Int) {
                     var phase = 0.0
                     for (i in 0 until n) {
                         val t = i / sr
-                        // Exponential pitch drop
-                        val hz = endHz + (startHz - endHz) * exp(-t * 28f)
+                        val hz = endHz + (startHz - endHz) * expF(-t * 28f)
                         phase += 2.0 * PI * hz / sr
-                        val env = exp(-t * decay)
-                        // Tiny click transient for attack
+                        val env = expF(-t * decay)
                         val click = if (i < sr * 0.002f) (1f - i / (sr * 0.002f)) * 0.35f else 0f
-                        buf[i] = (sin(phase) * env + click).toFloat().coerceIn(-1f, 1f)
+                        buf[i] = (sinF(phase) * env + click).coerceIn(-1f, 1f)
                     }
                     buf
                 }
@@ -127,13 +136,10 @@ class DrumSynth(private val sampleRate: Int) {
                     for (i in 0 until n) {
                         val t = i / sr
                         phase += 2.0 * PI * toneHz / sr
-                        val tone = sin(phase) * 0.45f
-                        // xorshift noise
-                        noiseState = noiseState xor (noiseState shl 13)
-                        noiseState = noiseState xor (noiseState ushr 17)
-                        noiseState = noiseState xor (noiseState shl 5)
-                        val noise = ((noiseState and 0xFFFF) / 32768f - 1f)
-                        val env = exp(-t * decay)
+                        val tone = sinF(phase) * 0.45f
+                        val (noise, ns) = nextNoise(noiseState)
+                        noiseState = ns
+                        val env = expF(-t * decay)
                         buf[i] = ((tone + noise * 0.7f) * env).coerceIn(-1f, 1f)
                     }
                     buf
@@ -145,13 +151,6 @@ class DrumSynth(private val sampleRate: Int) {
                     val n = (seconds * sr).toInt()
                     val buf = FloatArray(n)
                     var noiseState = 0x55AA33CC
-                    // Three short bursts then a body
-                    fun noise(): Float {
-                        noiseState = noiseState xor (noiseState shl 13)
-                        noiseState = noiseState xor (noiseState ushr 17)
-                        noiseState = noiseState xor (noiseState shl 5)
-                        return (noiseState and 0xFFFF) / 32768f - 1f
-                    }
                     for (i in 0 until n) {
                         val t = i / sr
                         val burst =
@@ -160,9 +159,11 @@ class DrumSynth(private val sampleRate: Int) {
                             else if (t < 0.03f) 0.85f
                             else if (t < 0.04f) 0.25f
                             else 0f
-                        val body = if (t >= 0.03f) exp(-(t - 0.03f) * 22f) else 0f
+                        val body = if (t >= 0.03f) expF(-(t - 0.03f) * 22f) else 0f
                         val amp = (burst + body * 0.65f).coerceAtMost(1f)
-                        buf[i] = (noise() * amp).coerceIn(-1f, 1f)
+                        val (noise, ns) = nextNoise(noiseState)
+                        noiseState = ns
+                        buf[i] = (noise * amp).coerceIn(-1f, 1f)
                     }
                     buf
                 }
@@ -183,10 +184,10 @@ class DrumSynth(private val sampleRate: Int) {
                     var phase = 0.0
                     for (i in 0 until n) {
                         val t = i / sr
-                        val hz = endHz + (startHz - endHz) * exp(-t * 18f)
+                        val hz = endHz + (startHz - endHz) * expF(-t * 18f)
                         phase += 2.0 * PI * hz / sr
-                        val env = exp(-t * 10f)
-                        buf[i] = (sin(phase) * env).coerceIn(-1f, 1f)
+                        val env = expF(-t * 10f)
+                        buf[i] = (sinF(phase) * env).coerceIn(-1f, 1f)
                     }
                     buf
                 }
@@ -204,14 +205,11 @@ class DrumSynth(private val sampleRate: Int) {
                     for (i in 0 until n) {
                         val t = i / sr
                         phase += 2.0 * PI * hz / sr
-                        noiseState = noiseState xor (noiseState shl 13)
-                        noiseState = noiseState xor (noiseState ushr 17)
-                        noiseState = noiseState xor (noiseState shl 5)
-                        val noise = (noiseState and 0xFFFF) / 32768f - 1f
-                        val env = exp(-t * 35f)
-                        // FM-ish blip
-                        val mod = sin(phase * 2.5) * 1.5f
-                        buf[i] = ((sin(phase + mod) * 0.7f + noise * 0.3f) * env)
+                        val (noise, ns) = nextNoise(noiseState)
+                        noiseState = ns
+                        val env = expF(-t * 35f)
+                        val mod = sinF(phase * 2.5) * 1.5f
+                        buf[i] = ((sinF(phase + mod.toDouble()) * 0.7f + noise * 0.3f) * env)
                             .coerceIn(-1f, 1f)
                     }
                     buf
@@ -231,21 +229,18 @@ class DrumSynth(private val sampleRate: Int) {
                 kit == DrumKit.ELECTRO -> 70f
                 else -> 40f
             }
-            // Simple one-pole highpass-ish: difference of noise
             var prev = 0f
             var noiseState = if (kit == DrumKit.ELECTRO) 0xA5A5A5A5.toInt() else 0x2B7E1516
             for (i in 0 until n) {
                 val t = i / sr
-                noiseState = noiseState xor (noiseState shl 13)
-                noiseState = noiseState xor (noiseState ushr 17)
-                noiseState = noiseState xor (noiseState shl 5)
-                val white = (noiseState and 0xFFFF) / 32768f - 1f
+                val (white, ns) = nextNoise(noiseState)
+                noiseState = ns
                 val hp = white - prev
                 prev = white
-                val env = exp(-t * decay)
+                val env = expF(-t * decay)
                 buf[i] = (hp * env).coerceIn(-1f, 1f)
             }
-            buf
+            return buf
         }
 
         /** Pad degree 1..7 → voice (blueprint order). */

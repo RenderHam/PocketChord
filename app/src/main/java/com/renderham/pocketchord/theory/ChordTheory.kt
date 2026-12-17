@@ -81,7 +81,7 @@ object ChordTheory {
         var bassMidi = 36 + ((bassPc - 36 % 12 + 12) % 12) // C2–B2
         val upper = chordMidis(key, upperDegree, quality, inversion = inversion)
         if (upper.first() <= bassMidi) bassMidi -= 12
-        return (listOf(bassMidi) + upper).distinct().sorted().toIntArray()
+        return (listOf(bassMidi) + upper.toList()).distinct().sorted().toIntArray()
     }
 
     fun midiToFreq(midi: Int): Float =

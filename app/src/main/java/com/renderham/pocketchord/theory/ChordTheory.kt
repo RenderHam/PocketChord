@@ -27,7 +27,7 @@ object ChordTheory {
         Quality.MAJ7 -> intArrayOf(0, 4, 7, 11)
         Quality.NINE -> intArrayOf(0, 4, 7, 10, 14)
         Quality.SUS4 -> intArrayOf(0, 5, 7)
-        Quality.SIXTH -> intArrayOf(0, 4, 9)
+        Quality.SIXTH -> intArrayOf(0, 4, 7, 9)
         Quality.DIM -> intArrayOf(0, 3, 6)
         Quality.AUG -> intArrayOf(0, 4, 8)
     }

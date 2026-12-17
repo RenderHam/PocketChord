@@ -1,7 +1,7 @@
 package com.renderham.pocketchord.theory
 
 /** Chord quality; [DEFAULT] uses the diatonic triad for the degree. */
-enum class Quality { DEFAULT, MAJOR, MINOR, DOM7, MAJ7, NINE, SUS4, DIM, AUG }
+enum class Quality { DEFAULT, MAJOR, MINOR, DOM7, MAJ7, NINE, SUS4, SIXTH, DIM, AUG }
 
 /**
  * Pure chord math: Nashville degrees 1–7 in a 12-key, quality → MIDI notes.
@@ -27,6 +27,7 @@ object ChordTheory {
         Quality.MAJ7 -> intArrayOf(0, 4, 7, 11)
         Quality.NINE -> intArrayOf(0, 4, 7, 10, 14)
         Quality.SUS4 -> intArrayOf(0, 5, 7)
+        Quality.SIXTH -> intArrayOf(0, 4, 9)
         Quality.DIM -> intArrayOf(0, 3, 6)
         Quality.AUG -> intArrayOf(0, 4, 8)
     }
@@ -38,15 +39,60 @@ object ChordTheory {
         return (key + MAJOR_SCALE[degree - 1]) % 12
     }
 
-    /** MIDI notes (ascending, root in octave 3) for a chord. */
-    fun chordMidis(key: Int, degree: Int, quality: Quality, baseMidi: Int = 48): IntArray {
+    /** Rotate voicing so the bottom [inversion] notes move up an octave. 0 = root position. */
+    fun invert(midis: IntArray, inversion: Int): IntArray {
+        if (midis.isEmpty()) return midis
+        val steps = inversion.mod(midis.size)
+        if (steps == 0) return midis
+        val m = midis.sorted().toMutableList()
+        repeat(steps) {
+            val low = m.removeAt(0)
+            m.add(low + 12)
+        }
+        return m.toIntArray()
+    }
+
+    /** MIDI notes (ascending, root in octave 3) for a chord, optionally inverted. */
+    fun chordMidis(
+        key: Int,
+        degree: Int,
+        quality: Quality,
+        baseMidi: Int = 48,
+        inversion: Int = 0,
+    ): IntArray {
         val rootPc = degreeRoot(key, degree)
         val rootMidi = baseMidi + ((rootPc - baseMidi % 12 + 12) % 12)
-        return intervalsFor(degree, quality).map { rootMidi + it }.toIntArray()
+        val rootPos = intervalsFor(degree, quality).map { rootMidi + it }.toIntArray()
+        return invert(rootPos, inversion)
+    }
+
+    /**
+     * Slash chord: bass = root of [bassDegree] (low octave), upper = inverted chord of [upperDegree].
+     * Blueprint: hold A then press B → Chord B / Root A (e.g. 1 then 3 → Em/C).
+     */
+    fun slashMidis(
+        key: Int,
+        bassDegree: Int,
+        upperDegree: Int,
+        quality: Quality,
+        inversion: Int = 0,
+    ): IntArray {
+        val bassPc = degreeRoot(key, bassDegree)
+        var bassMidi = 36 + ((bassPc - 36 % 12 + 12) % 12) // C2–B2
+        val upper = chordMidis(key, upperDegree, quality, inversion = inversion)
+        if (upper.first() <= bassMidi) bassMidi -= 12
+        return (listOf(bassMidi) + upper).distinct().sorted().toIntArray()
     }
 
     fun midiToFreq(midi: Int): Float =
         440f * Math.pow(2.0, (midi - 69) / 12.0).toFloat()
 
     fun keyName(key: Int): String = KEY_NAMES[key.mod(12)]
+
+    fun inversionName(inversion: Int): String = when (inversion.mod(4)) {
+        0 -> "R"
+        1 -> "1st"
+        2 -> "2nd"
+        else -> "3rd"
+    }
 }

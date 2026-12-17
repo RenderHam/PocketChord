@@ -107,6 +107,7 @@ private fun chordLabel(key: Int, degree: Int, quality: Quality): String {
         Quality.MAJ7 -> "maj7"
         Quality.NINE -> "9"
         Quality.SUS4 -> "sus4"
+        Quality.SIXTH -> "6"
         Quality.DIM -> "°"
         Quality.AUG -> "+"
     }
@@ -125,7 +126,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     var presetIndex by remember {
         mutableIntStateOf(prefs.getInt("preset", 0).coerceIn(0, Preset.FACTORY.lastIndex))
     }
-    var heldDegree by remember { mutableIntStateOf(-1) }
+    var heldDegrees by remember { mutableStateOf(listOf<Int>()) }
+    var inversion by remember { mutableIntStateOf(0) }
     var heldFreqs by remember { mutableStateOf(FloatArray(0)) }
     var volume by remember { mutableFloatStateOf(prefs.getFloat("volume", 0.8f)) }
     val view = LocalView.current
@@ -144,22 +146,51 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .apply()
     }
 
-    fun releaseHeld() {
+    fun releaseAll() {
         heldFreqs.forEach { engine.noteOff(it) }
         heldFreqs = FloatArray(0)
-        heldDegree = -1
+        heldDegrees = listOf<Int>()
+    }
+
+    fun refreshVoicing() {
+        val target = when {
+            heldDegrees.isEmpty() -> FloatArray(0)
+            heldDegrees.size == 1 -> {
+                val d = heldDegrees.first()
+                ChordTheory.chordMidis(keyIndex, d, quality, inversion = inversion)
+                    .map { ChordTheory.midiToFreq(it) }
+                    .toFloatArray()
+            }
+            else -> {
+                // Slash: first-held = bass root, last-held = upper chord
+                ChordTheory.slashMidis(
+                    key = keyIndex,
+                    bassDegree = heldDegrees.first(),
+                    upperDegree = heldDegrees.last(),
+                    quality = quality,
+                    inversion = inversion,
+                ).map { ChordTheory.midiToFreq(it) }
+                    .toFloatArray()
+            }
+        }
+        val toStop = heldFreqs.filter { f -> target.none { it == f } }
+        val toStart = target.filter { f -> heldFreqs.none { it == f } }
+        toStop.forEach { engine.noteOff(it) }
+        toStart.forEach { engine.noteOn(it) }
+        heldFreqs = target
     }
 
     fun pressDegree(degree: Int) {
-        if (heldDegree == degree) return
+        if (degree in heldDegrees) return
         haptic()
-        releaseHeld()
-        val freqs = ChordTheory.chordMidis(keyIndex, degree, quality)
-            .map { ChordTheory.midiToFreq(it) }
-            .toFloatArray()
-        freqs.forEach { engine.noteOn(it) }
-        heldFreqs = freqs
-        heldDegree = degree
+        heldDegrees = heldDegrees + degree
+        refreshVoicing()
+    }
+
+    fun releaseDegree(degree: Int) {
+        if (degree !in heldDegrees) return
+        heldDegrees = heldDegrees - degree
+        refreshVoicing()
     }
 
     LaunchedEffect(presetIndex, volume) {
@@ -216,10 +247,17 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                         fontFamily = FontFamily.Monospace,
                     )
                     Text(
-                        text = if (heldDegree > 0) {
-                            "chord ${heldDegree} · ${chordLabel(keyIndex, heldDegree, quality)}"
-                        } else {
-                            "hold a pad"
+                        text = when {
+                            heldDegrees.size >= 2 -> {
+                                val bass = chordLabel(keyIndex, heldDegrees.first(), Quality.DEFAULT)
+                                val upper = chordLabel(keyIndex, heldDegrees.last(), quality)
+                                "$upper/$bass · ${ChordTheory.inversionName(inversion)}"
+                            }
+                            heldDegrees.size == 1 -> {
+                                val d = heldDegrees.first()
+                                "chord $d · ${chordLabel(keyIndex, d, quality)} · ${ChordTheory.inversionName(inversion)}"
+                            }
+                            else -> "hold a pad"
                         },
                         color = DisplayFg.copy(alpha = 0.75f),
                         fontSize = 13.sp,
@@ -258,7 +296,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 textColor = Ink,
                 modifier = Modifier.weight(1f),
             ) {
-                haptic(); releaseHeld()
+                haptic(); releaseAll()
                 keyIndex = (keyIndex + 1) % 12
                 persist()
             }
@@ -269,7 +307,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 textColor = Ink,
                 modifier = Modifier.weight(1f),
             ) {
-                haptic(); releaseHeld()
+                haptic(); releaseAll()
                 presetIndex = (presetIndex + 1) % Preset.FACTORY.size
                 persist()
             }
@@ -280,20 +318,21 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 textColor = Color.White,
                 modifier = Modifier.weight(1f),
             ) {
-                haptic(); releaseHeld()
+                haptic(); releaseAll()
                 val all = Quality.entries
                 quality = all[(all.indexOf(quality) + 1) % all.size]
                 persist()
             }
             FnKey(
-                label = "Mode",
-                value = "—",
+                label = "Inv",
+                value = ChordTheory.inversionName(inversion),
                 color = RedBtn,
                 textColor = Color.White,
                 modifier = Modifier.weight(1f),
             ) {
                 haptic()
-                // play modes — backlog
+                inversion = (inversion + 1) % 4
+                refreshVoicing() // live re-voice if a chord is held
             }
         }
 
@@ -316,10 +355,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     PadButton(
                         degree = d,
                         chord = chordLabel(keyIndex, d, quality),
-                        held = heldDegree == d,
+                        held = d in heldDegrees,
                         modifier = Modifier.weight(1f),
                         onPress = { pressDegree(d) },
-                        onRelease = { releaseHeld() },
+                        onRelease = { releaseDegree(d) },
                     )
                 }
             }
@@ -333,10 +372,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     PadButton(
                         degree = d,
                         chord = chordLabel(keyIndex, d, quality),
-                        held = heldDegree == d,
+                        held = d in heldDegrees,
                         modifier = Modifier.weight(1f),
                         onPress = { pressDegree(d) },
-                        onRelease = { releaseHeld() },
+                        onRelease = { releaseDegree(d) },
                     )
                 }
             }

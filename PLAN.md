@@ -115,5 +115,5 @@ Looper · drum machine · sampler/vocoder · MIDI/USB · 28 instruments · all 1
 8. ~~Tap tempo + delay sync~~ done (Phase 11)
 9. ~~Chord Lock + signed release~~ done (Phase 12–13)
 10. ~~2-osc + pitch LFO~~ done (Phase 14)
-11. ~~Sub-bass root follower~~ done (Phase 15: SUB chip)
-12. Next from [`docs/backlog.md`](docs/backlog.md) — **glide** or **voicing banks**
+11. ~~Sub-bass~~ removed (user request; Phase 15 rolled back)
+12. Next: remaining HiChord blueprint phases (scales, glide, voicing banks, extra FX, Repeat, Drums, Looper…)

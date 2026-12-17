@@ -182,35 +182,4 @@ class SynthCoreTest {
             assertTrue("${p.name} peak", buf.maxOf { abs(it) } > 0.01f)
         }
     }
-
-    @Test
-    fun subBassAddsLowEnergy() {
-        fun render(subFreq: Float): FloatArray {
-            val synth = SynthCore(sampleRate = 44_100, maxVoices = 2)
-            synth.preset = Preset.FACTORY.first { it.name == "Soft" }
-            synth.noteOn(440f)
-            synth.setSub(subFreq)
-            val buf = FloatArray(4410)
-            synth.render(buf)
-            return buf
-        }
-        val without = render(0f)
-        val with = render(110f)
-        val peakWithout = without.maxOf { abs(it) }
-        val peakWith = with.maxOf { abs(it) }
-        assertTrue("peakWithout=$peakWithout", peakWithout > 0.05f)
-        assertTrue("peakWith=$peakWith should be louder", peakWith > peakWithout * 0.9f)
-    }
-
-    @Test
-    fun subDisabledSilencesFollower() {
-        val synth = SynthCore(sampleRate = 44_100, maxVoices = 2)
-        synth.subMix = 0f
-        synth.noteOn(440f)
-        synth.setSub(110f)
-        val buf = FloatArray(2205)
-        synth.render(buf)
-        // still has note tone, but sub inactive path with mix 0 skips block
-        assertTrue(buf.maxOf { abs(it) } > 0.01f)
-    }
 }

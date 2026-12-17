@@ -2,7 +2,7 @@
 
 Android software version of the [HiChord](https://hichord.shop/) chord synthesizer: press a pad, hear a perfect chord.
 
-**Status: v0.2.0 + Phase 15 (Sub-bass)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
+**Status: v0.2.0 + Phase 14 (2-osc + LFO; sub removed)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
 
 ## Install
 
@@ -29,7 +29,7 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 | **Sound** (yellow) | **Tap** = next preset · **hold** = sound menu (stick ←/→ sound, **↑ = fx**: Off/Delay/Chorus/Reverb/LPF/Dly+Cho) |
 | **Mode** (red) | **Tap** = Play → Strum → Lead → Arp → Drone · **hold** = mode menu (Arp: stick ↑/↓ rate) |
 | **Display** | Key, chord, quality, mode, fx, bpm · **tap = cycle inv + lock key** · **hold = unlock key** |
-| **Scale chips** | Maj · Min · Dor · Mix · **V.Lead** · **SUB** (sub-bass) |
+| **Scale chips** | Maj · Min · Dor · Mix · **V.Lead** |
 | **Vol** | Master volume |
 | **TAP** | Tap 2–4 times to set BPM — **delay locks to quarter notes** |
 

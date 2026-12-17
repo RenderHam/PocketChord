@@ -91,14 +91,6 @@ class AudioEngine(
         fx.reset()
     }
 
-    /** Sub-bass frequency (Hz), or ≤0 to silence the follower. */
-    fun setSub(frequency: Float) = synth.setSub(frequency)
-
-    fun setSubEnabled(enabled: Boolean) {
-        synth.subMix = if (enabled) 0.45f else 0f
-        if (!enabled) synth.setSub(0f)
-    }
-
     /** Master volume 0..1 (AudioTrack gain). */
     fun setVolume(volume: Float) {
         track?.setVolume(volume.coerceIn(0f, 1f))

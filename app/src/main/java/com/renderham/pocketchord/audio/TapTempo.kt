@@ -33,6 +33,9 @@ object TapTempo {
         return (q * beatsPerStep).toInt().coerceIn(25, 2_000)
     }
 
-    /** Gate (note-on) length for a chop/repeat step — ~45% of the step, min 15 ms. */
-    fun gateMs(stepMs: Int): Int = (stepMs * 0.45f).toInt().coerceIn(15, stepMs)
+    /** Gate (note-on) length for a chop/repeat step — ~45% of the step, min 15 ms when possible. */
+    fun gateMs(stepMs: Int): Int {
+        if (stepMs <= 15) return stepMs.coerceAtLeast(1)
+        return (stepMs * 0.45f).toInt().coerceIn(15, stepMs)
+    }
 }

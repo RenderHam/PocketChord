@@ -70,7 +70,8 @@ class TapTempoTest {
     fun gateMs_isPartOfStep() {
         val gate = TapTempo.gateMs(200)
         assertTrue(gate in 15..200)
-        assertEquals(15, TapTempo.gateMs(10)) // min floor, still ≤ step
+        // short steps gate the full step (cannot apply 15 ms floor)
+        assertEquals(10, TapTempo.gateMs(10))
     }
 
     @Test

@@ -164,7 +164,7 @@ class SynthCoreTest {
         val flat = renderWithDepth(0f)
         val vib = renderWithDepth(30f)
         // Both audible; vib should not be identical to flat (pitch moves)
-        assertTrue(flate.maxOf { abs(it) } > 0.05f)
+        assertTrue(flat.maxOf { abs(it) } > 0.05f)
         assertTrue(vib.maxOf { abs(it) } > 0.05f)
         var diff = 0f
         for (i in flat.indices) diff += abs(flat[i] - vib[i])

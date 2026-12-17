@@ -61,10 +61,11 @@ data/        presets, persistence
 - **Exit:** play a I–V–vi–IV in C and in F# without glitches — **awaiting device**
 
 ### Phase 3 — Polish & presets
-- [ ] 4–6 presets (wave/mix/filter character), preset sheet
-- [ ] Volume, sustain-hold toggle, haptics on press
-- [ ] Persist last key/quality/sound; landscape layout check
-- **Exit:** daily-driver usable; manual 4–7 pass
+- [x] 6 presets (wave + ADSR), **Snd** key cycles them; display shows name
+- [x] Volume knob, haptics on press; tap display cycles quality
+- [x] Persist last key/quality/preset/volume (SharedPreferences)
+- [ ] Landscape layout check
+- **Exit:** daily-driver usable; manual 4–7 pass — **awaiting device**
 
 ### Phase 4 — Ship
 - [ ] Versioned signed APK (debug signing ok for friends), README screenshots

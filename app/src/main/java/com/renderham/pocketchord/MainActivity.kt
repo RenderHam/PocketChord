@@ -287,6 +287,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     var seqJob by remember { mutableStateOf<Job?>(null) }
     val sequencer = remember { StepSequencer(length = 8) }
     var seqTick by remember { mutableIntStateOf(0) } // UI refresh counter while playing
+    /** Frequencies the seq player currently holds — released on any stop/mode change. */
+    var seqSounding by remember { mutableStateOf(FloatArray(0)) }
     val preset = Preset.FACTORY[presetIndex]
 
     fun haptic() {
@@ -340,12 +342,16 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         repeatJob = null
     }
 
+    fun releaseSeqNotes() {
+        seqSounding.forEach { engine.noteOff(it) }
+        seqSounding = FloatArray(0)
+    }
+
     fun stopSeq() {
         seqJob?.cancel()
         seqJob = null
         sequencer.stop()
-        heldFreqs.forEach { engine.noteOff(it) }
-        heldFreqs = FloatArray(0)
+        releaseSeqNotes()
     }
 
     fun seqStepMs(): Int {
@@ -378,23 +384,28 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         heldFreqs = FloatArray(0)
         val stepMs = seqStepMs().toLong()
         seqJob = scope.launch {
-            while (true) {
-                val degree = sequencer.advance()
-                seqTick++
-                if (degree in 1..7) {
-                    val chord = freqsForDegree(degree)
-                    chord.forEach { engine.noteOn(it) }
-                    delay(stepMs)
-                    chord.forEach { engine.noteOff(it) }
-                } else {
-                    delay(stepMs)
+            try {
+                while (true) {
+                    val degree = sequencer.advance()
+                    seqTick++
+                    releaseSeqNotes()
+                    if (degree in 1..7) {
+                        val chord = freqsForDegree(degree)
+                        chord.forEach { engine.noteOn(it) }
+                        seqSounding = chord
+                        delay(stepMs)
+                    } else {
+                        delay(stepMs)
+                    }
                 }
+            } finally {
+                // Mode switch / cancel must not leave the chord hanging.
+                releaseSeqNotes()
             }
         }
     }
 
     fun stopSeqPlayback() {
-        sequencer.stop()
         stopSeq()
         seqTick++
     }
@@ -443,7 +454,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         strumJob = null
         stopArp()
         stopRepeat()
-        stopSeq()
+        stopSeqPlayback()
         heldFreqs.forEach { engine.noteOff(it) }
         droneFreqs.forEach { engine.noteOff(it) }
         heldFreqs = FloatArray(0)
@@ -762,10 +773,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         }
     }
 
+    // Mode change (or leaving the screen) always stops Seq and releases its notes.
     DisposableEffect(mode) {
-        onDispose {
-            if (mode != PlayMode.SEQ) stopSeqPlayback()
-        }
+        onDispose { stopSeqPlayback() }
     }
 
     DisposableEffect(engine) {

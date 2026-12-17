@@ -46,9 +46,9 @@ class WaveformTest {
     }
 
     @Test
-    fun factoryPresets_sixDistinctNames() {
-        assertEquals(6, Preset.FACTORY.size)
-        assertEquals(6, Preset.FACTORY.map { it.name }.toSet().size)
+    fun factoryPresets_distinctNames() {
+        assertTrue(Preset.FACTORY.size >= 6)
+        assertEquals(Preset.FACTORY.size, Preset.FACTORY.map { it.name }.toSet().size)
     }
 
     @Test

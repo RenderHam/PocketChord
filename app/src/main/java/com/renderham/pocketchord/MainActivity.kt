@@ -7,23 +7,24 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +41,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -50,14 +53,16 @@ import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.theory.ChordTheory
 import com.renderham.pocketchord.theory.Quality
 
-private val Cream = Color(0xFFF2EAD8)
-private val CreamDark = Color(0xFFE0D5BE)
+private val Cream = Color(0xFFF5EFE2)
+private val CreamDark = Color(0xFFE4D9C3)
 private val Shell = Color(0xFFECEAE6)
-private val DisplayBg = Color(0xFF2A2A2E)
-private val DisplayFg = Color(0xFFB8F5C8)
-private val GreyBtn = Color(0xFFB0B3B8)
-private val YellowBtn = Color(0xFFF5C518)
-private val RedBtn = Color(0xFFE85D4C)
+private val Ink = Color(0xFF1C1C1E)
+private val DisplayBg = Color(0xFF1E2124)
+private val DisplayFg = Color(0xFF7DFCA8)
+private val GreyBtn = Color(0xFF9AA0A6)
+private val YellowBtn = Color(0xFFF0B90B)
+private val RedBtn = Color(0xFFE2574C)
+private val BlueBtn = Color(0xFF5B7CFA)
 
 class MainActivity : ComponentActivity() {
     private var engine: AudioEngine? = null
@@ -69,10 +74,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    HiChordScreen(
-                        engine = engine!!,
-                        prefs = prefs,
-                    )
+                    HiChordScreen(engine = engine!!, prefs = prefs)
                 }
             }
         }
@@ -85,11 +87,29 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private fun chordLabel(key: Int, degree: Int, quality: Quality): String {
+    val root = ChordTheory.KEY_NAMES[ChordTheory.degreeRoot(key, degree)]
+    val suffix = when (quality) {
+        Quality.DEFAULT -> when (degree) {
+            2, 3, 6 -> "m"
+            7 -> "°"
+            else -> ""
+        }
+        Quality.MAJOR -> ""
+        Quality.MINOR -> "m"
+        Quality.DOM7 -> "7"
+        Quality.MAJ7 -> "maj7"
+        Quality.NINE -> "9"
+        Quality.SUS4 -> "sus4"
+        Quality.DIM -> "°"
+        Quality.AUG -> "+"
+    }
+    return root + suffix
+}
+
 @Composable
 fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences) {
-    var keyIndex by remember {
-        mutableIntStateOf(prefs.getInt("key", 0))
-    }
+    var keyIndex by remember { mutableIntStateOf(prefs.getInt("key", 0)) }
     var quality by remember {
         mutableStateOf(
             runCatching { Quality.valueOf(prefs.getString("quality", "DEFAULT")!!) }
@@ -101,10 +121,13 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     }
     var heldDegree by remember { mutableIntStateOf(-1) }
     var heldFreqs by remember { mutableStateOf(FloatArray(0)) }
-    var volume by remember {
-        mutableFloatStateOf(prefs.getFloat("volume", 0.8f))
-    }
+    var volume by remember { mutableFloatStateOf(prefs.getFloat("volume", 0.8f)) }
     val view = LocalView.current
+    val preset = Preset.FACTORY[presetIndex]
+
+    fun haptic() {
+        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    }
 
     fun persist() {
         prefs.edit()
@@ -123,7 +146,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
     fun pressDegree(degree: Int) {
         if (heldDegree == degree) return
-        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        haptic()
         releaseHeld()
         val freqs = ChordTheory.chordMidis(keyIndex, degree, quality)
             .map { ChordTheory.midiToFreq(it) }
@@ -132,8 +155,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         heldFreqs = freqs
         heldDegree = degree
     }
-
-    val preset = Preset.FACTORY[presetIndex]
 
     LaunchedEffect(presetIndex, volume) {
         engine.setPreset(preset)
@@ -144,11 +165,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         modifier = Modifier
             .fillMaxSize()
             .background(Shell)
-            .padding(12.dp),
+            .windowInsetsPadding(WindowInsets.systemBars)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        // —— Top row: logo + display + 3 function keys ——
+        // —— Header ——
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -156,107 +177,158 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         ) {
             Text(
                 text = "HiChord",
-                fontSize = 22.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.SansSerif,
-                color = Color(0xFF1A1A1A),
+                color = Ink,
             )
+            SpeakerGrill(modifier = Modifier.size(56.dp))
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // —— OLED display ——
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(72.dp)
+                .background(DisplayBg, RoundedCornerShape(10.dp))
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // OLED display — tap cycles quality (joystick stand-in)
-                Box(
-                    modifier = Modifier
-                        .width(132.dp)
-                        .height(48.dp)
-                        .background(DisplayBg, RoundedCornerShape(6.dp))
-                        .clickable {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            releaseHeld()
-                            val all = Quality.entries
-                            quality = all[(all.indexOf(quality) + 1) % all.size]
-                            persist()
-                        }
-                        .padding(6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
+                Column {
                     Text(
-                        text = buildString {
-                            append(ChordTheory.keyName(keyIndex))
-                            append(' ')
-                            append(if (heldDegree > 0) heldDegree.toString() else "–")
-                            append('\n')
-                            append(quality.name.take(4))
-                            append(" · ")
-                            append(preset.name)
-                        },
+                        text = ChordTheory.keyName(keyIndex),
                         color = DisplayFg,
-                        fontSize = 11.sp,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
-                        textAlign = TextAlign.Center,
-                        lineHeight = 13.sp,
+                    )
+                    Text(
+                        text = if (heldDegree > 0) {
+                            "chord ${heldDegree} · ${chordLabel(keyIndex, heldDegree, quality)}"
+                        } else {
+                            "hold a pad"
+                        },
+                        color = DisplayFg.copy(alpha = 0.75f),
+                        fontSize = 13.sp,
+                        fontFamily = FontFamily.Monospace,
                     )
                 }
-                FunctionKey(GreyBtn, "Key") {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    releaseHeld()
-                    keyIndex = (keyIndex + 1) % 12
-                    persist()
-                }
-                FunctionKey(YellowBtn, "Snd") {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    releaseHeld()
-                    presetIndex = (presetIndex + 1) % Preset.FACTORY.size
-                    engine.setPreset(Preset.FACTORY[presetIndex])
-                    persist()
-                }
-                FunctionKey(RedBtn, "Rec") {
-                    // play mode / rec — backlog
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = quality.name,
+                        color = DisplayFg,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                    Text(
+                        text = preset.name,
+                        color = DisplayFg.copy(alpha = 0.75f),
+                        fontSize = 13.sp,
+                        fontFamily = FontFamily.Monospace,
+                    )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        SpeakerGrill(
-            modifier = Modifier
-                .align(Alignment.Start)
-                .padding(start = 8.dp),
-        )
-
-        // —— Pad grid: 3 short (5–7) over 4 tall (1–4) ——
-        Column(
+        // —— Function keys (min 48dp touch targets) ——
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FnKey(
+                label = "Key",
+                value = ChordTheory.keyName(keyIndex),
+                color = GreyBtn,
+                textColor = Ink,
+                modifier = Modifier.weight(1f),
+            ) {
+                haptic(); releaseHeld()
+                keyIndex = (keyIndex + 1) % 12
+                persist()
+            }
+            FnKey(
+                label = "Sound",
+                value = preset.name,
+                color = YellowBtn,
+                textColor = Ink,
+                modifier = Modifier.weight(1f),
+            ) {
+                haptic(); releaseHeld()
+                presetIndex = (presetIndex + 1) % Preset.FACTORY.size
+                persist()
+            }
+            FnKey(
+                label = "Quality",
+                value = quality.name,
+                color = BlueBtn,
+                textColor = Color.White,
+                modifier = Modifier.weight(1f),
+            ) {
+                haptic(); releaseHeld()
+                val all = Quality.entries
+                quality = all[(all.indexOf(quality) + 1) % all.size]
+                persist()
+            }
+            FnKey(
+                label = "Mode",
+                value = "—",
+                color = RedBtn,
+                textColor = Color.White,
+                modifier = Modifier.weight(1f),
+            ) {
+                haptic()
+                // play modes — backlog
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // —— Pads fill remaining space ——
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 for (d in 5..7) {
                     PadButton(
                         degree = d,
+                        chord = chordLabel(keyIndex, d, quality),
                         held = heldDegree == d,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(88.dp),
+                        modifier = Modifier.weight(1f),
                         onPress = { pressDegree(d) },
                         onRelease = { releaseHeld() },
                     )
                 }
             }
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1.35f),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 for (d in 1..4) {
                     PadButton(
                         degree = d,
+                        chord = chordLabel(keyIndex, d, quality),
                         held = heldDegree == d,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(140.dp),
+                        modifier = Modifier.weight(1f),
                         onPress = { pressDegree(d) },
                         onRelease = { releaseHeld() },
                     )
@@ -264,44 +336,85 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             }
         }
 
-        // —— Volume knob ——
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // —— Volume slider (accessible) ——
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            VolumeKnob(
-                volume = volume,
-                onVolumeChange = { v ->
+            Text(
+                text = "Vol",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Ink,
+                modifier = Modifier.semantics { contentDescription = "Volume" },
+            )
+            Slider(
+                value = volume,
+                onValueChange = { v ->
                     volume = v
                     engine.setVolume(v)
-                    persist()
                 },
+                onValueChangeFinished = { persist() },
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { contentDescription = "Volume slider" },
             )
             Text(
-                text = "Chord Synthesizer 1.0",
-                fontSize = 11.sp,
-                color = Color(0xFF666666),
+                text = "${(volume * 100).toInt()}%",
+                fontSize = 13.sp,
+                color = Ink,
+                modifier = Modifier.width(40.dp),
+                textAlign = TextAlign.End,
             )
         }
+
+        Text(
+            text = "Chord Synthesizer 1.0",
+            fontSize = 11.sp,
+            color = Color(0xFF777777),
+            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+        )
     }
 }
 
 @Composable
-private fun FunctionKey(color: Color, label: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .background(color, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+private fun FnKey(
+    label: String,
+    value: String,
+    color: Color,
+    textColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .height(58.dp)
+            .background(color, RoundedCornerShape(10.dp))
+            .pointerInput(label) {
+                detectTapGestures(onTap = { onClick() })
+            }
+            .semantics { contentDescription = "$label $value" }
+            .padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         Text(
             text = label,
             fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = textColor.copy(alpha = 0.85f),
+            maxLines = 1,
+        )
+        Text(
+            text = value,
+            fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
-            color = if (color == RedBtn || color == YellowBtn) Color.White
-            else Color(0xFF333333),
+            color = textColor,
+            maxLines = 1,
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -309,6 +422,7 @@ private fun FunctionKey(color: Color, label: String, onClick: () -> Unit) {
 @Composable
 private fun PadButton(
     degree: Int,
+    chord: String,
     held: Boolean,
     modifier: Modifier = Modifier,
     onPress: () -> Unit,
@@ -316,9 +430,10 @@ private fun PadButton(
 ) {
     Box(
         modifier = modifier
+            .fillMaxHeight()
             .background(
-                color = if (held) Color(0xFFC9E8C9) else Cream,
-                shape = RoundedCornerShape(10.dp),
+                color = if (held) Color(0xFFB8E0B8) else Cream,
+                shape = RoundedCornerShape(14.dp),
             )
             .pointerInput(degree) {
                 detectTapGestures(
@@ -331,21 +446,30 @@ private fun PadButton(
                         }
                     },
                 )
-            },
-        contentAlignment = Alignment.TopCenter,
+            }
+            .semantics { contentDescription = "Chord degree $degree, $chord" },
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .padding(top = 8.dp)
-                .size(width = 36.dp, height = 22.dp)
-                .background(CreamDark, RoundedCornerShape(4.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                modifier = Modifier
+                    .size(width = 40.dp, height = 26.dp)
+                    .background(CreamDark, RoundedCornerShape(6.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = degree.toString(),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Ink,
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = degree.toString(),
-                fontSize = 14.sp,
+                text = chord,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF444444),
+                color = Ink,
             )
         }
     }
@@ -353,62 +477,23 @@ private fun PadButton(
 
 @Composable
 private fun SpeakerGrill(modifier: Modifier = Modifier) {
-    Canvas(
-        modifier = modifier
-            .size(120.dp)
-            .padding(8.dp),
-    ) {
-        val rows = 9
-        val cols = 9
-        val dotR = 4.dp.toPx()
+    Canvas(modifier = modifier) {
+        val rows = 7
+        val cols = 7
+        val dotR = 3.dp.toPx()
         val gapX = size.width / cols
         val gapY = size.height / rows
         for (r in 0 until rows) {
             for (c in 0 until cols) {
                 val dx = c - (cols - 1) / 2f
                 val dy = r - (rows - 1) / 2f
-                if (dx * dx + dy * dy > 16f) continue
+                if (dx * dx + dy * dy > 9f) continue
                 drawCircle(
                     color = Color(0xFF3A3A3A),
                     radius = dotR,
-                    center = Offset(
-                        gapX / 2 + c * gapX,
-                        gapY / 2 + r * gapY,
-                    ),
+                    center = Offset(gapX / 2 + c * gapX, gapY / 2 + r * gapY),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun VolumeKnob(volume: Float, onVolumeChange: (Float) -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(72.dp)
-            .background(Cream, CircleShape)
-            .pointerInput(Unit) {
-                detectDragGestures { change, dragAmount ->
-                    change.consume()
-                    val delta = -dragAmount.y / 400f
-                    onVolumeChange((volume + delta).coerceIn(0f, 1f))
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(modifier = Modifier.size(72.dp)) {
-            val angle = Math.toRadians((-135 + volume * 270).toDouble())
-            val cx = size.width / 2
-            val cy = size.height / 2
-            val r = size.minDimension / 2 - 8.dp.toPx()
-            val ex = cx + r * kotlin.math.cos(angle).toFloat()
-            val ey = cy + r * kotlin.math.sin(angle).toFloat()
-            drawLine(
-                color = Color(0xFF555555),
-                start = Offset(cx, cy),
-                end = Offset(ex, ey),
-                strokeWidth = 4.dp.toPx(),
-            )
         }
     }
 }

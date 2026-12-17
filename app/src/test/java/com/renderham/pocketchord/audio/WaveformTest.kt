@@ -56,10 +56,15 @@ class WaveformTest {
         val synth = SynthCore(sampleRate = 1000, maxVoices = 6)
         synth.preset = Preset.FACTORY[3] // Pluck = SQUARE
         synth.noteOn(440f)
-        val buf = FloatArray(200)
+        val buf = FloatArray(400) // past min attack + into body
         synth.render(buf)
-        // square + gain produces many exact ±voiceGain samples before tanh
-        assertTrue(buf.any { abs(abs(it) - 0.25f) < 0.05f || abs(it) > 0.1f })
+        // Square at low voiceGain/peak still produces clear non-silent output
+        assertTrue("peak", buf.maxOf { abs(it) } > 0.02f)
+        // Square holds near-constant magnitude (unlike sine which crosses zero often)
+        val mid = buf.copyOfRange(100, 300).map { abs(it) }.filter { it > 0.005f }
+        assertTrue("samples", mid.size > 50)
+        val avg = mid.average()
+        assertTrue("flat-ish", mid.all { abs(it - avg) < avg * 0.35 + 0.01 })
     }
 
     @Test

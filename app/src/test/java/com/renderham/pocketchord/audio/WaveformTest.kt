@@ -18,10 +18,9 @@ class WaveformTest {
     fun saw_startsNearMinusOneAndReachesOne() {
         val osc = Oscillator(100)
         osc.waveform = Waveform.SAW
-        osc.frequency = 100f // one cycle per 100 samples
+        osc.frequency = 1f // phase advances 0.01/sample at sr=100
         val first = osc.next()
         assertTrue("first=$first", first < -0.9f)
-        // walk to end of cycle
         var last = first
         repeat(98) { last = osc.next() }
         assertTrue("last=$last", last > 0.9f)

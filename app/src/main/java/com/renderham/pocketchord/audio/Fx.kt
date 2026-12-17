@@ -71,7 +71,7 @@ class ChorusFx(private val sampleRate: Int) {
  * Schroeder-style mono reverb: parallel damped combs → series allpasses.
  * Tuned for a small room; pure Kotlin (unit-testable).
  */
-class ReverbFx(sampleRate: Int) {
+class ReverbFx(private val sampleRate: Int) {
     private class Comb(size: Int, private val feedback: Float, private val damp: Float) {
         private val buf = FloatArray(size)
         private var i = 0

@@ -15,6 +15,7 @@ class AudioEngine(
 ) {
     private val synth = SynthCore(sampleRate, maxVoices)
     val fx = FxProcessor(sampleRate)
+    private val drums = DrumSynth(sampleRate)
     private var track: AudioTrack? = null
     private var renderThread: Thread? = null
     @Volatile private var running = false
@@ -59,6 +60,7 @@ class AudioEngine(
             val buf = FloatArray(sampleRate / 20) // 50 ms
             while (running) {
                 synth.render(buf)
+                drums.mixInto(buf)
                 fx.process(buf)
                 t.write(buf, 0, buf.size, AudioTrack.WRITE_BLOCKING)
             }
@@ -80,7 +82,14 @@ class AudioEngine(
 
     fun noteOff(frequency: Float) = synth.noteOff(frequency)
 
-    fun allNotesOff() = synth.allNotesOff()
+    fun allNotesOff() {
+        synth.allNotesOff()
+        drums.reset()
+    }
+
+    fun drumHit(voice: DrumVoice, kit: DrumKit, velocity: Float = 1f) {
+        drums.trigger(voice, kit, velocity)
+    }
 
     fun setPreset(preset: Preset) {
         synth.preset = preset

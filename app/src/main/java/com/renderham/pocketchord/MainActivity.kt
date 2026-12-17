@@ -64,6 +64,8 @@ import kotlin.math.atan2
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import com.renderham.pocketchord.audio.AudioEngine
+import com.renderham.pocketchord.audio.DrumKit
+import com.renderham.pocketchord.audio.DrumSynth
 import com.renderham.pocketchord.audio.EnvelopePreset
 import com.renderham.pocketchord.audio.FxType
 import com.renderham.pocketchord.audio.Preset
@@ -97,6 +99,7 @@ enum class PlayMode(val label: String) {
     DRONE("Drone"),
     REPEAT("Repeat"),
     SEQ("Seq"),
+    DRUMS("Drums"),
 }
 
 /** Clock subdivisions for Repeat mode (beats per step = quarter-note multiples). */
@@ -250,6 +253,12 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         )
     }
     var glideOn by remember { mutableStateOf(prefs.getBoolean("glide", false)) }
+    var drumKit by remember {
+        mutableStateOf(
+            runCatching { DrumKit.valueOf(prefs.getString("drumKit", "CLASSIC")!!) }
+                .getOrDefault(DrumKit.CLASSIC),
+        )
+    }
     var arpRateMs by remember {
         mutableIntStateOf(prefs.getInt("arpRate", 140).coerceIn(50, 500))
     }
@@ -291,6 +300,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .putInt("arpRate", arpRateMs)
             .putString("repeatDiv", repeatDiv.name)
             .putInt("bpm", bpm)
+            .putString("drumKit", drumKit.name)
             .apply()
     }
 
@@ -547,6 +557,12 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     }
 
     fun pressDegree(degree: Int) {
+        if (mode == PlayMode.DRUMS) {
+            haptic()
+            if (menu != Menu.NONE) menu = Menu.NONE
+            engine.drumHit(DrumSynth.voiceForDegree(degree), drumKit)
+            return
+        }
         if (degree in heldDegrees) return
         haptic()
         if (menu != Menu.NONE) menu = Menu.NONE
@@ -560,6 +576,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     }
 
     fun releaseDegree(degree: Int) {
+        if (mode == PlayMode.DRUMS) return // one-shot hits
         if (degree !in heldDegrees) return
         heldDegrees = heldDegrees - degree
         if (mode == PlayMode.DRONE) {
@@ -632,6 +649,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                         PlayMode.SEQ -> {
                             if (sequencer.playing) stopSeqPlayback() else startSeqPlayback()
                         }
+                        PlayMode.DRUMS -> {
+                            val vals = DrumKit.entries
+                            drumKit = vals[(drumKit.ordinal + vals.size - 1) % vals.size]
+                            persist()
+                        }
                         else -> Unit
                     }
                 }
@@ -652,6 +674,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                             stopSeqPlayback()
                             sequencer.clear()
                             seqTick++
+                        }
+                        PlayMode.DRUMS -> {
+                            val vals = DrumKit.entries
+                            drumKit = vals[(drumKit.ordinal + 1) % vals.size]
+                            persist()
                         }
                         else -> Unit
                     }
@@ -819,6 +846,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                             if (sequencer.playing) append("▶ ")
                                             append(sequencer.patternLabel())
                                         }
+                                        PlayMode.DRUMS -> {
+                                            append(" ")
+                                            append(drumKit.label)
+                                        }
                                         else -> Unit
                                     }
                                 },
@@ -832,6 +863,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                     PlayMode.ARP -> "L/R mode · U/D rate · C exit"
                                     PlayMode.REPEAT -> "L/R mode · U/D div · C exit"
                                     PlayMode.SEQ -> "L/R mode · U play · D clear · C exit"
+                                    PlayMode.DRUMS -> "L/R mode · U/D kit · C exit"
                                     else -> "L/R mode · C exit"
                                 },
                                 color = DisplayFg.copy(alpha = 0.75f),
@@ -894,6 +926,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                         append(" ")
                                         if (sequencer.playing) append("▶")
                                         append(sequencer.patternLabel())
+                                    }
+                                    PlayMode.DRUMS -> {
+                                        append(" ")
+                                        append(drumKit.label)
                                     }
                                     else -> Unit
                                 }
@@ -1083,6 +1119,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     PlayMode.ARP -> "stick ←/→ mode · ↑/↓ rate · tap Mode to close"
                     PlayMode.REPEAT -> "stick ←/→ mode · ↑/↓ div · tap Mode to close"
                     PlayMode.SEQ -> "stick ←/→ mode · ↑ play · ↓ clear · tap Mode to close"
+                    PlayMode.DRUMS -> "stick ←/→ mode · ↑/↓ kit · tap Mode to close"
                     else -> "stick ←/→ mode · tap Mode to close"
                 }
             },
@@ -1129,7 +1166,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 for (d in listOf(2, 4, 6)) {
                     PadButton(
                         degree = d,
-                        chord = chordLabel(keyIndex, d, quality, scale),
+                        chord = if (mode == PlayMode.DRUMS) {
+                            DrumSynth.voiceForDegree(d).label
+                        } else {
+                            chordLabel(keyIndex, d, quality, scale)
+                        },
                         held = d in heldDegrees,
                         modifier = Modifier.weight(1f),
                         onPress = { pressDegree(d) },
@@ -1146,7 +1187,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 for (d in listOf(1, 3, 5, 7)) {
                     PadButton(
                         degree = d,
-                        chord = chordLabel(keyIndex, d, quality, scale),
+                        chord = if (mode == PlayMode.DRUMS) {
+                            DrumSynth.voiceForDegree(d).label
+                        } else {
+                            chordLabel(keyIndex, d, quality, scale)
+                        },
                         held = d in heldDegrees,
                         modifier = Modifier.weight(1f),
                         onPress = { pressDegree(d) },

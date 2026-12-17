@@ -247,6 +247,15 @@ private fun qualityForDir(bank: VoicingBank, dir: JoyDir, current: Quality): Qua
     }
 }
 
+/** Short on-screen description of what the stick does in each bank. */
+private fun bankHint(b: VoicingBank): String = when (b) {
+    VoicingBank.DEFAULT -> "Def stick: N flip · NE 7 · E maj7 · SE 9 · S sus4"
+    VoicingBank.EXTENDED -> "Ext stick: NE 9 · E aug · SE 6 · W 7"
+    VoicingBank.CHROMATIC -> "Chr stick: N maj7 · NE sus4 · E dim · SE aug"
+    VoicingBank.BORROW -> "Bor stick: NW m · NE 7 · SE dim · SW aug"
+    VoicingBank.OG -> "OG stick: N flip · NE 7 · SE sus4 · SW 6"
+}
+
 @Composable
 fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences) {
     var keyIndex by remember { mutableIntStateOf(prefs.getInt("key", 0)) }
@@ -299,6 +308,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         )
     }
     var glideOn by remember { mutableStateOf(prefs.getBoolean("glide", false)) }
+    var bankHint by remember { mutableStateOf("") }
     var arpRateMs by remember {
         mutableIntStateOf(prefs.getInt("arpRate", 140).coerceIn(50, 500))
     }
@@ -738,6 +748,14 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         if (mode == PlayMode.REPEAT && heldDegrees.isNotEmpty()) refreshVoicing()
     }
 
+    // Transient voicing-bank help after tapping the chip.
+    LaunchedEffect(bankHint) {
+        if (bankHint.isNotEmpty()) {
+            kotlinx.coroutines.delay(3500)
+            bankHint = ""
+        }
+    }
+
     // Restart sequencer on the new clock without losing the pattern.
     LaunchedEffect(bpm) {
         if (mode == PlayMode.SEQ && sequencer.playing) {
@@ -915,7 +933,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 Column(horizontalAlignment = Alignment.End) {
                     if (menu == Menu.NONE) {
                         Text(
-                            text = "${quality.name} · ${scale.label}",
+                            text = "${voicingBank.label} · ${quality.name} · ${scale.label}",
                             color = DisplayFg,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
@@ -1094,23 +1112,27 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 modifier = Modifier
                     .width(56.dp)
                     .height(30.dp)
-                    .background(Cream, shape = RoundedCornerShape(8.dp))
+                    .background(
+                        color = if (voicingBank == VoicingBank.DEFAULT) Cream else Ink,
+                        shape = RoundedCornerShape(8.dp),
+                    )
                     .pointerInput(Unit) {
                         detectTapGestures(onTap = {
                             haptic()
                             val vals = VoicingBank.entries
                             voicingBank = vals[(voicingBank.ordinal + 1) % vals.size]
+                            bankHint = bankHint(voicingBank)
                             persist()
                         })
                     }
-                    .semantics { contentDescription = "Voicing bank" },
+                    .semantics { contentDescription = "Voicing bank ${voicingBank.label}" },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = voicingBank.label,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Ink,
+                    fontWeight = FontWeight.Bold,
+                    color = if (voicingBank == VoicingBank.DEFAULT) Ink else Color.White,
                 )
             }
             Box(
@@ -1144,7 +1166,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
         Text(
             text = when (menu) {
-                Menu.NONE -> "drag stick · display tap = inv · hold = reset inv"
+                Menu.NONE -> when {
+                    bankHint.isNotEmpty() -> bankHint
+                    else -> "drag stick = quality · bank chip remaps stick"
+                }
                 Menu.KEY -> "stick ←/→ key · ↑/↓ octave · tap Key to close"
                 Menu.SOUND -> "stick ←/→ sound · ↑ fx · ↓ env · tap Sound to close"
                 Menu.MODE -> when (mode) {

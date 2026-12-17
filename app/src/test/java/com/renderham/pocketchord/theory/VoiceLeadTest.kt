@@ -27,7 +27,8 @@ class VoiceLeadTest {
     fun movementIsNearestNoteDistance() {
         assertEquals(0, VoiceLead.movement(intArrayOf(60, 64), intArrayOf(60, 64)))
         assertEquals(1, VoiceLead.movement(intArrayOf(61), intArrayOf(60)))
-        assertEquals(2, VoiceLead.movement(intArrayOf(60, 72), intArrayOf(62)))
+        // 60→62 is 2, 72→62 is 10; movement sums per-note nearest hits
+        assertEquals(12, VoiceLead.movement(intArrayOf(60, 72), intArrayOf(62)))
     }
 
     @Test

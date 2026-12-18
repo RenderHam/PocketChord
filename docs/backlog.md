@@ -46,7 +46,8 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - Per-track gain via volume + track key (LoopTrack reserved, UI open)
 
 ## Utilities
-- Chromatic tuner (mic)
+- ~~Chromatic tuner (mic)~~ done (Phase 23: blue Tune button, note/Hz/cents needle)
+- Metronome toggle (MET + knob / pad 7 hold, persisted) — done with Phase 23
 - ~~BPM + tap tempo~~ done (Phase 11: TAP button, quarter-note delay sync)
 - Random sound / pattern / all
 - Preset slots P1–P4 (full snapshots)

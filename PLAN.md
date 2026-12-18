@@ -123,4 +123,5 @@ Looper · drum machine · sampler/vocoder · MIDI/USB · 28 instruments · all 1
 16. ~~Drum Loops~~ done (Phase 20: Rock/Funk/HipHop/Techno/Jazz/Latin, 16th grid @ TAP BPM)
 17. ~~Auto-Drum~~ removed (Phase 21; user: unstable, redundant with Loops)
 18. ~~Looper~~ done (Phase 22: global whole-mix recorder — 6 layers + metronome, records arp/drone/seq/drums across mode changes; green Loop button & progress screen)
-19. Next: tuner/random/P1–P4 → Vocoder/Sampler → Chord Hiro/Ear Trainer → MIDI/companion
+19. ~~Chromatic tuner~~ done (Phase 23: mic → autocorrelation pitch detect, blue Tune button, note/Hz/cents needle; metronome toggleable via MET+knob / pad 7)
+20. Next: randomizers/P1–P4 → Vocoder/Sampler → Chord Hiro/Ear Trainer → MIDI/companion

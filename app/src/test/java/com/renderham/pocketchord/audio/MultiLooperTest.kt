@@ -57,6 +57,16 @@ class MultiLooperTest {
     }
 
     @Test
+    fun transportOnMetIsNoOp() {
+        looper.selectTrack(looper.trackCount) // MET selected
+        looper.transport(120)
+        looper.process(0, FloatArray(10))
+        for (t in looper.tracks) assertEquals(TrackState.EMPTY, t.state)
+        assertFalse(looper.clockRunning)
+        assertEquals(0L, looper.sessionLengthSamples)
+    }
+
+    @Test
     fun firstTakePadsToBar() {
         looper.transport(120)
         looper.process(0, fill(0.5f, 1000)) // 1 s of material

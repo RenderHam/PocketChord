@@ -144,6 +144,7 @@ class MultiLooper(val sampleRate: Int) {
     }
 
     private fun applyTransport(totalSamples: Long, bpm: Int) {
+        if (selectedTrack >= trackCount) return // MET: metronome toggle is handled on the UI thread
         val t = tracks[selectedTrack]
         when (t.state) {
             TrackState.EMPTY -> {

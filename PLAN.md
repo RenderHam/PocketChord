@@ -1,6 +1,6 @@
 # PLAN.md — PocketChord (Android HiChord)
 
-Status: **v0.2.0 + Phase 5–20 (feel, ship, 2-osc, scales/FX, Repeat, Seq, Drums, Loops) — CI green** · Companion to `AGENTS.md`
+Status: **v0.2.0 + Phase 5–22 (feel, ship, 2-osc, scales/FX, Repeat, Seq, Drums, Loops, Looper) — CI green** · Companion to `AGENTS.md`
 
 ## 1. What we're building
 
@@ -122,4 +122,5 @@ Looper · drum machine · sampler/vocoder · MIDI/USB · 28 instruments · all 1
 15. ~~Drums~~ done (Phase 19: Kick/Snare/CH/OH/Clap/Tom/Perc, kits Classic/Electro/Room)
 16. ~~Drum Loops~~ done (Phase 20: Rock/Funk/HipHop/Techno/Jazz/Latin, 16th grid @ TAP BPM)
 17. ~~Auto-Drum~~ removed (Phase 21; user: unstable, redundant with Loops)
-18. Next: Looper → tuner/random/P1–P4 → Vocoder/Sampler → Chord Hiro/Ear Trainer → MIDI/companion
+18. ~~Looper~~ done (Phase 22: 6 tracks + metronome, knob transport, pad-hold mute, knob-hold clear)
+19. Next: tuner/random/P1–P4 → Vocoder/Sampler → Chord Hiro/Ear Trainer → MIDI/companion

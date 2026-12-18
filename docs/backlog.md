@@ -14,7 +14,7 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Voicing banks~~ removed (real HiChord has no joystick remap)
 - Key menu: real octave shift done; effects-on-yellow still open
 
-## Modes (hardware Mode menu — Play · Strum · Lead · Arp · Drone · Repeat · Seq · Drums · Loops done)
+## Modes (hardware Mode menu — Play · Strum · Lead · Arp · Drone · Repeat · Seq · Drums · Loops · Looper done)
 - ~~Strum~~ done (Phase 7: mode, 45ms ascending)
 - ~~Lead~~ done (monophonic root)
 - ~~Arp~~ done (Phase 9: rate via Mode ↑/↓)
@@ -24,7 +24,7 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Drums~~ done (Phase 19: 7 procedural hits, kit via Mode ↑/↓)
 - ~~Drum Loops~~ done (Phase 20: 6 genres, 16th grid @ TAP BPM, Mode ↑/↓ genre)
 - ~~Auto-Drum~~ removed (Phase 21; user: unstable / redundant with Loops)
-- Mixer
+- ~~Looper~~ done (Phase 22: 6 tracks + metronome, knob transport, pad-hold mute, knob-hold clear)
 - Vocoder · Sampler · Ear trainer
 
 ## Synth
@@ -41,8 +41,9 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~flanger, tremolo, drive~~ done (Phase 16)
 
 ## Looper / mixer
-- 6 loop tracks + metronome; transport state machine
-- Mute matrix; per-track gain via volume + track key
+- ~~6 loop tracks + metronome; transport state machine~~ done (Phase 22)
+- ~~Mute matrix~~ done (Phase 22: pad hold = T1–6/MET mute)
+- Per-track gain via volume + track key (LoopTrack.gain reserved, UI open)
 
 ## Utilities
 - Chromatic tuner (mic)

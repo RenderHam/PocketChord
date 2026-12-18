@@ -1,17 +1,13 @@
 package com.renderham.pocketchord
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -58,7 +54,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -68,8 +63,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
-import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -82,10 +75,8 @@ import com.renderham.pocketchord.audio.EnvelopePreset
 import com.renderham.pocketchord.audio.FxType
 import com.renderham.pocketchord.audio.LoopGenre
 import com.renderham.pocketchord.audio.MultiLooper
-import com.renderham.pocketchord.audio.PitchDetector
 import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.audio.TapTempo
-import com.renderham.pocketchord.audio.TunerInput
 import com.renderham.pocketchord.theory.ChordTheory
 import com.renderham.pocketchord.theory.Quality
 import com.renderham.pocketchord.theory.Scale
@@ -105,7 +96,6 @@ private val GreyBtn = Color(0xFF9AA0A6)
 private val YellowBtn = Color(0xFFF0B90B)
 private val RedBtn = Color(0xFFE2574C)
 private val LoopBtn = Color(0xFF5FBF8A)
-private val TuneBtn = Color(0xFF4A90D9)
 private val JoyBg = Color(0xFFD8D4CC)
 
 /** Top-level play modes (hardware Mode menu). */
@@ -140,15 +130,6 @@ class MainActivity : ComponentActivity() {
     private var engine: AudioEngine? = null
     private var audioManager: AudioManager? = null
     private var focusRequest: AudioFocusRequest? = null
-    private var micResult: ((Boolean) -> Unit)? = null
-    private val micLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            val cb = micResult
-            micResult = null
-            cb?.invoke(granted)
-        }
-    /** Set by the screen while it is active; invoked when the app pauses. */
-    var onPauseHook: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -161,18 +142,6 @@ class MainActivity : ComponentActivity() {
                     HiChordScreen(engine = engine!!, prefs = prefs)
                 }
             }
-        }
-    }
-
-    /** Grants RECORD_AUDIO if needed, then invokes [onResult] on the main thread. */
-    fun ensureMicPermission(onResult: (Boolean) -> Unit) {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            onResult(true)
-        } else {
-            micResult = onResult
-            micLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 
@@ -203,13 +172,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         engine?.allNotesOff()
-        onPauseHook?.invoke()
         super.onPause()
     }
 
     override fun onDestroy() {
         focusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
-        onPauseHook = null
         engine?.stop()
         engine = null
         super.onDestroy()
@@ -315,14 +282,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     var looperScreen by remember { mutableStateOf(false) }
     var loopProgress by remember { mutableFloatStateOf(0f) }
     var loopPosMs by remember { mutableLongStateOf(0L) }
-    /** Blue Tune button: chromatic tuner panel over the OLED (mic input). */
-    var tunerScreen by remember { mutableStateOf(false) }
-    val tuner = remember { TunerInput() }
-    var tunerNote by remember { mutableStateOf("—") }
-    var tunerCents by remember { mutableFloatStateOf(0f) }
-    var tunerHz by remember { mutableFloatStateOf(0f) }
-    var tunerSignal by remember { mutableStateOf(false) }
-    val activity = LocalContext.current as MainActivity
     var arpRateMs by remember {
         mutableIntStateOf(prefs.getInt("arpRate", 140).coerceIn(50, 500))
     }
@@ -522,34 +481,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     fun toggleLooperScreen() {
         haptic()
         menu = Menu.NONE
-        if (!looperScreen && tunerScreen) {
-            tunerScreen = false
-            tuner.stop()
-        }
         looperScreen = !looperScreen
-    }
-
-    fun toggleTuner() {
-        haptic()
-        menu = Menu.NONE
-        if (tunerScreen) {
-            tunerScreen = false
-            tuner.stop()
-            return
-        }
-        looperScreen = false
-        activity.ensureMicPermission { granted ->
-            if (granted) {
-                tunerScreen = true
-                tuner.start()
-            } else {
-                Toast.makeText(
-                    activity,
-                    "Microphone permission is required for the tuner",
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
-        }
     }
 
     fun buildTarget(): FloatArray {
@@ -913,30 +845,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         onDispose { stopSeqPlayback() }
     }
 
-    // Tuner: poll the mic reader's detected pitch into UI state ~15x/s.
-    LaunchedEffect(tunerScreen) {
-        if (!tunerScreen) return@LaunchedEffect
-        while (true) {
-            delay(66)
-            val reading = PitchDetector.reading(tuner.frequency)
-            tunerSignal = reading != null
-            tunerNote = reading?.note ?: "—"
-            tunerCents = reading?.cents ?: 0f
-            tunerHz = tuner.frequency
-        }
-    }
-
-    DisposableEffect(tuner) {
-        activity.onPauseHook = {
-            tunerScreen = false
-            tuner.stop()
-        }
-        onDispose {
-            activity.onPauseHook = null
-            tuner.stop()
-        }
-    }
-
     DisposableEffect(engine) {
         engine.onFocusLoss = { stopAllAudio() }
         onDispose { engine.onFocusLoss = null }
@@ -968,16 +876,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // —— OLED / tuner / looper progress panel ——
-        if (tunerScreen && menu == Menu.NONE) {
-            TunerPanel(
-                note = tunerNote,
-                cents = tunerCents,
-                hz = tunerHz,
-                signal = tunerSignal,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        } else if (looperScreen && menu == Menu.NONE) {
+        // —— OLED / looper progress panel ——
+        if (looperScreen && menu == Menu.NONE) {
             @Suppress("UNUSED_EXPRESSION") looperTick
             LooperPanel(
                 looper = looper,
@@ -1199,7 +1099,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // —— Hardware menu buttons: Key · Sound · Mode · Loop · Tune ——
+        // —— 4 hardware menu buttons: Key · Sound · Mode · Loop ——
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1261,16 +1161,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 modifier = Modifier.weight(1f),
                 onTap = { toggleLooperScreen() },
                 onLongPress = { toggleLooperScreen() },
-            )
-            FnKey(
-                label = "Tune",
-                value = if (tunerScreen) "Open" else "Closed",
-                color = TuneBtn,
-                textColor = Color.White,
-                active = tunerScreen,
-                modifier = Modifier.weight(1f),
-                onTap = { toggleTuner() },
-                onLongPress = { toggleTuner() },
             )
         }
 
@@ -1368,10 +1258,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
         Text(
             text = when (menu) {
-                Menu.NONE -> when {
-                    tunerScreen -> "play a single note into the mic · tap Tune to close"
-                    looperScreen -> "knob tap = rec/play · knob hold = clear · pad hold = mute"
-                    else -> "drag stick = quality · knob tap = reset"
+                Menu.NONE -> if (looperScreen) {
+                    "knob tap = rec/play · knob hold = clear · pad hold = mute"
+                } else {
+                    "drag stick = quality · knob tap = reset"
                 }
                 Menu.KEY -> "stick ←/→ key · ↑/↓ octave · tap Key to close"
                 Menu.SOUND -> "stick ←/→ sound · ↑ fx · ↓ env · tap Sound to close"
@@ -1924,114 +1814,6 @@ private fun TrackChip(
                 fontFamily = FontFamily.Monospace,
             )
         }
-    }
-}
-
-@Composable
-private fun TunerPanel(
-    note: String,
-    cents: Float,
-    hz: Float,
-    signal: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val inTune = signal && abs(cents) <= 5f
-    Column(
-        modifier = modifier
-            .background(DisplayBg, RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "TUNER",
-                color = DisplayFg,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-            )
-            Text(
-                text = if (signal) "%.0f Hz".format(hz) else "— Hz",
-                color = DisplayFg.copy(alpha = 0.75f),
-                fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
-            )
-            Text(
-                text = if (signal) "%+.0f¢".format(cents) else "—",
-                color = when {
-                    !signal -> DisplayFg.copy(alpha = 0.4f)
-                    inTune -> Color(0xFF7DFCA8)
-                    else -> Color(0xFFF0B90B)
-                },
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-            )
-        }
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = note,
-            fontSize = 34.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            color = when {
-                inTune -> Color(0xFF7DFCA8)
-                signal -> Color.White
-                else -> DisplayFg.copy(alpha = 0.45f)
-            },
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(22.dp),
-        ) {
-            val r = 5.dp.toPx()
-            drawRoundRect(color = Color(0xFF3A4046), cornerRadius = CornerRadius(r, r))
-            // Center (in-tune) tick.
-            drawRect(
-                color = DisplayFg.copy(alpha = 0.55f),
-                topLeft = Offset(size.width / 2 - 1.dp.toPx(), 4.dp.toPx()),
-                size = Size(2.dp.toPx(), size.height - 8.dp.toPx()),
-            )
-            // Edge ticks at ±50 cents.
-            for (x in listOf(8.dp.toPx(), size.width - 8.dp.toPx())) {
-                drawRect(
-                    color = DisplayFg.copy(alpha = 0.3f),
-                    topLeft = Offset(x - 1.dp.toPx(), 7.dp.toPx()),
-                    size = Size(2.dp.toPx(), size.height - 14.dp.toPx()),
-                )
-            }
-            val margin = 12.dp.toPx()
-            val x = size.width / 2 +
-                (cents.coerceIn(-50f, 50f) / 50f) * (size.width / 2 - margin)
-            if (signal) {
-                val color = when {
-                    abs(cents) <= 5f -> Color(0xFF7DFCA8)
-                    abs(cents) <= 15f -> Color(0xFFF0B90B)
-                    else -> Color(0xFFE2574C)
-                }
-                drawCircle(color = color, radius = 8.dp.toPx(), center = Offset(x, size.height / 2))
-            } else {
-                drawCircle(
-                    color = DisplayFg.copy(alpha = 0.35f),
-                    radius = 6.dp.toPx(),
-                    center = Offset(size.width / 2, size.height / 2),
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = "play a single note into the mic",
-            color = DisplayFg.copy(alpha = 0.55f),
-            fontSize = 10.sp,
-            fontFamily = FontFamily.Monospace,
-        )
     }
 }
 

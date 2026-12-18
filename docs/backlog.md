@@ -45,9 +45,9 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - Mute matrix; per-track gain via volume + track key
 
 ## Utilities
-- Chromatic tuner (mic) — deferred (user: after all other phases)
+- ~~Chromatic tuner (mic)~~ removed from plan (user: not needed)
 - ~~BPM + tap tempo~~ done (Phase 11: TAP button, quarter-note delay sync)
-- Random sound / pattern / all
+- ~~Random sound / pattern / all~~ done (Phase 24: menu hold + stick click; arp order added)
 - Preset slots P1–P4 (full snapshots)
 - Companion app (WAV import, arpeggio grids, text-to-patch)
 

@@ -72,8 +72,10 @@ import com.renderham.pocketchord.audio.FxType
 import com.renderham.pocketchord.audio.LoopGenre
 import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.audio.TapTempo
+import com.renderham.pocketchord.theory.ArpOrder
 import com.renderham.pocketchord.theory.ChordTheory
 import com.renderham.pocketchord.theory.Quality
+import com.renderham.pocketchord.theory.Randomizer
 import com.renderham.pocketchord.theory.Scale
 import com.renderham.pocketchord.theory.StepSequencer
 import com.renderham.pocketchord.theory.VoiceLead
@@ -256,6 +258,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         )
     }
     var glideOn by remember { mutableStateOf(prefs.getBoolean("glide", false)) }
+    var arpOrder by remember {
+        mutableStateOf(
+            ArpOrder.entries[prefs.getInt("arpOrder", 0).coerceIn(0, ArpOrder.entries.size - 1)],
+        )
+    }
     var drumKit by remember {
         mutableStateOf(
             runCatching { DrumKit.valueOf(prefs.getString("drumKit", "CLASSIC")!!) }
@@ -289,6 +296,12 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     var seqTick by remember { mutableIntStateOf(0) } // UI refresh counter while playing
     /** Frequencies the seq player currently holds — released on any stop/mode change. */
     var seqSounding by remember { mutableStateOf(FloatArray(0)) }
+    /** Transient dice-splash text after a menu hold+click randomizer roll. */
+    var randomFlash by remember { mutableStateOf<String?>(null) }
+    /** Fn-button press tracking (menu open + button held + stick click = randomize). */
+    var keyHeld by remember { mutableStateOf(false) }
+    var soundHeld by remember { mutableStateOf(false) }
+    var modeHeld by remember { mutableStateOf(false) }
     val preset = Preset.FACTORY[presetIndex]
 
     fun haptic() {
@@ -309,6 +322,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .putString("env", envPreset.name)
             .putBoolean("glide", glideOn)
             .putInt("arpRate", arpRateMs)
+            .putInt("arpOrder", arpOrder.ordinal)
             .putString("repeatDiv", repeatDiv.name)
             .putInt("bpm", bpm)
             .putString("drumKit", drumKit.name)
@@ -318,6 +332,55 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
     fun applyKey(next: Int) {
         keyIndex = next
+    }
+
+    fun refreshHeldChord() {
+        if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
+    }
+
+    fun rollSound() {
+        presetIndex = Randomizer.presetIndex()
+        fxType = Randomizer.fx()
+        envPreset = Randomizer.envelope()
+    }
+
+    fun showRandomFlash(text: String) {
+        menu = Menu.NONE
+        randomFlash = text
+        persist()
+    }
+
+    /** Sound menu hold+click: new waveform/env/effects — key, tempo, rate stay. */
+    fun randomSound() {
+        rollSound()
+        refreshHeldChord()
+        showRandomFlash("RANDOMIZED SOUND")
+    }
+
+    /** Mode menu hold+click: new seq pattern, arp order and arp rate — sound stays. */
+    fun randomPattern() {
+        if (sequencer.playing) stopSeqPlayback()
+        sequencer.writePattern(Randomizer.seqSteps())
+        arpOrder = Randomizer.arpOrder()
+        arpRateMs = Randomizer.arpRateMs()
+        seqTick++
+        refreshHeldChord()
+        showRandomFlash("RANDOMIZED PATTERN")
+    }
+
+    /** Key menu hold+click: the full slot-machine — sound, key, scale, tempo, patterns. */
+    fun randomAll() {
+        rollSound()
+        applyKey(Randomizer.key())
+        scale = Randomizer.scale()
+        bpm = Randomizer.bpm()
+        if (sequencer.playing) stopSeqPlayback()
+        sequencer.writePattern(Randomizer.seqSteps())
+        arpOrder = Randomizer.arpOrder()
+        arpRateMs = Randomizer.arpRateMs()
+        seqTick++
+        refreshHeldChord()
+        showRandomFlash("RANDOMIZED ALL")
     }
 
     fun onTapTempo() {
@@ -414,11 +477,12 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         stopArp()
         if (notes.isEmpty()) return
         val seq = notes.sorted()
+        val order = arpOrder
         var step = 0
         val rate = arpRateMs
         arpJob = scope.launch {
             while (true) {
-                val f = seq[step % seq.size]
+                val f = seq[order.noteAt(step, seq.size)]
                 engine.noteOn(f)
                 delay(rate.toLong())
                 engine.noteOff(f)
@@ -616,7 +680,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 JoyDir.E -> applyKey((keyIndex + 1) % 12)
                 JoyDir.N -> octave = (octave + 1).coerceAtMost(1)
                 JoyDir.S -> octave = (octave - 1).coerceAtLeast(-1)
-                JoyDir.C -> menu = Menu.NONE
+                JoyDir.C -> if (keyHeld) randomAll() else menu = Menu.NONE
                 else -> Unit
             }
             Menu.SOUND -> when (dir) {
@@ -638,7 +702,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     envPreset = vals[(envPreset.ordinal + 1) % vals.size]
                     persist()
                 }
-                JoyDir.C -> menu = Menu.NONE
+                JoyDir.C -> if (soundHeld) randomSound() else menu = Menu.NONE
                 else -> Unit
             }
             Menu.MODE -> when (dir) {
@@ -714,7 +778,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                         else -> Unit
                     }
                 }
-                JoyDir.C -> menu = Menu.NONE
+                JoyDir.C -> if (modeHeld) randomPattern() else menu = Menu.NONE
                 else -> Unit
             }
             Menu.NONE -> {
@@ -776,6 +840,14 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     // Mode change (or leaving the screen) always stops Seq and releases its notes.
     DisposableEffect(mode) {
         onDispose { stopSeqPlayback() }
+    }
+
+    // Dice splash clears itself after a beat ("wait for it to clear before you play").
+    LaunchedEffect(randomFlash) {
+        if (randomFlash != null) {
+            delay(1_400)
+            randomFlash = null
+        }
     }
 
     DisposableEffect(engine) {
@@ -840,7 +912,22 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
-                    when (menu) {
+                    val flash = randomFlash
+                    if (flash != null) {
+                        Text(
+                            text = flash,
+                            color = DisplayFg,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                        Text(
+                            text = "hold menu + click stick = roll again",
+                            color = DisplayFg.copy(alpha = 0.75f),
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    } else when (menu) {
                         Menu.KEY -> {
                             Text(
                                 text = "KEY ${ChordTheory.keyName(keyIndex)}",
@@ -877,6 +964,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                     append(mode.label.uppercase())
                                     when (mode) {
                                         PlayMode.ARP -> {
+                                            append(" ")
+                                            append(arpOrder.label)
                                             append(" ")
                                             append(arpRateMs)
                                             append("ms")
@@ -964,6 +1053,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                 when (mode) {
                                     PlayMode.ARP -> {
                                         append(" ")
+                                        append(arpOrder.label)
+                                        append(" ")
                                         append(arpRateMs)
                                         append("ms")
                                     }
@@ -1037,6 +1128,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
                 },
                 onLongPress = { toggleMenu(Menu.KEY) },
+                onDown = { keyHeld = true },
+                onUp = { keyHeld = false },
             )
             FnKey(
                 label = "Sound",
@@ -1052,6 +1145,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     persist()
                 },
                 onLongPress = { toggleMenu(Menu.SOUND) },
+                onDown = { soundHeld = true },
+                onUp = { soundHeld = false },
             )
             FnKey(
                 label = "Mode",
@@ -1069,6 +1164,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     persist()
                 },
                 onLongPress = { toggleMenu(Menu.MODE) },
+                onDown = { modeHeld = true },
+                onUp = { modeHeld = false },
             )
         }
 
@@ -1166,16 +1263,21 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
         Text(
             text = when (menu) {
-                Menu.NONE -> "drag stick = quality · knob tap = reset"
-                Menu.KEY -> "stick ←/→ key · ↑/↓ octave · tap Key to close"
-                Menu.SOUND -> "stick ←/→ sound · ↑ fx · ↓ env · tap Sound to close"
+                Menu.NONE ->
+                    if (mode == PlayMode.ARP) {
+                        "drag stick = quality · tap knob = reset · hold knob = arp order"
+                    } else {
+                        "drag stick = quality · knob tap = reset"
+                    }
+                Menu.KEY -> "stick ←/→ key · ↑/↓ oct · hold Key+click = random all"
+                Menu.SOUND -> "stick ←/→ sound · ↑ fx · ↓ env · hold Sound+click = rand sound"
                 Menu.MODE -> when (mode) {
-                    PlayMode.ARP -> "stick ←/→ mode · ↑/↓ rate · tap Mode to close"
-                    PlayMode.REPEAT -> "stick ←/→ mode · ↑/↓ div · tap Mode to close"
-                    PlayMode.SEQ -> "stick ←/→ mode · ↑ play · ↓ clear · tap Mode to close"
-                    PlayMode.DRUMS -> "stick ←/→ mode · ↑/↓ kit · tap Mode to close"
-                    PlayMode.LOOPS -> "stick ←/→ mode · ↑/↓ genre · tap Mode to close"
-                    else -> "stick ←/→ mode · tap Mode to close"
+                    PlayMode.ARP -> "stick ←/→ mode · ↑/↓ rate · hold Mode+click = rand pattern"
+                    PlayMode.REPEAT -> "stick ←/→ mode · ↑/↓ div · hold Mode+click = rand pattern"
+                    PlayMode.SEQ -> "stick ←/→ mode · ↑ play · ↓ clear · hold Mode+click = rand"
+                    PlayMode.DRUMS -> "stick ←/→ mode · ↑/↓ kit · hold Mode+click = rand pattern"
+                    PlayMode.LOOPS -> "stick ←/→ mode · ↑/↓ genre · hold Mode+click = rand"
+                    else -> "stick ←/→ mode · hold Mode+click = rand pattern"
                 }
             },
             fontSize = 11.sp,
@@ -1200,6 +1302,15 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     Quality.AUG -> JoyDir.NW
                 }
                 else -> null
+            },
+            onKnobHold = {
+                if (menu == Menu.NONE && mode == PlayMode.ARP) {
+                    haptic()
+                    val vals = ArpOrder.entries
+                    arpOrder = vals[(arpOrder.ordinal + 1) % vals.size]
+                    persist()
+                    refreshHeldChord()
+                }
             },
         )
 
@@ -1332,7 +1443,11 @@ private fun dirFromOffset(dx: Float, dy: Float): JoyDir? {
 }
 
 @Composable
-private fun Joystick(onDir: (JoyDir) -> Unit, highlight: JoyDir?) {
+private fun Joystick(
+    onDir: (JoyDir) -> Unit,
+    highlight: JoyDir?,
+    onKnobHold: () -> Unit = {},
+) {
     var knobX by remember { mutableFloatStateOf(0f) }
     var knobY by remember { mutableFloatStateOf(0f) }
     val cell = 120.dp
@@ -1431,7 +1546,10 @@ private fun Joystick(onDir: (JoyDir) -> Unit, highlight: JoyDir?) {
                 .size(48.dp)
                 .background(Color(0xFF3A3A3A), CircleShape)
                 .pointerInput(Unit) {
-                    detectTapGestures(onTap = { onDir(JoyDir.C) })
+                    detectTapGestures(
+                        onTap = { onDir(JoyDir.C) },
+                        onLongPress = { onKnobHold() },
+                    )
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -1454,6 +1572,8 @@ private fun FnKey(
     modifier: Modifier = Modifier,
     onTap: () -> Unit,
     onLongPress: () -> Unit,
+    onDown: () -> Unit = {},
+    onUp: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -1461,6 +1581,14 @@ private fun FnKey(
             .background(color, RoundedCornerShape(10.dp))
             .pointerInput(label) {
                 detectTapGestures(
+                    onPress = {
+                        onDown()
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            onUp()
+                        }
+                    },
                     onTap = { onTap() },
                     onLongPress = { onLongPress() },
                 )

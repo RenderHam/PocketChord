@@ -6,7 +6,7 @@ Status: **v0.2.0 + Phase 5–20 (feel, ship, 2-osc, scales/FX, Repeat, Seq, Drum
 
 A faithful **software HiChord** for Android: press a button, hear a perfect chord — no theory required. Modeled on the physical [HiChord](https://hichord.shop/) (Nashville-number chord buttons + quality joystick), not a full DAW.
 
-**v1 = the instrument core.** Everything else (looper, drums, sampler, vocoder, MIDI out) is backlog.
+**v1 = the instrument core.** Everything else (looper, sampler, vocoder, MIDI out) is backlog.
 
 ## 2. Product model (from the hardware)
 
@@ -90,7 +90,7 @@ Reference: [`docs/hichord_software_blueprint.md`](docs/hichord_software_blueprin
 
 ## 6. Explicit non-goals (v1)
 
-Looper · drum machine · sampler/vocoder · MIDI/USB · 28 instruments · all 14 play modes · ear trainer · store release · iOS/desktop
+Looper · sampler/vocoder · MIDI/USB · 28 instruments · all 14 play modes · ear trainer · store release · iOS/desktop
 
 → one-liners go to `docs/backlog.md` when requested.
 
@@ -122,4 +122,5 @@ Looper · drum machine · sampler/vocoder · MIDI/USB · 28 instruments · all 1
 15. ~~Drums~~ done (Phase 19: Kick/Snare/CH/OH/Clap/Tom/Perc, kits Classic/Electro/Room)
 16. ~~Drum Loops~~ done (Phase 20: Rock/Funk/HipHop/Techno/Jazz/Latin, 16th grid @ TAP BPM)
 17. ~~Auto-Drum~~ removed (Phase 21; user: unstable, redundant with Loops)
-18. Next: randomizers/P1–P4 → Vocoder/Sampler → Chord Hiro/Ear Trainer → MIDI/companion → **then looper + tuner** (deferred by user: implement after all other phases)
+18. ~~Randomizers~~ done (Phase 24: hold menu + stick click → sound/all/pattern, dice splash; arp order UP/DOWN/UPDN/RAND + knob hold)
+19. Next: P1–P4 → Vocoder/Sampler → Chord Hiro/Ear Trainer → MIDI/companion → **then looper** (deferred by user: implement after all other phases)

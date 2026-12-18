@@ -35,6 +35,16 @@ class StepSequencer(val length: Int = 8) {
         return true
     }
 
+    /** Replace all steps with [pattern] (0 = rest, 1..7 = degree). No-op if playing. */
+    fun writePattern(pattern: IntArray): Boolean {
+        if (playing) return false
+        if (pattern.size != length) return false
+        if (pattern.any { it !in 0..7 }) return false
+        pattern.copyInto(steps)
+        writePos = 0
+        return true
+    }
+
     /** Start/stop playback. Starting rewinds to step 0. */
     fun togglePlay(): Boolean {
         playing = !playing

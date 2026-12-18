@@ -5,7 +5,6 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Bundle
-import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -68,11 +67,9 @@ import com.renderham.pocketchord.audio.AudioEngine
 import com.renderham.pocketchord.audio.DrumKit
 import com.renderham.pocketchord.audio.DrumPatterns
 import com.renderham.pocketchord.audio.DrumSynth
-import com.renderham.pocketchord.audio.DrumVoice
 import com.renderham.pocketchord.audio.EnvelopePreset
 import com.renderham.pocketchord.audio.FxType
 import com.renderham.pocketchord.audio.LoopGenre
-import com.renderham.pocketchord.audio.MultiLooper
 import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.audio.TapTempo
 import com.renderham.pocketchord.theory.ChordTheory
@@ -106,7 +103,6 @@ enum class PlayMode(val label: String) {
     SEQ("Seq"),
     DRUMS("Drums"),
     LOOPS("Loops"),
-    LOOPER("Looper"),
 }
 
 /** Clock subdivisions for Repeat mode (beats per step = quarter-note multiples). */
@@ -272,8 +268,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 .getOrDefault(LoopGenre.ROCK),
         )
     }
-    val looper = remember { MultiLooper() }
-    var looperTick by remember { mutableIntStateOf(0) }
     var arpRateMs by remember {
         mutableIntStateOf(prefs.getInt("arpRate", 140).coerceIn(50, 500))
     }
@@ -467,8 +461,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         droneFreqs = FloatArray(0)
         heldDegrees = listOf<Int>()
         lastMidis = IntArray(0)
-        looper.halt(SystemClock.elapsedRealtime())
-        looperTick++
     }
 
     fun buildTarget(): FloatArray {
@@ -568,11 +560,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         val toStart = target.filter { f -> heldFreqs.none { it == f } }
         toStop.forEach { engine.noteOff(it) }
         heldFreqs = target
-        if (mode == PlayMode.LOOPER) {
-            val now = SystemClock.elapsedRealtime()
-            toStop.forEach { looper.recordNote(now, it, false) }
-            toStart.forEach { looper.recordNote(now, it, true) }
-        }
 
         when {
             toStart.isEmpty() -> Unit
@@ -693,10 +680,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                             loopGenre = vals[(loopGenre.ordinal + vals.size - 1) % vals.size]
                             persist()
                         }
-                        PlayMode.LOOPER -> {
-                            looper.select(-1)
-                            looperTick++
-                        }
                         else -> Unit
                     }
                 }
@@ -728,10 +711,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                             loopGenre = vals[(loopGenre.ordinal + 1) % vals.size]
                             persist()
                         }
-                        PlayMode.LOOPER -> {
-                            looper.select(1)
-                            looperTick++
-                        }
                         else -> Unit
                     }
                 }
@@ -739,12 +718,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 else -> Unit
             }
             Menu.NONE -> {
-                if (mode == PlayMode.LOOPER && dir == JoyDir.C) {
-                    // Knob tap = looper transport: Empty→Rec→Play→Overdub
-                    looper.transport(SystemClock.elapsedRealtime(), bpm)
-                    looperTick++
-                    return
-                }
                 quality = qualityForDir(dir, quality)
                 persist()
                 if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
@@ -797,27 +770,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 }
                 delay(stepMs)
             }
-        }
-    }
-
-    // Looper: resume the clock, poll scheduled notes + metronome clicks.
-    LaunchedEffect(mode, bpm, looperTick) {
-        if (mode != PlayMode.LOOPER) return@LaunchedEffect
-        looper.resume(SystemClock.elapsedRealtime())
-        var lastPos = looper.positionMs(SystemClock.elapsedRealtime())
-        while (true) {
-            delay(10)
-            val now = SystemClock.elapsedRealtime()
-            val pos = looper.positionMs(now)
-            for ((freq, on) in looper.notesBetween(lastPos, pos)) {
-                if (on) engine.noteOn(freq) else engine.noteOff(freq)
-            }
-            if (looper.metronomeTick(lastPos, pos, bpm)) {
-                val beatMs = TapTempo.subdivisionMs(bpm, 1f).toLong()
-                val accent = pos % looper.barMs(bpm) < beatMs
-                engine.drumHit(DrumVoice.HAT_CH, drumKit, if (accent) 0.9f else 0.4f)
-            }
-            lastPos = pos
         }
     }
 
@@ -947,11 +899,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                             append(" ")
                                             append(loopGenre.label)
                                         }
-                                        PlayMode.LOOPER -> {
-                                            @Suppress("UNUSED_EXPRESSION") looperTick
-                                            append(" ")
-                                            append(looper.selectionLabel())
-                                        }
                                         else -> Unit
                                     }
                                 },
@@ -967,7 +914,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                     PlayMode.SEQ -> "L/R mode · U play · D clear · C exit"
                                     PlayMode.DRUMS -> "L/R mode · U/D kit · C exit"
                                     PlayMode.LOOPS -> "L/R mode · U/D genre · C exit"
-                                    PlayMode.LOOPER -> "stick U/D track · L/R mode · C exit"
                                     else -> "L/R mode · C exit"
                                 },
                                 color = DisplayFg.copy(alpha = 0.75f),
@@ -1038,13 +984,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                     PlayMode.LOOPS -> {
                                         append(" ")
                                         append(loopGenre.label)
-                                    }
-                                    PlayMode.LOOPER -> {
-                                        @Suppress("UNUSED_EXPRESSION") looperTick
-                                        append(" ")
-                                        append(looper.statusLabel())
-                                        append(" ")
-                                        append(looper.selectionLabel())
                                     }
                                     else -> Unit
                                 }
@@ -1227,11 +1166,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
         Text(
             text = when (menu) {
-                Menu.NONE -> if (mode == PlayMode.LOOPER) {
-                    "knob tap = rec/play · knob hold = clear · pad hold = mute"
-                } else {
-                    "drag stick = quality · knob tap = reset"
-                }
+                Menu.NONE -> "drag stick = quality · knob tap = reset"
                 Menu.KEY -> "stick ←/→ key · ↑/↓ octave · tap Key to close"
                 Menu.SOUND -> "stick ←/→ sound · ↑ fx · ↓ env · tap Sound to close"
                 Menu.MODE -> when (mode) {
@@ -1240,7 +1175,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     PlayMode.SEQ -> "stick ←/→ mode · ↑ play · ↓ clear · tap Mode to close"
                     PlayMode.DRUMS -> "stick ←/→ mode · ↑/↓ kit · tap Mode to close"
                     PlayMode.LOOPS -> "stick ←/→ mode · ↑/↓ genre · tap Mode to close"
-                    PlayMode.LOOPER -> "stick ↑/↓ track · ←/→ mode · tap Mode to close"
                     else -> "stick ←/→ mode · tap Mode to close"
                 }
             },
@@ -1253,13 +1187,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         // —— Real drag joystick ——
         Joystick(
             onDir = { onJoy(it) },
-            onKnobLongPress = {
-                if (mode == PlayMode.LOOPER) {
-                    haptic()
-                    looper.clearSelected()
-                    looperTick++
-                }
-            },
             highlight = when (menu) {
                 Menu.NONE -> when (quality) {
                     Quality.DEFAULT -> null
@@ -1303,14 +1230,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                         modifier = Modifier.weight(1f),
                         onPress = { pressDegree(d) },
                         onRelease = { releaseDegree(d) },
-                        onLongPress = {
-                            if (mode == PlayMode.LOOPER) {
-                                haptic()
-                                releaseDegree(d)
-                                looper.toggleMute(d - 1)
-                                looperTick++
-                            }
-                        },
                     )
                 }
             }
@@ -1332,14 +1251,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                         modifier = Modifier.weight(1f),
                         onPress = { pressDegree(d) },
                         onRelease = { releaseDegree(d) },
-                        onLongPress = {
-                            if (mode == PlayMode.LOOPER) {
-                                haptic()
-                                releaseDegree(d)
-                                looper.toggleMute(d - 1)
-                                looperTick++
-                            }
-                        },
                     )
                 }
             }
@@ -1421,11 +1332,7 @@ private fun dirFromOffset(dx: Float, dy: Float): JoyDir? {
 }
 
 @Composable
-private fun Joystick(
-    onDir: (JoyDir) -> Unit,
-    highlight: JoyDir?,
-    onKnobLongPress: () -> Unit = {},
-) {
+private fun Joystick(onDir: (JoyDir) -> Unit, highlight: JoyDir?) {
     var knobX by remember { mutableFloatStateOf(0f) }
     var knobY by remember { mutableFloatStateOf(0f) }
     val cell = 120.dp
@@ -1524,10 +1431,7 @@ private fun Joystick(
                 .size(48.dp)
                 .background(Color(0xFF3A3A3A), CircleShape)
                 .pointerInput(Unit) {
-                    detectTapGestures(
-                        onTap = { onDir(JoyDir.C) },
-                        onLongPress = { onKnobLongPress() },
-                    )
+                    detectTapGestures(onTap = { onDir(JoyDir.C) })
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -1592,7 +1496,6 @@ private fun PadButton(
     modifier: Modifier = Modifier,
     onPress: () -> Unit,
     onRelease: () -> Unit,
-    onLongPress: () -> Unit = {},
 ) {
     Box(
         modifier = modifier
@@ -1611,7 +1514,6 @@ private fun PadButton(
                             onRelease()
                         }
                     },
-                    onLongPress = { onLongPress() },
                 )
             }
             .semantics { contentDescription = "Chord degree $degree, $chord" },

@@ -48,7 +48,7 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Chromatic tuner (mic)~~ removed from plan (user: not needed)
 - ~~BPM + tap tempo~~ done (Phase 11: TAP button, quarter-note delay sync)
 - ~~Random sound / pattern / all~~ done (Phase 24: menu hold + stick click; arp order added)
-- Preset slots P1–P4 (full snapshots)
+- ~~Preset slots P1–P4 (full snapshots)~~ done (Phase 25: Sound+Mode combo, confirm flow, 17-field snapshots)
 - Companion app (WAV import, arpeggio grids, text-to-patch)
 
 ## Build / ship

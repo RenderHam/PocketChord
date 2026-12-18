@@ -72,6 +72,7 @@ import com.renderham.pocketchord.audio.FxType
 import com.renderham.pocketchord.audio.LoopGenre
 import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.audio.TapTempo
+import com.renderham.pocketchord.preset.PresetSnapshot
 import com.renderham.pocketchord.theory.ArpOrder
 import com.renderham.pocketchord.theory.ChordTheory
 import com.renderham.pocketchord.theory.Quality
@@ -117,7 +118,10 @@ enum class RepeatDiv(val label: String, val beats: Float) {
 }
 
 /** Transient menus opened by the three colored buttons; joystick then navigates. */
-enum class Menu { NONE, KEY, SOUND, MODE }
+enum class Menu { NONE, KEY, SOUND, MODE, PRESET }
+
+/** Preset-slot confirmation step: ask first, per the manual (up = yes, down = no). */
+enum class PresetConfirm { SAVE, LOAD }
 
 /** Joystick 8-way + center. */
 enum class JoyDir { NW, N, NE, W, C, E, SW, S, SE }
@@ -302,6 +306,14 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     var keyHeld by remember { mutableStateOf(false) }
     var soundHeld by remember { mutableStateOf(false) }
     var modeHeld by remember { mutableStateOf(false) }
+    /** Sound+Mode pressed together opened P1–P4; swallows that gesture's own taps. */
+    var comboGuard by remember { mutableStateOf(false) }
+    var presetSel by remember { mutableIntStateOf(0) }
+    var presetConfirm by remember { mutableStateOf<PresetConfirm?>(null) }
+    var presetStatus by remember { mutableStateOf<String?>(null) }
+    var slotData by remember {
+        mutableStateOf(List(4) { i -> prefs.getString("userPreset${i + 1}", null) })
+    }
     val preset = Preset.FACTORY[presetIndex]
 
     fun haptic() {
@@ -672,6 +684,78 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         showRandomFlash("RANDOMIZED ALL")
     }
 
+    fun captureSnapshot(): PresetSnapshot = PresetSnapshot(
+        key = keyIndex,
+        octave = octave,
+        scale = scale.name,
+        inversion = inversion,
+        preset = presetIndex,
+        fx = fxType.name,
+        env = envPreset.name,
+        glide = glideOn,
+        vlead = voiceLead,
+        arpRate = arpRateMs,
+        arpOrder = arpOrder.name,
+        repeatDiv = repeatDiv.name,
+        bpm = bpm,
+        mode = mode.name,
+        drumKit = drumKit.name,
+        loopGenre = loopGenre.name,
+        seq = sequencer.steps.joinToString(","),
+    )
+
+    fun applySnapshot(s: PresetSnapshot) {
+        stopAllAudio()
+        keyIndex = s.key.coerceIn(0, 11)
+        octave = s.octave.coerceIn(-1, 1)
+        runCatching { scale = Scale.valueOf(s.scale) }
+        inversion = s.inversion.coerceIn(0, 3)
+        presetIndex = s.preset.coerceIn(0, Preset.FACTORY.size - 1)
+        runCatching { fxType = FxType.valueOf(s.fx) }
+        runCatching { envPreset = EnvelopePreset.valueOf(s.env) }
+        glideOn = s.glide
+        voiceLead = s.vlead
+        arpRateMs = s.arpRate.coerceIn(50, 500)
+        runCatching { arpOrder = ArpOrder.valueOf(s.arpOrder) }
+        runCatching { repeatDiv = RepeatDiv.valueOf(s.repeatDiv) }
+        bpm = s.bpm
+        runCatching { mode = PlayMode.valueOf(s.mode) }
+        runCatching { drumKit = DrumKit.valueOf(s.drumKit) }
+        runCatching { loopGenre = LoopGenre.valueOf(s.loopGenre) }
+        runCatching {
+            val steps = s.seq.split(",").map { it.toInt() }
+            if (steps.size == sequencer.length) sequencer.writePattern(steps.toIntArray())
+        }
+        persist()
+        refreshHeldChord()
+    }
+
+    fun openPresetMenu() {
+        haptic()
+        comboGuard = true
+        presetConfirm = null
+        presetStatus = null
+        menu = Menu.PRESET
+        if (mode == PlayMode.DRONE) stopAllAudio()
+    }
+
+    fun savePresetSlot() {
+        val encoded = captureSnapshot().encode()
+        slotData = slotData.toMutableList().also { it[presetSel] = encoded }
+        prefs.edit().putString("userPreset${presetSel + 1}", encoded).apply()
+        presetStatus = "SAVED"
+    }
+
+    fun loadPresetSlot() {
+        val snap = slotData[presetSel]?.let { PresetSnapshot.decode(it) }
+        if (snap == null) {
+            presetStatus = "EMPTY"
+            return
+        }
+        applySnapshot(snap)
+        presetStatus = "LOADED"
+    }
+
     fun onJoy(dir: JoyDir) {
         haptic()
         when (menu) {
@@ -781,6 +865,41 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 JoyDir.C -> if (modeHeld) randomPattern() else menu = Menu.NONE
                 else -> Unit
             }
+            Menu.PRESET -> when (dir) {
+                JoyDir.W -> {
+                    presetSel = (presetSel + 3) % 4
+                    presetConfirm = null
+                    presetStatus = null
+                }
+                JoyDir.E -> {
+                    presetSel = (presetSel + 1) % 4
+                    presetConfirm = null
+                    presetStatus = null
+                }
+                JoyDir.N -> when (presetConfirm) {
+                    null -> presetConfirm = PresetConfirm.SAVE
+                    PresetConfirm.SAVE -> {
+                        savePresetSlot()
+                        presetConfirm = null
+                    }
+                    PresetConfirm.LOAD -> {
+                        loadPresetSlot()
+                        presetConfirm = null
+                    }
+                }
+                JoyDir.S -> when (presetConfirm) {
+                    null -> {
+                        if (slotData[presetSel] != null) {
+                            presetConfirm = PresetConfirm.LOAD
+                        } else {
+                            presetStatus = "EMPTY"
+                        }
+                    }
+                    else -> presetConfirm = null
+                }
+                JoyDir.C -> menu = Menu.NONE
+                else -> Unit
+            }
             Menu.NONE -> {
                 quality = qualityForDir(dir, quality)
                 persist()
@@ -791,6 +910,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     }
 
     fun toggleMenu(m: Menu) {
+        if (comboGuard) return
         haptic()
         menu = if (menu == m) Menu.NONE else m
         if (menu != Menu.NONE) {
@@ -847,6 +967,31 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         if (randomFlash != null) {
             delay(1_400)
             randomFlash = null
+        }
+    }
+
+    // The Sound+Mode combo's own tap/long-press events must not fire after it
+    // opens the preset menu; re-arm once both fingers are up and events settle.
+    LaunchedEffect(soundHeld, modeHeld) {
+        if (comboGuard && !soundHeld && !modeHeld) {
+            delay(150)
+            if (!soundHeld && !modeHeld) comboGuard = false
+        }
+    }
+
+    // Preset confirmations (SAVED / LOADED / EMPTY) flash for a beat.
+    LaunchedEffect(presetStatus) {
+        if (presetStatus != null) {
+            delay(1_500)
+            presetStatus = null
+        }
+    }
+
+    // The preset menu closes itself after 5s without input (per the manual).
+    LaunchedEffect(menu, presetSel, presetConfirm) {
+        if (menu == Menu.PRESET) {
+            delay(5_000)
+            if (menu == Menu.PRESET) menu = Menu.NONE
         }
     }
 
@@ -1010,6 +1155,32 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                 fontFamily = FontFamily.Monospace,
                             )
                         }
+                        Menu.PRESET -> {
+                            Text(
+                                text = (0..3).joinToString("  ") { i ->
+                                    (if (i == presetSel) ">" else "") +
+                                        "P${i + 1}" +
+                                        (if (slotData[i] != null) "*" else "")
+                                },
+                                color = DisplayFg,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                            Text(
+                                text = when {
+                                    presetConfirm == PresetConfirm.SAVE ->
+                                        "SAVE P${presetSel + 1}? · up = yes · down = no"
+                                    presetConfirm == PresetConfirm.LOAD ->
+                                        "LOAD P${presetSel + 1}? · up = yes · down = no"
+                                    else ->
+                                        presetStatus ?: "L/R slot · up save · down load"
+                                },
+                                color = DisplayFg.copy(alpha = 0.75f),
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        }
                         Menu.NONE -> {
                             Text(
                                 text = ChordTheory.keyName(keyIndex),
@@ -1139,13 +1310,18 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 active = menu == Menu.SOUND,
                 modifier = Modifier.weight(1f),
                 onTap = {
-                    haptic()
-                    menu = Menu.NONE
-                    presetIndex = (presetIndex + 1) % Preset.FACTORY.size
-                    persist()
+                    if (!comboGuard) {
+                        haptic()
+                        menu = Menu.NONE
+                        presetIndex = (presetIndex + 1) % Preset.FACTORY.size
+                        persist()
+                    }
                 },
                 onLongPress = { toggleMenu(Menu.SOUND) },
-                onDown = { soundHeld = true },
+                onDown = {
+                    soundHeld = true
+                    if (modeHeld) openPresetMenu()
+                },
                 onUp = { soundHeld = false },
             )
             FnKey(
@@ -1156,15 +1332,20 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 active = menu == Menu.MODE,
                 modifier = Modifier.weight(1f),
                 onTap = {
-                    haptic()
-                    menu = Menu.NONE
-                    stopAllAudio()
-                    val vals = PlayMode.entries
-                    mode = vals[(mode.ordinal + 1) % vals.size]
-                    persist()
+                    if (!comboGuard) {
+                        haptic()
+                        menu = Menu.NONE
+                        stopAllAudio()
+                        val vals = PlayMode.entries
+                        mode = vals[(mode.ordinal + 1) % vals.size]
+                        persist()
+                    }
                 },
                 onLongPress = { toggleMenu(Menu.MODE) },
-                onDown = { modeHeld = true },
+                onDown = {
+                    modeHeld = true
+                    if (soundHeld) openPresetMenu()
+                },
                 onUp = { modeHeld = false },
             )
         }
@@ -1279,6 +1460,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     PlayMode.LOOPS -> "stick ←/→ mode · ↑/↓ genre · hold Mode+click = rand"
                     else -> "stick ←/→ mode · hold Mode+click = rand pattern"
                 }
+                Menu.PRESET -> "stick ←/→ slot · ↑ save · ↓ load · click = close"
             },
             fontSize = 11.sp,
             color = Ink.copy(alpha = 0.5f),

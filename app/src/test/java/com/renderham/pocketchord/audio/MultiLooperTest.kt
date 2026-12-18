@@ -6,153 +6,218 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MultiLooperTest {
-    private val bpm = 120 // bar = 2000 ms
+    // 1 kHz sample rate → 1000 samples = 1 s; bpm 120 → bar = 2000 samples.
+    private val looper = MultiLooper(1000)
+
+    private fun fill(v: Float, n: Int) = FloatArray(n) { v }
 
     @Test
-    fun quantizeToBarCeils() {
-        val looper = MultiLooper()
-        assertEquals(2000, looper.quantizeToBar(1, bpm))
-        assertEquals(2000, looper.quantizeToBar(2000, bpm))
-        assertEquals(4000, looper.quantizeToBar(2001, bpm))
-        assertEquals(2000, looper.quantizeToBar(0, bpm)) // min 1 bar
+    fun ceilToBarRoundsUpToBarMultiples() {
+        assertEquals(0L, MultiLooper.ceilToBar(0, 2000))
+        assertEquals(2000L, MultiLooper.ceilToBar(1, 2000))
+        assertEquals(2000L, MultiLooper.ceilToBar(2000, 2000))
+        assertEquals(4000L, MultiLooper.ceilToBar(2001, 2000))
+    }
+
+    @Test
+    fun floorModWrapsNegativeAndPositive() {
+        assertEquals(1, MultiLooper.floorMod(-1, 7))
+        assertEquals(0, MultiLooper.floorMod(7, 7))
+        assertEquals(1999L, MultiLooper.floorMod(-1L, 2000L))
+    }
+
+    @Test
+    fun freshLooperIsIdle() {
+        assertFalse(looper.clockRunning)
+        assertEquals(0L, looper.sessionLengthSamples)
+        looper.process(500, FloatArray(10))
+        assertEquals(0L, looper.uiPositionSamples)
     }
 
     @Test
     fun transportCyclesStates() {
-        val looper = MultiLooper()
-        assertEquals(TrackState.RECORDING, looper.transport(0, bpm))
-        // close → session quantized up to 1 bar, playing
-        assertEquals(TrackState.PLAYING, looper.transport(0, bpm))
-        assertEquals(2000, looper.sessionLengthMs)
-        assertEquals(TrackState.OVERDUBBING, looper.transport(3000, bpm))
-        assertEquals(TrackState.PLAYING, looper.transport(3000, bpm))
-    }
-
-    @Test
-    fun firstRecordingStartsClock() {
-        val looper = MultiLooper()
-        assertFalse(looper.clockRunning)
-        looper.transport(1000, bpm)
+        looper.transport(120)
+        looper.process(0, FloatArray(10))
+        assertEquals(TrackState.RECORDING, looper.tracks[0].state)
         assertTrue(looper.clockRunning)
-        assertEquals(1000, looper.clockOriginMs)
-    }
 
-    @Test
-    fun recordAndNotesBetween() {
-        val looper = MultiLooper()
-        looper.transport(0, bpm) // rec
-        looper.recordNote(100, 261.6f, true)
-        looper.recordNote(500, 261.6f, false)
-        looper.transport(1500, bpm) // close → 2000ms loop, play
+        // Close after 1 s → quantized up to 1 bar (2000), playing.
+        looper.transport(120)
+        looper.process(1000, FloatArray(10))
         assertEquals(TrackState.PLAYING, looper.tracks[0].state)
+        assertEquals(2000L, looper.sessionLengthSamples)
 
-        val hits = looper.notesBetween(-1, 200)
-        assertEquals(1, hits.size)
-        assertEquals(261.6f, hits[0].first, 0.01f)
-        assertTrue(hits[0].second)
+        looper.transport(120)
+        looper.process(3000, FloatArray(10))
+        assertEquals(TrackState.OVERDUBBING, looper.tracks[0].state)
 
-        val offs = looper.notesBetween(200, 600)
-        assertEquals(1, offs.size)
-        assertFalse(offs[0].second)
+        looper.transport(120)
+        looper.process(5000, FloatArray(10))
+        assertEquals(TrackState.PLAYING, looper.tracks[0].state)
     }
 
     @Test
-    fun notesAcrossWrap() {
-        val looper = MultiLooper()
-        looper.transport(0, bpm)
-        looper.recordNote(100, 440f, true)
-        looper.transport(1500, bpm) // len 2000
-        // note at 100; poll from 1900 → 50 (wrapped)
-        val hits = looper.notesBetween(1900, 50)
-        assertTrue(hits.isEmpty())
-        val hits2 = looper.notesBetween(50, 150)
-        assertEquals(1, hits2.size)
-        // wrapped poll that includes 100: last=1900, now=150 crosses 100? 100<=150 yes via wrap branch
-        val hits3 = looper.notesBetween(1900, 150)
-        assertEquals(1, hits3.size)
+    fun firstTakePadsToBar() {
+        looper.transport(120)
+        looper.process(0, fill(0.5f, 1000)) // 1 s of material
+        looper.transport(120)
+        looper.process(1000, FloatArray(10))
+        assertEquals(2000L, looper.sessionLengthSamples)
+        val buf = looper.tracks[0].buffer
+        assertEquals(2000, buf.size)
+        assertEquals(0.5f, buf[999], 1e-6f)
+        assertEquals(0f, buf[1000], 1e-6f) // padded silence
     }
 
     @Test
-    fun mutedTrackSilent() {
-        val looper = MultiLooper()
-        looper.transport(0, bpm)
-        looper.recordNote(100, 330f, true)
-        looper.transport(1500, bpm)
-        looper.toggleMute(0)
-        assertTrue(looper.notesBetween(-1, 200).isEmpty())
-        looper.toggleMute(0)
-        assertEquals(1, looper.notesBetween(-1, 200).size)
-    }
-
-    @Test
-    fun clearSelectedResetsTrack() {
-        val looper = MultiLooper()
-        looper.transport(0, bpm)
-        looper.recordNote(100, 330f, true)
-        looper.transport(1500, bpm)
-        looper.clearSelected()
+    fun instantDoubleTapYieldsNoSession() {
+        looper.transport(120)
+        looper.process(0, FloatArray(10))
+        looper.transport(120)
+        looper.process(0, FloatArray(10))
         assertEquals(TrackState.EMPTY, looper.tracks[0].state)
-        assertTrue(looper.tracks[0].notes.isEmpty())
-        assertEquals(0, looper.sessionLengthMs)
+        assertEquals(0L, looper.sessionLengthSamples)
         assertFalse(looper.clockRunning)
     }
 
     @Test
-    fun metronomeSelectionWipesSession() {
-        val looper = MultiLooper()
-        looper.transport(0, bpm)
-        looper.recordNote(100, 330f, true)
-        looper.transport(1500, bpm)
+    fun playbackRepeatsRecordedAudio() {
+        looper.transport(120)
+        looper.process(0, fill(0.5f, 500))
+        looper.transport(120)
+        looper.process(500, FloatArray(500)) // close → 1 bar
+        // Loop restarts at totalSamples 2000 (origin 0, len 2000).
+        val out = FloatArray(500)
+        looper.process(2000, out)
+        assertTrue(out.all { it == 0.5f })
+        // Second half of the bar is padded silence.
+        val tail = FloatArray(500)
+        looper.process(2500, tail)
+        assertTrue(tail.all { it == 0f })
+    }
+
+    @Test
+    fun overdubMixesIntoExistingBuffer() {
+        looper.transport(120)
+        looper.process(0, fill(0.5f, 500))
+        looper.transport(120)
+        looper.process(500, FloatArray(10)) // playing, len 2000
+        looper.transport(120)
+        looper.process(1000, FloatArray(10)) // overdub
+        assertEquals(TrackState.OVERDUBBING, looper.tracks[0].state)
+        looper.process(2000, fill(0.25f, 100)) // pos 0 → sum into first 100
+        assertEquals(0.75f, looper.tracks[0].buffer[0], 1e-6f)
+        assertEquals(0.5f, looper.tracks[0].buffer[100], 1e-6f)
+    }
+
+    @Test
+    fun muteSilencesPlayback() {
+        looper.transport(120)
+        looper.process(0, fill(0.5f, 500))
+        looper.transport(120)
+        looper.process(500, FloatArray(10))
+        looper.toggleMute(0)
+        val out = FloatArray(500)
+        looper.process(2000, out)
+        assertTrue(out.all { it == 0f })
+        looper.toggleMute(0)
+        val back = FloatArray(500)
+        looper.process(4000, back)
+        assertTrue(back.all { it == 0.5f })
+    }
+
+    @Test
+    fun metronomeTogglesViaTrackCountIndex() {
+        assertFalse(looper.metronomeMuted)
+        looper.toggleMute(looper.trackCount)
+        assertTrue(looper.metronomeMuted)
+        looper.toggleMute(looper.trackCount)
+        assertFalse(looper.metronomeMuted)
+    }
+
+    @Test
+    fun newLayerRecordsIntoExistingSession() {
+        // Take 1 on track 0.
+        looper.transport(120)
+        looper.process(0, fill(0.5f, 500))
+        looper.transport(120)
+        looper.process(500, FloatArray(10)) // len 2000, track 0 playing
+        // Track 1 joins the session.
+        looper.selectTrack(1)
+        looper.transport(120)
+        looper.process(1000, FloatArray(10))
+        assertEquals(TrackState.RECORDING, looper.tracks[1].state)
+        assertEquals(2000, looper.tracks[1].buffer.size)
+        looper.process(1500, fill(1f, 100)) // writes at pos 1500
+        assertEquals(1f, looper.tracks[1].buffer[1500], 0f)
+        looper.transport(120)
+        looper.process(2000, FloatArray(10)) // close layer → playing
+        assertEquals(TrackState.PLAYING, looper.tracks[1].state)
+        // Both layers mix at loop pos 0.
+        val out = FloatArray(100)
+        looper.process(2000, out)
+        assertEquals(0.5f, out[0], 1e-6f)
+    }
+
+    @Test
+    fun recordWrapsAtLoopEnd() {
+        looper.transport(120)
+        looper.process(0, fill(0.5f, 500))
+        looper.transport(120)
+        looper.process(500, FloatArray(10)) // len 2000
+        looper.selectTrack(1)
+        looper.transport(120)
+        looper.process(1000, FloatArray(10))
+        looper.process(3950, fill(1f, 100)) // pos 1950 → wraps past 2000
+        assertEquals(1f, looper.tracks[1].buffer[1999], 0f)
+        assertEquals(1f, looper.tracks[1].buffer[49], 0f)
+        assertEquals(0f, looper.tracks[1].buffer[50], 0f)
+    }
+
+    @Test
+    fun clearSelectedResetsTrackAndSession() {
+        looper.transport(120)
+        looper.process(0, fill(0.5f, 500))
+        looper.transport(120)
+        looper.process(500, FloatArray(10))
+        assertEquals(2000L, looper.sessionLengthSamples)
+        looper.clearSelected() // track 0 is selected → last track gone → session reset
+        assertEquals(TrackState.EMPTY, looper.tracks[0].state)
+        assertEquals(0L, looper.sessionLengthSamples)
+        assertFalse(looper.clockRunning)
+    }
+
+    @Test
+    fun clearMetWipesWholeSession() {
+        looper.transport(120)
+        looper.process(0, fill(0.5f, 500))
+        looper.transport(120)
+        looper.process(500, FloatArray(10))
+        looper.selectTrack(1)
+        looper.transport(120)
+        looper.process(1000, FloatArray(10)) // second layer recording
         looper.selectTrack(looper.trackCount) // MET
         looper.clearSelected()
         assertTrue(looper.tracks.all { it.state == TrackState.EMPTY })
-        assertEquals(0, looper.sessionLengthMs)
+        assertEquals(0L, looper.sessionLengthSamples)
     }
 
     @Test
-    fun haltAbortsRecordingKeepsPlaying() {
-        val looper = MultiLooper()
-        looper.transport(0, bpm) // rec track 0
-        looper.halt(500)
+    fun clearDuringFirstTakeAborts() {
+        looper.transport(120)
+        looper.process(0, fill(0.5f, 100))
+        looper.clearSelected()
         assertEquals(TrackState.EMPTY, looper.tracks[0].state)
-        assertFalse(looper.clockRunning)
-
-        // set up a playing loop, then halt
-        looper.transport(0, bpm)
-        looper.recordNote(100, 200f, true)
-        looper.transport(1500, bpm)
-        assertTrue(looper.isPlaying())
-        looper.halt(4000)
-        assertFalse(looper.clockRunning)
-        assertEquals(TrackState.PLAYING, looper.tracks[0].state)
-        assertTrue(looper.resume(5000))
-        assertTrue(looper.clockRunning)
-        // resumes near paused position, not from 0
-        assertTrue(looper.positionMs(5000) >= 0)
-    }
-
-    @Test
-    fun resumeNoopsWhenNothingPlaying() {
-        val looper = MultiLooper()
-        assertFalse(looper.resume(0))
-    }
-
-    @Test
-    fun metronomeTickOnBeatCross() {
-        val looper = MultiLooper()
-        looper.transport(0, bpm)
-        looper.recordNote(10, 100f, true)
-        looper.transport(1500, bpm) // running, len 2000, beat = 500ms @120
-        assertTrue(looper.metronomeTick(490, 510, bpm))
-        assertFalse(looper.metronomeTick(10, 20, bpm))
-        assertTrue(looper.metronomeTick(1990, 10, bpm)) // wrap downbeat
-        looper.metronomeMuted = true
-        assertFalse(looper.metronomeTick(490, 510, bpm))
+        assertEquals(0, looper.tracks[0].buffer.size)
+        assertEquals(0L, looper.sessionLengthSamples)
+        // A fresh take starts cleanly afterwards.
+        looper.transport(120)
+        looper.process(2000, FloatArray(10))
+        assertEquals(TrackState.RECORDING, looper.tracks[0].state)
     }
 
     @Test
     fun selectCyclesTracksAndMetro() {
-        val looper = MultiLooper()
         assertEquals(0, looper.selectedTrack)
         looper.select(1)
         assertEquals(1, looper.selectedTrack)
@@ -163,81 +228,19 @@ class MultiLooperTest {
         assertEquals(0, looper.selectedTrack)
         looper.select(-1)
         assertEquals(6, looper.selectedTrack)
+        looper.selectTrack(99)
+        assertEquals(6, looper.selectedTrack)
     }
 
     @Test
-    fun statusLabelShowsStates() {
-        val looper = MultiLooper()
-        assertEquals("1○2○3○4○5○6○", looper.statusLabel())
-        looper.selectTrack(0)
-        looper.transport(0, bpm)
-        assertEquals("1●2○3○4○5○6○", looper.statusLabel())
-        looper.toggleMute(1)
-        assertEquals("1●2·3○4○5○6○", looper.statusLabel())
-    }
-
-    @Test
-    fun floorModHandlesNegatives() {
-        assertEquals(1, MultiLooper.floorMod(-1, 2))
-        assertEquals(0, MultiLooper.floorMod(0, 2))
-        assertEquals(1, MultiLooper.floorMod(3, 2))
-    }
-
-    @Test
-    fun positionWrapsWithinSession() {
-        val looper = MultiLooper()
-        looper.transport(0, bpm)
-        looper.recordNote(100, 200f, true)
-        looper.transport(1500, bpm) // origin=0, len=2000
-        assertEquals(0, looper.positionMs(0))
-        assertEquals(1500, looper.positionMs(1500))
-        assertEquals(100, looper.positionMs(2100))
-        assertEquals(500, looper.positionMs(4500))
-    }
-
-    @Test
-    fun metronomeTicksDuringFirstRecording() {
-        val looper = MultiLooper()
-        looper.transport(0, bpm) // recording, clock running, no session yet
-        assertTrue(looper.metronomeTick(490, 510, bpm))
-        looper.halt(600)
-        assertFalse(looper.metronomeTick(490, 510, bpm))
-    }
-
-    @Test
-    fun switchingTracksDemotesOverdubHead() {
-        val looper = MultiLooper()
-        looper.transport(0, bpm) // rec track 0
-        looper.transport(1500, bpm) // playing
-        looper.transport(1500, bpm) // overdub track 0
-        assertEquals(TrackState.OVERDUBBING, looper.tracks[0].state)
-        looper.select(1)
-        assertEquals(TrackState.PLAYING, looper.tracks[0].state)
-        looper.transport(1500, bpm) // rec track 1 into existing session
-        looper.select(-1)
-        assertEquals(TrackState.PLAYING, looper.tracks[1].state)
-        assertEquals(TrackState.PLAYING, looper.tracks[0].state)
-    }
-
-    @Test
-    fun deselectingFirstRecordingAbortsIt() {
-        val looper = MultiLooper()
-        looper.transport(0, bpm) // rec track 0, no session yet
-        looper.recordNote(100, 220f, true)
-        looper.select(1)
-        assertEquals(TrackState.EMPTY, looper.tracks[0].state)
-        assertTrue(looper.tracks[0].notes.isEmpty())
-    }
-
-    @Test
-    fun positionFreezesWhileHalted() {
-        val looper = MultiLooper()
-        looper.transport(0, bpm)
-        looper.transport(1500, bpm) // playing, len 2000
-        looper.halt(1800)
-        assertEquals(1800, looper.positionMs(9999))
-        assertTrue(looper.resume(10000))
-        assertEquals(1800, looper.positionMs(10000))
-        assertEquals(1850, looper.positionMs(10050))
+    fun positionFollowsSampleClock() {
+        looper.transport(120)
+        looper.process(0, fill(0.5f, 500))
+        looper.transport(120)
+        looper.process(500, FloatArray(10)) // len 2000, origin 0
+        looper.process(750, FloatArray(10))
+        assertEquals(750L, looper.uiPositionSamples)
+        looper.process(2100, FloatArray(10))
+        assertEquals(100L, looper.uiPositionSamples) // wrapped
     }
 }

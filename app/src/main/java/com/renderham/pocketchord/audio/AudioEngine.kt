@@ -16,9 +16,14 @@ class AudioEngine(
     private val synth = SynthCore(sampleRate, maxVoices)
     val fx = FxProcessor(sampleRate)
     private val drums = DrumSynth(sampleRate)
+
+    /** Whole-mix recorder/looper; records live pre-FX, plays layers back into the chain. */
+    val looper = MultiLooper(sampleRate)
+
     private var track: AudioTrack? = null
     private var renderThread: Thread? = null
     @Volatile private var running = false
+    private var totalSamples = 0L
 
     /** Set from UI; invoked on audio-focus loss (stop jobs + notes). */
     @Volatile
@@ -61,7 +66,9 @@ class AudioEngine(
             while (running) {
                 synth.render(buf)
                 drums.mixInto(buf)
+                looper.process(totalSamples, buf)
                 fx.process(buf)
+                totalSamples += buf.size
                 t.write(buf, 0, buf.size, AudioTrack.WRITE_BLOCKING)
             }
         }

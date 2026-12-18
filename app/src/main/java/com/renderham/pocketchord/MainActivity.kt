@@ -43,16 +43,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
@@ -96,7 +93,6 @@ private val DisplayFg = Color(0xFF7DFCA8)
 private val GreyBtn = Color(0xFF9AA0A6)
 private val YellowBtn = Color(0xFFF0B90B)
 private val RedBtn = Color(0xFFE2574C)
-private val LoopBtn = Color(0xFF5FBF8A)
 private val JoyBg = Color(0xFFD8D4CC)
 
 /** Top-level play modes (hardware Mode menu). */
@@ -278,10 +274,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     }
     val looper = remember { MultiLooper() }
     var looperTick by remember { mutableIntStateOf(0) }
-    /** Green Loop button: expanded recording-progress screen (pads stay live). */
-    var looperScreen by remember { mutableStateOf(false) }
-    var loopProgress by remember { mutableFloatStateOf(0f) }
-    var loopPosMs by remember { mutableLongStateOf(0L) }
     var arpRateMs by remember {
         mutableIntStateOf(prefs.getInt("arpRate", 140).coerceIn(50, 500))
     }
@@ -477,21 +469,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         lastMidis = IntArray(0)
         looper.halt(SystemClock.elapsedRealtime())
         looperTick++
-    }
-
-    fun toggleLooperScreen() {
-        haptic()
-        menu = Menu.NONE
-        if (looperScreen) {
-            looperScreen = false
-            return
-        }
-        looperScreen = true
-        if (mode != PlayMode.LOOPER) {
-            stopAllAudio()
-            mode = PlayMode.LOOPER
-            persist()
-        }
     }
 
     fun buildTarget(): FloatArray {
@@ -844,25 +821,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         }
     }
 
-    // Progress screen: 20fps position/bar fill while the panel is open.
-    LaunchedEffect(looperScreen, mode, looperTick, bpm) {
-        if (!looperScreen || mode != PlayMode.LOOPER) return@LaunchedEffect
-        while (true) {
-            val now = SystemClock.elapsedRealtime()
-            loopPosMs = looper.positionMs(now)
-            val len = looper.sessionLengthMs
-            loopProgress = when {
-                len > 0 -> loopPosMs.toFloat() / len
-                looper.clockRunning -> {
-                    val bar = looper.barMs(if (bpm > 0) bpm else 120)
-                    (loopPosMs % bar).toFloat() / bar
-                }
-                else -> 0f
-            }
-            delay(50)
-        }
-    }
-
     // Mode change (or leaving the screen) always stops Seq and releases its notes.
     DisposableEffect(mode) {
         onDispose { stopSeqPlayback() }
@@ -899,20 +857,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // —— OLED / looper progress panel ——
-        if (looperScreen && mode == PlayMode.LOOPER && menu == Menu.NONE) {
-            LooperPanel(
-                looper = looper,
-                progress = loopProgress,
-                posMs = loopPosMs,
-                onSelectTrack = { i ->
-                    haptic()
-                    looper.selectTrack(i)
-                    looperTick++
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        } else {
+        // —— OLED ——
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1130,11 +1075,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 }
             }
         }
-        }
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // —— 4 hardware menu buttons: Key · Sound · Mode · Loop ——
+        // —— 3 hardware menu buttons: Key · Sound · Mode ——
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1186,16 +1130,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     persist()
                 },
                 onLongPress = { toggleMenu(Menu.MODE) },
-            )
-            FnKey(
-                label = "Loop",
-                value = if (looperScreen) "Open" else "Closed",
-                color = LoopBtn,
-                textColor = Ink,
-                active = looperScreen && mode == PlayMode.LOOPER,
-                modifier = Modifier.weight(1f),
-                onTap = { toggleLooperScreen() },
-                onLongPress = { toggleLooperScreen() },
             )
         }
 
@@ -1703,151 +1637,6 @@ private fun PadButton(
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = Ink,
-            )
-        }
-    }
-}
-
-/** Expanded looper dashboard in the OLED slot: transport state, loop progress, track chips. */
-@Composable
-private fun LooperPanel(
-    looper: MultiLooper,
-    progress: Float,
-    posMs: Long,
-    onSelectTrack: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val sel = looper.selectedTrack
-    val selTrack = if (sel < looper.trackCount) looper.tracks[sel] else null
-    val len = looper.sessionLengthMs
-    val timeText = when {
-        len > 0 -> "%.1f / %.1f s".format(posMs / 1000f, len / 1000f)
-        looper.clockRunning -> "%.1f s · bar".format(posMs / 1000f)
-        else -> "— s"
-    }
-    val stateText = if (selTrack == null) {
-        "METRO"
-    } else {
-        "T${sel + 1} ${selTrack.state.icon(selTrack.muted)} ${selTrack.state.shortName(selTrack.muted)}"
-    }
-    Column(
-        modifier = modifier
-            .background(DisplayBg, RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "LOOPER",
-                color = DisplayFg,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-            )
-            Text(
-                text = stateText,
-                color = DisplayFg.copy(alpha = 0.85f),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                fontFamily = FontFamily.Monospace,
-            )
-            Text(
-                text = timeText,
-                color = DisplayFg.copy(alpha = 0.75f),
-                fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
-            )
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(12.dp),
-        ) {
-            val r = 4.dp.toPx()
-            drawRoundRect(color = Color(0xFF3A4046), cornerRadius = CornerRadius(r, r))
-            val w = size.width * progress.coerceIn(0f, 1f)
-            if (w > 0f) {
-                drawRoundRect(
-                    color = DisplayFg,
-                    size = Size(w, size.height),
-                    cornerRadius = CornerRadius(r, r),
-                )
-            }
-            for (q in 1..3) { // quarter-note ticks
-                val x = size.width * q / 4f
-                drawRect(
-                    color = Color(0xFF1E2124),
-                    topLeft = Offset(x - 1.dp.toPx(), 0f),
-                    size = Size(2.dp.toPx(), size.height),
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            for (i in 0..looper.trackCount) {
-                val track = if (i < looper.trackCount) looper.tracks[i] else null
-                TrackChip(
-                    label = if (track == null) "MET" else "${i + 1}",
-                    icon = if (track == null) {
-                        if (looper.metronomeMuted) 'x' else '♪'
-                    } else {
-                        track.state.icon(track.muted)
-                    },
-                    selected = i == sel,
-                    onClick = { onSelectTrack(i) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = "tap chip = select · knob tap = rec/play · hold knob = clear · hold pad = mute",
-            color = DisplayFg.copy(alpha = 0.55f),
-            fontSize = 10.sp,
-            fontFamily = FontFamily.Monospace,
-        )
-    }
-}
-
-@Composable
-private fun TrackChip(
-    label: String,
-    icon: Char,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .height(42.dp)
-            .background(
-                color = if (selected) DisplayFg.copy(alpha = 0.22f) else Color(0xFF2A2F33),
-                shape = RoundedCornerShape(6.dp),
-            )
-            .pointerInput(Unit) { detectTapGestures(onTap = { onClick() }) }
-            .semantics { contentDescription = "Loop track $label" },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = label,
-                fontSize = 9.sp,
-                color = DisplayFg.copy(alpha = 0.65f),
-                fontFamily = FontFamily.Monospace,
-            )
-            Text(
-                text = icon.toString(),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = DisplayFg,
-                fontFamily = FontFamily.Monospace,
             )
         }
     }

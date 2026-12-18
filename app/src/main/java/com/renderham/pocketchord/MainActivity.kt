@@ -277,7 +277,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     // Global recorder/looper — lives on the engine, runs across all modes.
     val looper = engine.looper
     var looperTick by remember { mutableIntStateOf(0) }
-    looper.metronomeMuted = prefs.getBoolean("metMute", false)
     /** Green Loop button: expanded recording-progress screen (pads stay live). */
     var looperScreen by remember { mutableStateOf(false) }
     var loopProgress by remember { mutableFloatStateOf(0f) }
@@ -327,7 +326,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .putInt("bpm", bpm)
             .putString("drumKit", drumKit.name)
             .putString("loopGenre", loopGenre.name)
-            .putBoolean("metMute", looper.metronomeMuted)
             .apply()
     }
 
@@ -740,13 +738,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             }
             Menu.NONE -> {
                 if (looperScreen && dir == JoyDir.C) {
-                    if (looper.selectedTrack >= looper.trackCount) {
-                        // MET selected: knob tap toggles the metronome click
-                        looper.metronomeMuted = !looper.metronomeMuted
-                        persist()
-                    } else {
-                        looper.transport(if (bpm > 0) bpm else 120)
-                    }
+                    // Knob tap on the looper screen = transport: Empty→Rec→Play→Overdub
+                    looper.transport(if (bpm > 0) bpm else 120)
                     looperTick++
                     return
                 }
@@ -1337,7 +1330,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                             if (looperScreen) {
                                 haptic()
                                 looper.toggleMute(d - 1)
-                                persist()
                                 looperTick++
                             }
                         },
@@ -1366,7 +1358,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                             if (looperScreen) {
                                 haptic()
                                 looper.toggleMute(d - 1)
-                                persist()
                                 looperTick++
                             }
                         },
@@ -1690,7 +1681,7 @@ private fun LooperPanel(
         else -> "— s"
     }
     val stateText = if (selTrack == null) {
-        "METRO ${if (looper.metronomeMuted) "OFF" else "ON"}"
+        "METRO"
     } else {
         "T${sel + 1} ${selTrack.state.icon(selTrack.muted)} ${selTrack.state.shortName(selTrack.muted)}"
     }
@@ -1772,7 +1763,7 @@ private fun LooperPanel(
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "tap chip = select · knob tap = rec/play · MET + knob = click · hold pad = mute · hold knob = clear",
+            text = "tap chip = select · knob tap = rec/play · hold knob = clear · hold pad = mute",
             color = DisplayFg.copy(alpha = 0.55f),
             fontSize = 10.sp,
             fontFamily = FontFamily.Monospace,

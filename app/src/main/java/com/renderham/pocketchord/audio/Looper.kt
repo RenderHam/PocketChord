@@ -235,6 +235,7 @@ class MultiLooper(val trackCount: Int = 6) {
                     t.state == TrackState.RECORDING -> '●'
                     t.state == TrackState.PLAYING -> '▶'
                     t.state == TrackState.OVERDUBBING -> '♦'
+                    else -> '○'
                 },
             )
         }
@@ -245,6 +246,12 @@ class MultiLooper(val trackCount: Int = 6) {
         if (selectedTrack >= trackCount) "MET" else "T${selectedTrack + 1}"
 
     companion object {
+        fun floorMod(a: Int, b: Int): Int {
+            if (b <= 0) return 0
+            val r = a % b
+            return if (r < 0) r + b else r
+        }
+
         fun floorMod(a: Long, b: Long): Long {
             if (b <= 0) return 0
             val r = a % b

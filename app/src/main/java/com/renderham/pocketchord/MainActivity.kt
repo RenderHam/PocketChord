@@ -334,55 +334,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         keyIndex = next
     }
 
-    fun refreshHeldChord() {
-        if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
-    }
-
-    fun rollSound() {
-        presetIndex = Randomizer.presetIndex()
-        fxType = Randomizer.fx()
-        envPreset = Randomizer.envelope()
-    }
-
-    fun showRandomFlash(text: String) {
-        menu = Menu.NONE
-        randomFlash = text
-        persist()
-    }
-
-    /** Sound menu hold+click: new waveform/env/effects — key, tempo, rate stay. */
-    fun randomSound() {
-        rollSound()
-        refreshHeldChord()
-        showRandomFlash("RANDOMIZED SOUND")
-    }
-
-    /** Mode menu hold+click: new seq pattern, arp order and arp rate — sound stays. */
-    fun randomPattern() {
-        if (sequencer.playing) stopSeqPlayback()
-        sequencer.writePattern(Randomizer.seqSteps())
-        arpOrder = Randomizer.arpOrder()
-        arpRateMs = Randomizer.arpRateMs()
-        seqTick++
-        refreshHeldChord()
-        showRandomFlash("RANDOMIZED PATTERN")
-    }
-
-    /** Key menu hold+click: the full slot-machine — sound, key, scale, tempo, patterns. */
-    fun randomAll() {
-        rollSound()
-        applyKey(Randomizer.key())
-        scale = Randomizer.scale()
-        bpm = Randomizer.bpm()
-        if (sequencer.playing) stopSeqPlayback()
-        sequencer.writePattern(Randomizer.seqSteps())
-        arpOrder = Randomizer.arpOrder()
-        arpRateMs = Randomizer.arpRateMs()
-        seqTick++
-        refreshHeldChord()
-        showRandomFlash("RANDOMIZED ALL")
-    }
-
     fun onTapTempo() {
         haptic()
         val now = System.currentTimeMillis()
@@ -670,6 +621,55 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             return
         }
         refreshVoicing()
+    }
+
+    fun refreshHeldChord() {
+        if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
+    }
+
+    fun rollSound() {
+        presetIndex = Randomizer.presetIndex()
+        fxType = Randomizer.fx()
+        envPreset = Randomizer.envelope()
+    }
+
+    fun showRandomFlash(text: String) {
+        menu = Menu.NONE
+        randomFlash = text
+        persist()
+    }
+
+    /** Sound menu hold+click: new waveform/env/effects — key, tempo, rate stay. */
+    fun randomSound() {
+        rollSound()
+        refreshHeldChord()
+        showRandomFlash("RANDOMIZED SOUND")
+    }
+
+    /** Mode menu hold+click: new seq pattern, arp order and arp rate — sound stays. */
+    fun randomPattern() {
+        if (sequencer.playing) stopSeqPlayback()
+        sequencer.writePattern(Randomizer.seqSteps())
+        arpOrder = Randomizer.arpOrder()
+        arpRateMs = Randomizer.arpRateMs()
+        seqTick++
+        refreshHeldChord()
+        showRandomFlash("RANDOMIZED PATTERN")
+    }
+
+    /** Key menu hold+click: the full slot-machine — sound, key, scale, tempo, patterns. */
+    fun randomAll() {
+        rollSound()
+        applyKey(Randomizer.key())
+        scale = Randomizer.scale()
+        bpm = Randomizer.bpm()
+        if (sequencer.playing) stopSeqPlayback()
+        sequencer.writePattern(Randomizer.seqSteps())
+        arpOrder = Randomizer.arpOrder()
+        arpRateMs = Randomizer.arpRateMs()
+        seqTick++
+        refreshHeldChord()
+        showRandomFlash("RANDOMIZED ALL")
     }
 
     fun onJoy(dir: JoyDir) {

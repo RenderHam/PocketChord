@@ -43,6 +43,7 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 ## Looper / mixer
 - ~~6 loop tracks + metronome; transport state machine~~ done (Phase 22)
 - ~~Mute matrix~~ done (Phase 22: pad hold = T1–6/MET mute)
+- ~~Recording-progress screen + dedicated Loop button~~ done (Phase 22: green Loop key, position bar, track chips)
 - Per-track gain via volume + track key (LoopTrack.gain reserved, UI open)
 
 ## Utilities

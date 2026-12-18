@@ -1,7 +1,23 @@
 package com.renderham.pocketchord.audio
 
 /** Per-track looper transport (blueprint §6). */
-enum class TrackState { EMPTY, RECORDING, PLAYING, OVERDUBBING }
+enum class TrackState { EMPTY, RECORDING, PLAYING, OVERDUBBING;
+
+    /** Compact OLED glyph: ○ empty, ● rec, ▶ play, ♦ overdub, x muted, · muted empty. */
+    fun icon(muted: Boolean): Char = when (this) {
+        EMPTY -> if (muted) '·' else '○'
+        RECORDING -> if (muted) 'x' else '●'
+        PLAYING -> if (muted) 'x' else '▶'
+        OVERDUBBING -> if (muted) 'x' else '♦'
+    }
+
+    fun shortName(muted: Boolean): String = when (this) {
+        EMPTY -> "EMPTY"
+        RECORDING -> "REC"
+        PLAYING -> "PLAY"
+        OVERDUBBING -> "OVERDUB"
+    } + if (muted && this != EMPTY) " MUTE" else ""
+}
 
 /** One scheduled note relative to loop start. */
 data class LoopNote(val timeMs: Long, val frequency: Float, val noteOn: Boolean)
@@ -226,18 +242,7 @@ class MultiLooper(val trackCount: Int = 6) {
         val sb = StringBuilder()
         for (i in tracks.indices) {
             sb.append(i + 1)
-            val t = tracks[i]
-            sb.append(
-                when {
-                    t.muted && t.state == TrackState.EMPTY -> '·'
-                    t.muted -> 'x'
-                    t.state == TrackState.EMPTY -> '○'
-                    t.state == TrackState.RECORDING -> '●'
-                    t.state == TrackState.PLAYING -> '▶'
-                    t.state == TrackState.OVERDUBBING -> '♦'
-                    else -> '○'
-                },
-            )
+            sb.append(tracks[i].state.icon(tracks[i].muted))
         }
         return sb.toString()
     }

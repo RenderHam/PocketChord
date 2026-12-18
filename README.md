@@ -2,7 +2,7 @@
 
 Android software version of the [HiChord](https://hichord.shop/) chord synthesizer: press a pad, hear a perfect chord.
 
-**Status: v0.2.0 + Phase 22 (Looper; voicing banks removed)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
+**Status: v0.2.0 + Phase 22 (Looper + progress screen; voicing banks removed)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
 
 ## Install
 
@@ -28,12 +28,13 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 | **Key** (grey) | **Tap** = next key · **hold** = key menu (stick ←/→ key, ↑/↓ octave) |
 | **Sound** (yellow) | **Tap** = next preset · **hold** = sound menu (stick ←/→ sound, **↑ = fx** Off/Delay/Chorus/Reverb/LPF/Dly+Cho/Flang/Trem/Drive, **↓ = envelope** TOUCH/PLUCK/SWELL/LONG/SHORT/SUSTAIN) |
 | **Mode** (red) | **Tap** = Play → Strum → Lead → Arp → Drone → Repeat → Seq → Drums → Loops → Looper · **hold** = mode menu (Arp ↑/↓ rate · Repeat ↑/↓ div · Seq ↑ play / ↓ clear · Drums ↑/↓ kit · Loops ↑/↓ genre · Looper ↑/↓ track) |
+| **Loop** (green) | **Tap** = open/close the looper progress screen (enters Looper mode; pads stay live) |
 | **Display** | Key, chord, quality, mode, fx, bpm · **tap = cycle inv** · **hold = reset inv** |
 | **Scale chips** | Maj · Min · Dor · Mix · Harm · Mel · Phr · Lyd · Loc (scroll) · **V.Lead** · **Glide** |
 | **Vol** | Master volume |
 | **TAP** | Tap 2–4 times to set BPM — **delay locks to quarter notes** |
 
-**Strum** rolls notes ascending (~45 ms apart). **Drone** latches a chord until you play another or open a menu. **Drums** maps pads to Kick · Snare · CH · OH · Clap · Tom · Perc (procedural hits; kits Classic/Electro/Room). **Loops** plays a bar of 16ths at TAP BPM — genres Rock/Funk/HipHop/Techno/Jazz/Latin (Mode hold + ↑/↓); pads still fire one-shots over the groove. **Looper** = 6 loop tracks + metronome: knob tap = Empty→Rec→Play→Overdub on the selected track (Mode hold + ↑/↓ picks T1–T6/MET), pads hold a chord to record, **hold a pad = mute** (1–6 tracks, 7 = metronome), **hold knob = clear** selected (MET clears all); OLED shows `1○2▶…` states.
+**Strum** rolls notes ascending (~45 ms apart). **Drone** latches a chord until you play another or open a menu. **Drums** maps pads to Kick · Snare · CH · OH · Clap · Tom · Perc (procedural hits; kits Classic/Electro/Room). **Loops** plays a bar of 16ths at TAP BPM — genres Rock/Funk/HipHop/Techno/Jazz/Latin (Mode hold + ↑/↓); pads still fire one-shots over the groove. **Looper** = 6 loop tracks + metronome: knob tap = Empty→Rec→Play→Overdub on the selected track (Mode hold + ↑/↓ picks T1–T6/MET), pads hold a chord to record, **hold a pad = mute** (1–6 tracks, 7 = metronome), **hold knob = clear** selected (MET clears all); OLED shows `1○2▶…` states. The green **Loop** button opens the progress screen: transport state + elapsed/loop time, a position bar with quarter-note ticks, and tappable track chips (tap = select) — pads and joystick stay live while recording.
 
 Settings persist across restarts. Portrait only.
 

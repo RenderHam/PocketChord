@@ -122,4 +122,4 @@ Looper · drum machine · sampler/vocoder · MIDI/USB · 28 instruments · all 1
 15. ~~Drums~~ done (Phase 19: Kick/Snare/CH/OH/Clap/Tom/Perc, kits Classic/Electro/Room)
 16. ~~Drum Loops~~ done (Phase 20: Rock/Funk/HipHop/Techno/Jazz/Latin, 16th grid @ TAP BPM)
 17. ~~Auto-Drum~~ removed (Phase 21; user: unstable, redundant with Loops)
-18. Next: Looper → tuner/random/P1–P4 → Vocoder/Sampler → Chord Hiro/Ear Trainer → MIDI/companion
+18. Next: randomizers/P1–P4 → Vocoder/Sampler → Chord Hiro/Ear Trainer → MIDI/companion → **then looper + tuner** (deferred by user: implement after all other phases)

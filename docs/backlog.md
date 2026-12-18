@@ -40,12 +40,12 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Reverb, LPF~~ done (Phase 10)
 - ~~flanger, tremolo, drive~~ done (Phase 16)
 
-## Looper / mixer
+## Looper / mixer — deferred (user: after all other phases)
 - 6 loop tracks + metronome; transport state machine
 - Mute matrix; per-track gain via volume + track key
 
 ## Utilities
-- Chromatic tuner (mic)
+- Chromatic tuner (mic) — deferred (user: after all other phases)
 - ~~BPM + tap tempo~~ done (Phase 11: TAP button, quarter-note delay sync)
 - Random sound / pattern / all
 - Preset slots P1–P4 (full snapshots)

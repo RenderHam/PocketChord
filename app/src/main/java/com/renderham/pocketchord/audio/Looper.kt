@@ -149,7 +149,7 @@ class MultiLooper(val sampleRate: Int) {
             TrackState.EMPTY -> {
                 if (sessionLengthSamples > 0) {
                     // New layer into an existing session: pre-size to the loop.
-                    if (t.buffer.size != sessionLengthSamples) {
+                    if (t.buffer.size.toLong() != sessionLengthSamples) {
                         t.buffer = FloatArray(sessionLengthSamples.toInt())
                     }
                 } else {

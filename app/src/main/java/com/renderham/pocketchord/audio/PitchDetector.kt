@@ -81,7 +81,7 @@ object PitchDetector {
         if (freq <= 0f) return null
         val midiExact = 69.0 + 12.0 * log2(freq / 440.0)
         val nearest = round(midiExact).toInt()
-        val cents = (1200.0 * (midiExact - nearest)).toFloat()
+        val cents = (100.0 * (midiExact - nearest)).toFloat()
         val name = NOTE_NAMES[(nearest % 12 + 12) % 12] + (nearest / 12 - 1)
         return NoteReading(name, cents)
     }

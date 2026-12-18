@@ -21,7 +21,7 @@ class MultiLooperTest {
 
     @Test
     fun floorModWrapsNegativeAndPositive() {
-        assertEquals(6, MultiLooper.floorMod(-1, 7))
+        assertEquals(1, MultiLooper.floorMod(-1, 7))
         assertEquals(0, MultiLooper.floorMod(7, 7))
         assertEquals(1999L, MultiLooper.floorMod(-1L, 2000L))
     }

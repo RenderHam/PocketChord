@@ -20,9 +20,10 @@ class MultiLooperTest {
     @Test
     fun transportCyclesStates() {
         val looper = MultiLooper()
+        assertEquals(TrackState.EMPTY, looper.transport(0, bpm))
         assertEquals(TrackState.RECORDING, looper.transport(0, bpm))
-        // close → session quantized up to 1 bar, playing
-        assertEquals(TrackState.PLAYING, looper.transport(0, bpm))
+        // close after ~1.5 bars → quantized 2 bars, playing
+        assertEquals(TrackState.PLAYING, looper.transport(3000, bpm))
         assertEquals(2000, looper.sessionLengthMs)
         assertEquals(TrackState.OVERDUBBING, looper.transport(3000, bpm))
         assertEquals(TrackState.PLAYING, looper.transport(3000, bpm))

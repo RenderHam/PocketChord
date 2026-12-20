@@ -44,7 +44,7 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Reverb, LPF~~ done (Phase 10)
 - ~~flanger, tremolo, drive~~ done (Phase 16)
 
-## Looper / mixer — deferred (user: after all other phases)
+## Looper / mixer — deferred (user: start only when explicitly asked)
 - 6 loop tracks + metronome; transport state machine
 - Mute matrix; per-track gain via volume + track key
 

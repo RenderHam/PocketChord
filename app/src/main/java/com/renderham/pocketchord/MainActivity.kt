@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.midi.MidiManager
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
@@ -81,6 +82,7 @@ import com.renderham.pocketchord.audio.DrumSynth
 import com.renderham.pocketchord.audio.EnvelopePreset
 import com.renderham.pocketchord.audio.FxType
 import com.renderham.pocketchord.audio.LoopGenre
+import com.renderham.pocketchord.audio.MidiOut
 import com.renderham.pocketchord.audio.PitchDetector
 import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.audio.SampleStore
@@ -301,6 +303,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     }
     var glideOn by remember { mutableStateOf(prefs.getBoolean("glide", false)) }
     var vocoderOn by remember { mutableStateOf(prefs.getBoolean("voc", false)) }
+    /** MIDI out: chip state, flash status, and whether the user wanted it at boot. */
+    var midiOn by remember { mutableStateOf(false) }
+    var midiStatus by remember { mutableStateOf<String?>(null) }
+    val midiWanted = remember { prefs.getBoolean("midi", false) }
     /** Mic Sample recording state (MIC mode, hold pad 1). */
     var recording by remember { mutableStateOf(false) }
     var recTick by remember { mutableIntStateOf(0) }
@@ -396,6 +402,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .putString("env", envPreset.name)
             .putBoolean("glide", glideOn)
             .putBoolean("voc", vocoderOn)
+            .putBoolean("midi", midiOn)
             .putInt("arpRate", arpRateMs)
             .putInt("arpOrder", arpOrder.ordinal)
             .putString("repeatDiv", repeatDiv.name)
@@ -440,6 +447,31 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 vocoderOn = true
                 engine.setVocoder(true)
                 persist()
+            }
+        }
+    }
+
+    val midiOut = remember {
+        MidiOut(activity.getSystemService(Context.MIDI_SERVICE) as? MidiManager)
+    }
+
+    fun toggleMidi() {
+        haptic()
+        if (midiOn) {
+            midiOn = false
+            midiOut.panic()
+            midiOut.close()
+            midiStatus = "MIDI OFF"
+            persist()
+        } else {
+            midiOut.open { ok ->
+                if (ok) {
+                    midiOn = true
+                    midiStatus = "MIDI ON"
+                    persist()
+                } else {
+                    midiStatus = "NO MIDI"
+                }
             }
         }
     }
@@ -1343,6 +1375,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     LaunchedEffect(Unit) {
         val saved = SampleStore.load(activity.filesDir)
         if (saved != null) engine.sampler.load(saved.first, saved.second)
+        if (midiWanted) toggleMidi()
     }
 
     // REC timer while pad 1 is held; mic status flashes for 2 s.
@@ -1356,6 +1389,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         val status = micStatus ?: return@LaunchedEffect
         delay(2_000)
         if (micStatus == status) micStatus = null
+    }
+    LaunchedEffect(midiStatus) {
+        val status = midiStatus ?: return@LaunchedEffect
+        delay(2_000)
+        if (midiStatus == status) midiStatus = null
     }
 
     // Chord Hiro clock: song time advances at the practice speed; auto-miss past the hit window.
@@ -1385,6 +1423,12 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
     DisposableEffect(engine) {
         engine.onFocusLoss = { stopAllAudio() }
+        engine.noteMirror = { f, on -> if (midiOn) midiOut.send(f, on) }
+        midiOut.onDeviceLost = {
+            midiOn = false
+            midiStatus = "MIDI LOST"
+            persist()
+        }
         activity.onPauseHook = {
             if (recording) stopMicRecording(commit = false)
             if (hiroStage != HiroStage.SELECT) hiroToSelect()
@@ -1393,6 +1437,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         activity.onResumeHook = { if (vocoderOn) engine.setVocoder(true) }
         onDispose {
             engine.onFocusLoss = null
+            engine.noteMirror = null
+            midiOut.onDeviceLost = null
+            midiOut.close()
             activity.onPauseHook = null
             activity.onResumeHook = null
         }
@@ -1747,6 +1794,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                     append(" ")
                                     append(micStatus)
                                 }
+                                if (midiStatus != null) {
+                                    append(" ")
+                                    append(midiStatus)
+                                }
                                 append(" · ")
                                 append(ChordTheory.inversionName(inversion))
                                 if (fxType != FxType.OFF) {
@@ -1958,6 +2009,27 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     fontSize = 12.sp,
                     fontWeight = if (vocoderOn) FontWeight.Bold else FontWeight.Medium,
                     color = if (vocoderOn) Color.White else Ink,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .width(52.dp)
+                    .height(30.dp)
+                    .background(
+                        color = if (midiOn) Ink else Cream,
+                        shape = RoundedCornerShape(8.dp),
+                    )
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = { toggleMidi() })
+                    }
+                    .semantics { contentDescription = "MIDI output toggle" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "MIDI",
+                    fontSize = 12.sp,
+                    fontWeight = if (midiOn) FontWeight.Bold else FontWeight.Medium,
+                    color = if (midiOn) Color.White else Ink,
                 )
             }
         }

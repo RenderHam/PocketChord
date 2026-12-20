@@ -2,7 +2,7 @@
 
 Android software version of the [HiChord](https://hichord.shop/) chord synthesizer: press a pad, hear a perfect chord.
 
-**Status: v0.2.0 + Phase 28 (Chord Hiro)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
+**Status: v0.2.0 + Phase 29 (MIDI out)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
 
 ## Install
 
@@ -43,6 +43,8 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 **MIC** (Mic Sample mode): hold pad 1 to record up to 3 s from the mic (permission needed). The take is trimmed, peak-normalized and pitch-detected; when a pitch is found it's tuned to C, saved to app storage (survives restart) and the mode jumps to **Lead** — pads then play your sample at different pitches. No clear pitch shows `NO PITCH` and you stay in MIC to retry.
 
 **HIRO** (Chord Hiro mode): a rhythm game over authored chord progressions — 10 songs across 5 tiers (Folk · Rock · Modern · Jazz · Fusion), each debuting one skill (the vi button, sus4, half-bar pushes, borrowed iv, 7ths, secondary dominants). Stick ←/→ picks the level, click starts; hit each chord with the pads as it crosses the playhead — Perfect / Great / OK / Miss scoring with streaks, results screen, click = next level. Down = practice mode (slower, `P` badge, ↑/↓ sets speed 50–100%). The song sets key, sound and tempo; your setup is restored when you leave. Hold the stick ~0.8 s = EXIT GAME.
+
+**MIDI** (chip): mirrors what you play to the first connected MIDI device — class-compliant USB interfaces work with no extra app. Tap = connect and switch on, tap again = off (All Notes Off first); with nothing plugged the status flashes `NO MIDI`, and unplugging mid-song shows `MIDI LOST` and switches off. The internal synth keeps sounding either way.
 
 Settings persist across restarts. Portrait only.
 

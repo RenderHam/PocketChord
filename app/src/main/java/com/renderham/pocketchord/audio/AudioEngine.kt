@@ -29,6 +29,10 @@ class AudioEngine(
     @Volatile
     var onFocusLoss: (() -> Unit)? = null
 
+    /** Optional mirror of synth note events (MIDI out); `0f` + off = all notes off. */
+    @Volatile
+    var noteMirror: ((Float, Boolean) -> Unit)? = null
+
     fun notifyFocusLoss() {
         onFocusLoss?.invoke()
         allNotesOff()
@@ -119,13 +123,20 @@ class AudioEngine(
         if (vocoderOn) mic.start { window, _ -> vocoder.analyze(window) }
     }
 
-    fun noteOn(frequency: Float) = synth.noteOn(frequency)
+    fun noteOn(frequency: Float) {
+        synth.noteOn(frequency)
+        noteMirror?.invoke(frequency, true)
+    }
 
-    fun noteOff(frequency: Float) = synth.noteOff(frequency)
+    fun noteOff(frequency: Float) {
+        synth.noteOff(frequency)
+        noteMirror?.invoke(frequency, false)
+    }
 
     fun allNotesOff() {
         synth.allNotesOff()
         drums.reset()
+        noteMirror?.invoke(0f, false)
     }
 
     fun drumHit(voice: DrumVoice, kit: DrumKit, velocity: Float = 1f) {

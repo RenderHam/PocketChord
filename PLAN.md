@@ -6,7 +6,7 @@ Status: **v0.2.0 + Phase 5–20 (feel, ship, 2-osc, scales/FX, Repeat, Seq, Drum
 
 A faithful **software HiChord** for Android: press a button, hear a perfect chord — no theory required. Modeled on the physical [HiChord](https://hichord.shop/) (Nashville-number chord buttons + quality joystick), not a full DAW.
 
-**v1 = the instrument core.** Everything else (looper, MIDI out) is backlog.
+**v1 = the instrument core.** Everything else arrived as later phases; only the looper is still parked (user-deferred).
 
 ## 2. Product model (from the hardware)
 
@@ -127,4 +127,6 @@ Looper · MIDI/USB · 28 instruments · all 14 play modes · store release · iO
 20. ~~Ear Trainer~~ removed (user: not needed)
 21. ~~Vocoder~~ done (Phase 26: VOC chip, 12-band analysis + voice gate, mic permission, chorus/flanger/delay/LPF bypass)
 22. ~~Mic Sample~~ done (Phase 27: MIC mode, hold pad 1 ≤3 s, trim + pitch→C, auto-Lead, sample playback, survives restart)
-23. ~~Chord Hiro~~ done (Phase 28: HIRO mode, 10 songs / 5 tiers, timing judge + streaks, practice speed, exit hold, setup restore) → Next: MIDI → **then looper** (deferred by user: implement after all other phases)
+23. ~~Chord Hiro~~ done (Phase 28: HIRO mode, 10 songs / 5 tiers, timing judge + streaks, practice speed, exit hold, setup restore)
+24. ~~MIDI out~~ done (Phase 29: MIDI chip, first input-port device, note mirror incl. panic on pause/focus loss, NO MIDI / MIDI LOST status)
+25. Looper — **deferred by user: start only when explicitly asked** (complicated; after everything else)

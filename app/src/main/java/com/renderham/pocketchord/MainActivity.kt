@@ -1,6 +1,8 @@
 package com.renderham.pocketchord
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
@@ -9,6 +11,7 @@ import android.media.AudioManager
 import android.media.midi.MidiManager
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -114,6 +117,9 @@ private val JoyBg = Color(0xFFD8D4CC)
 
 private const val LONG_PRESS_MS = 500L
 
+/** Set once per process so activity recreation cannot stack crash handlers. */
+private var crashClipboardArmed = false
+
 /** Chord Hiro hit windows (ms of offset from the ideal beat). */
 private const val HIT_PERFECT_MS = 60f
 private const val HIT_GREAT_MS = 120f
@@ -166,6 +172,7 @@ class MainActivity : ComponentActivity() {
     var onResumeHook: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        armCrashClipboard()
         super.onCreate(savedInstanceState)
         engine = AudioEngine().also { it.start() }
         requestAudioFocus()
@@ -176,6 +183,26 @@ class MainActivity : ComponentActivity() {
                     HiChordScreen(engine = engine!!, prefs = prefs)
                 }
             }
+        }
+    }
+
+    /**
+     * Diagnostic: any uncaught crash copies its full stack trace to the clipboard
+     * (and logcat) so it can be pasted out — the log buffer rotates too fast to
+     * retrieve it otherwise. Chains to the system handler so normal crash
+     * behaviour (dialog + process death) is unchanged.
+     */
+    private fun armCrashClipboard() {
+        if (crashClipboardArmed) return
+        crashClipboardArmed = true
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching {
+                Log.e("PocketChord", "uncaught crash", error)
+                getSystemService(ClipboardManager::class.java)
+                    ?.setPrimaryClip(ClipData.newPlainText("PocketChord crash", Log.getStackTraceString(error)))
+            }
+            prev?.uncaughtException(thread, error)
         }
     }
 

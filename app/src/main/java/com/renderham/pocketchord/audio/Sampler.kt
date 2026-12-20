@@ -33,7 +33,7 @@ class Sampler(private val sampleRate: Int = 44_100) {
     fun noteOn(freq: Float) {
         if (!loaded || baseFreq <= 0f || freq <= 0f) return
         pos = 0.0
-        rate = freq / baseFreq
+        rate = (freq / baseFreq).toDouble()
         level = 0f // clean attack ramp
         active = true
     }

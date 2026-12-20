@@ -25,7 +25,8 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Drum Loops~~ done (Phase 20: 6 genres, 16th grid @ TAP BPM, Mode ↑/↓ genre)
 - ~~Auto-Drum~~ removed (Phase 21; user: unstable / redundant with Loops)
 - Mixer (ships with the looper, deferred)
-- Vocoder · Sampler
+- ~~Vocoder~~ done (Phase 26: VOC chip, 12-band, gate, FX bypass)
+- Sampler
 - ~~Ear trainer~~ removed (user: not needed)
 
 ## Synth

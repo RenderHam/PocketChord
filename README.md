@@ -2,7 +2,7 @@
 
 Android software version of the [HiChord](https://hichord.shop/) chord synthesizer: press a pad, hear a perfect chord.
 
-**Status: v0.2.0 + Phase 25 (preset slots P1–P4)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
+**Status: v0.2.0 + Phase 26 (vocoder)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
 
 ## Install
 
@@ -29,7 +29,7 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 | **Sound** (yellow) | **Tap** = next preset · **hold** = sound menu (stick ←/→ sound, **↑ = fx** Off/Delay/Chorus/Reverb/LPF/Dly+Cho/Flang/Trem/Drive, **↓ = envelope** TOUCH/PLUCK/SWELL/LONG/SHORT/SUSTAIN) · **hold + stick click** = random sound |
 | **Mode** (red) | **Tap** = Play → Strum → Lead → Arp → Drone → Repeat → Seq → Drums → Loops · **hold** = mode menu (Arp ↑/↓ rate · Repeat ↑/↓ div · Seq ↑ play / ↓ clear · Drums ↑/↓ kit · Loops ↑/↓ genre) · **hold + stick click** = random pattern |
 | **Display** | Key, chord, quality, mode, fx, bpm · **tap = cycle inv** · **hold = reset inv** |
-| **Scale chips** | Maj · Min · Dor · Mix · Harm · Mel · Phr · Lyd · Loc (scroll) · **V.Lead** · **Glide** |
+| **Scale chips** | Maj · Min · Dor · Mix · Harm · Mel · Phr · Lyd · Loc (scroll) · **V.Lead** · **Glide** · **VOC** |
 | **Vol** | Master volume |
 | **TAP** | Tap 2–4 times to set BPM — **delay locks to quarter notes** |
 | **Sound + Mode** | **Press together** = preset menu: stick ←/→ picks **P1–P4**, ↑ = save, ↓ = load (confirm with ↑ yes / ↓ no); `*` = saved, auto-closes after 5 s · a chord press also closes it |
@@ -37,6 +37,8 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 **Strum** rolls notes ascending (~45 ms apart). **Drone** latches a chord until you play another or open a menu. **Drums** maps pads to Kick · Snare · CH · OH · Clap · Tom · Perc (procedural hits; kits Classic/Electro/Room). **Loops** plays a bar of 16ths at TAP BPM — genres Rock/Funk/HipHop/Techno/Jazz/Latin (Mode hold + ↑/↓); pads still fire one-shots over the groove.
 
 **Randomizers** (hold a menu's button + click the stick, dice splash follows): **Sound menu** = new preset/fx/envelope (key & tempo stay) · **Mode menu** = new seq pattern, arp order and arp rate (sound stays) · **Key menu** = the full slot-machine (sound, key, scale, tempo, patterns).
+
+**VOC** (chips row) toggles the 12-band vocoder — needs mic permission. Your voice is analyzed in real time and shapes the synth's spectrum; silence or breath closes the gate (output mutes), and chorus/flanger/delay/LPF step aside while it's on.
 
 Settings persist across restarts. Portrait only.
 

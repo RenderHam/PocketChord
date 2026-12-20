@@ -16,9 +16,13 @@ class AudioEngine(
     private val synth = SynthCore(sampleRate, maxVoices)
     val fx = FxProcessor(sampleRate)
     private val drums = DrumSynth(sampleRate)
+    val vocoder = Vocoder(sampleRate)
+    val mic = MicCapture(sampleRate)
     private var track: AudioTrack? = null
     private var renderThread: Thread? = null
     @Volatile private var running = false
+    @Volatile var vocoderOn = false
+        private set
 
     /** Set from UI; invoked on audio-focus loss (stop jobs + notes). */
     @Volatile
@@ -61,7 +65,12 @@ class AudioEngine(
             while (running) {
                 synth.render(buf)
                 drums.mixInto(buf)
-                fx.process(buf)
+                if (vocoderOn) {
+                    vocoder.process(buf)
+                    if (fx.type !in VOCODER_BYPASS) fx.process(buf)
+                } else {
+                    fx.process(buf)
+                }
                 t.write(buf, 0, buf.size, AudioTrack.WRITE_BLOCKING)
             }
         }
@@ -71,11 +80,41 @@ class AudioEngine(
         running = false
         renderThread?.join(500)
         renderThread = null
+        mic.stop()
         track?.run {
             stop()
             release()
         }
         track = null
+    }
+
+    /**
+     * Enable/disable the vocoder mic analyzer. Returns false (and leaves
+     * the vocoder off) if the mic can't start — audio stays normal.
+     */
+    fun setVocoder(on: Boolean) {
+        if (on) {
+            if (vocoderOn && mic.running) return
+            mic.stop()
+            vocoder.reset()
+            vocoderOn = mic.start { window, _ -> vocoder.analyze(window) }
+        } else {
+            if (!vocoderOn && !mic.running) return
+            vocoderOn = false
+            mic.stop()
+            vocoder.reset()
+        }
+    }
+
+    /** Mic capture for the sampler; restores the vocoder analyzer afterwards. */
+    fun micCapture(onWindow: (FloatArray, Int) -> Unit): Boolean {
+        mic.stop()
+        return mic.start(onWindow)
+    }
+
+    fun micRelease() {
+        mic.stop()
+        if (vocoderOn) mic.start { window, _ -> vocoder.analyze(window) }
     }
 
     fun noteOn(frequency: Float) = synth.noteOn(frequency)
@@ -115,5 +154,14 @@ class AudioEngine(
 
     companion object {
         const val A4 = 440f
+
+        /** Manual: vocoder on switches chorus/flanger/delay/HP-LP off. */
+        private val VOCODER_BYPASS = setOf(
+            FxType.DELAY,
+            FxType.CHORUS,
+            FxType.LPF,
+            FxType.BOTH,
+            FxType.FLANGER,
+        )
     }
 }

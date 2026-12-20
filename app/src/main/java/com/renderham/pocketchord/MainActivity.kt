@@ -1,13 +1,18 @@
 package com.renderham.pocketchord
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -51,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -130,6 +136,8 @@ class MainActivity : ComponentActivity() {
     private var engine: AudioEngine? = null
     private var audioManager: AudioManager? = null
     private var focusRequest: AudioFocusRequest? = null
+    var onPauseHook: (() -> Unit)? = null
+    var onResumeHook: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -171,8 +179,14 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        onPauseHook?.invoke()
         engine?.allNotesOff()
         super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        onResumeHook?.invoke()
     }
 
     override fun onDestroy() {
@@ -262,6 +276,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         )
     }
     var glideOn by remember { mutableStateOf(prefs.getBoolean("glide", false)) }
+    var vocoderOn by remember { mutableStateOf(prefs.getBoolean("voc", false)) }
     var arpOrder by remember {
         mutableStateOf(
             ArpOrder.entries[prefs.getInt("arpOrder", 0).coerceIn(0, ArpOrder.entries.size - 1)],
@@ -320,6 +335,42 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
     }
 
+    val activity = LocalContext.current as MainActivity
+    val micLauncher = remember {
+        activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted && !vocoderOn) {
+                vocoderOn = true
+                engine.setVocoder(true)
+                persist()
+            } else if (!granted) {
+                Toast.makeText(activity, "Microphone permission is required for the vocoder", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun ensureMicPermission() {
+        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            vocoderOn = true
+            engine.setVocoder(true)
+            persist()
+        } else {
+            micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    fun toggleVocoder() {
+        haptic()
+        if (vocoderOn) {
+            vocoderOn = false
+            engine.setVocoder(false)
+            persist()
+        } else {
+            ensureMicPermission()
+        }
+    }
+
     fun persist() {
         prefs.edit()
             .putInt("key", keyIndex)
@@ -333,6 +384,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .putBoolean("vlead", voiceLead)
             .putString("env", envPreset.name)
             .putBoolean("glide", glideOn)
+            .putBoolean("voc", vocoderOn)
             .putInt("arpRate", arpRateMs)
             .putInt("arpOrder", arpOrder.ordinal)
             .putString("repeatDiv", repeatDiv.name)
@@ -995,9 +1047,29 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         }
     }
 
+    // Restore the vocoder mic if it was on when the app was closed.
+    LaunchedEffect(Unit) {
+        if (vocoderOn) {
+            val granted = ContextCompat.checkSelfPermission(
+                activity,
+                Manifest.permission.RECORD_AUDIO,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) engine.setVocoder(true) else {
+                vocoderOn = false
+                persist()
+            }
+        }
+    }
+
     DisposableEffect(engine) {
         engine.onFocusLoss = { stopAllAudio() }
-        onDispose { engine.onFocusLoss = null }
+        activity.onPauseHook = { engine.setVocoder(false) }
+        activity.onResumeHook = { if (vocoderOn) engine.setVocoder(true) }
+        onDispose {
+            engine.onFocusLoss = null
+            activity.onPauseHook = null
+            activity.onResumeHook = null
+        }
     }
 
     Column(
@@ -1260,6 +1332,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                     append(bpm)
                                     append("bpm")
                                 }
+                                if (vocoderOn) {
+                                    append(" · VOC")
+                                }
                             },
                             color = DisplayFg.copy(alpha = 0.75f),
                             fontSize = 12.sp,
@@ -1436,6 +1511,27 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     fontSize = 12.sp,
                     fontWeight = if (glideOn) FontWeight.Bold else FontWeight.Medium,
                     color = if (glideOn) Color.White else Ink,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .width(48.dp)
+                    .height(30.dp)
+                    .background(
+                        color = if (vocoderOn) Ink else Cream,
+                        shape = RoundedCornerShape(8.dp),
+                    )
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = { toggleVocoder() })
+                    }
+                    .semantics { contentDescription = "Vocoder toggle" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "VOC",
+                    fontSize = 12.sp,
+                    fontWeight = if (vocoderOn) FontWeight.Bold else FontWeight.Medium,
+                    color = if (vocoderOn) Color.White else Ink,
                 )
             }
         }

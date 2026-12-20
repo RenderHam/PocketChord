@@ -6,7 +6,7 @@ Status: **v0.2.0 + Phase 5–20 (feel, ship, 2-osc, scales/FX, Repeat, Seq, Drum
 
 A faithful **software HiChord** for Android: press a button, hear a perfect chord — no theory required. Modeled on the physical [HiChord](https://hichord.shop/) (Nashville-number chord buttons + quality joystick), not a full DAW.
 
-**v1 = the instrument core.** Everything else (looper, sampler, vocoder, MIDI out) is backlog.
+**v1 = the instrument core.** Everything else (looper, sampler, MIDI out) is backlog.
 
 ## 2. Product model (from the hardware)
 
@@ -90,7 +90,7 @@ Reference: [`docs/hichord_software_blueprint.md`](docs/hichord_software_blueprin
 
 ## 6. Explicit non-goals (v1)
 
-Looper · sampler/vocoder · MIDI/USB · 28 instruments · all 14 play modes · ear trainer · store release · iOS/desktop
+Looper · sampler · MIDI/USB · 28 instruments · all 14 play modes · store release · iOS/desktop
 
 → one-liners go to `docs/backlog.md` when requested.
 
@@ -125,4 +125,5 @@ Looper · sampler/vocoder · MIDI/USB · 28 instruments · all 14 play modes · 
 18. ~~Randomizers~~ done (Phase 24: hold menu + stick click → sound/all/pattern, dice splash; arp order UP/DOWN/UPDN/RAND + knob hold)
 19. ~~Preset slots P1–P4~~ done (Phase 25: Sound+Mode pressed together, save/load with confirm, `*` = saved, 5s auto-close, full snapshots in prefs)
 20. ~~Ear Trainer~~ removed (user: not needed)
-21. Next: Vocoder → Sampler → Chord Hiro → MIDI → **then looper** (deferred by user: implement after all other phases)
+21. ~~Vocoder~~ done (Phase 26: VOC chip, 12-band analysis + voice gate, mic permission, chorus/flanger/delay/LPF bypass)
+22. Next: Sampler → Chord Hiro → MIDI → **then looper** (deferred by user: implement after all other phases)

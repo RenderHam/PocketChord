@@ -2,7 +2,7 @@
 
 Android software version of the [HiChord](https://hichord.shop/) chord synthesizer: press a pad, hear a perfect chord.
 
-**Status: v0.2.0 + Phase 27 (Mic Sample)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
+**Status: v0.2.0 + Phase 28 (Chord Hiro)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
 
 ## Install
 
@@ -27,7 +27,7 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 | **Joystick** | **Drag** for voicing: ↑maj/min ↗dom7 →maj7 ↘9 ↓sus4 ↙6 ←dim ↖aug · **tap knob = reset** · **hold knob = arp order** (Arp mode: UP/DOWN/UPDN/RAND) |
 | **Key** (grey) | **Tap** = next key · **hold** = key menu (stick ←/→ key, ↑/↓ octave) · **hold + stick click** = random all |
 | **Sound** (yellow) | **Tap** = next preset · **hold** = sound menu (stick ←/→ sound, **↑ = fx** Off/Delay/Chorus/Reverb/LPF/Dly+Cho/Flang/Trem/Drive, **↓ = envelope** TOUCH/PLUCK/SWELL/LONG/SHORT/SUSTAIN) · **hold + stick click** = random sound |
-| **Mode** (red) | **Tap** = Play → Strum → Lead → Arp → Drone → Repeat → Seq → Drums → Loops → MIC · **hold** = mode menu (Arp ↑/↓ rate · Repeat ↑/↓ div · Seq ↑ play / ↓ clear · Drums ↑/↓ kit · Loops ↑/↓ genre) · **hold + stick click** = random pattern |
+| **Mode** (red) | **Tap** = Play → Strum → Lead → Arp → Drone → Repeat → Seq → Drums → Loops → HIRO → MIC · **hold** = mode menu (Arp ↑/↓ rate · Repeat ↑/↓ div · Seq ↑ play / ↓ clear · Drums ↑/↓ kit · Loops ↑/↓ genre) · **hold + stick click** = random pattern |
 | **Display** | Key, chord, quality, mode, fx, bpm · **tap = cycle inv** · **hold = reset inv** |
 | **Scale chips** | Maj · Min · Dor · Mix · Harm · Mel · Phr · Lyd · Loc (scroll) · **V.Lead** · **Glide** · **VOC** |
 | **Vol** | Master volume |
@@ -41,6 +41,8 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 **VOC** (chips row) toggles the 12-band vocoder — needs mic permission. Your voice is analyzed in real time and shapes the synth's spectrum; silence or breath closes the gate (output mutes), and chorus/flanger/delay/LPF step aside while it's on.
 
 **MIC** (Mic Sample mode): hold pad 1 to record up to 3 s from the mic (permission needed). The take is trimmed, peak-normalized and pitch-detected; when a pitch is found it's tuned to C, saved to app storage (survives restart) and the mode jumps to **Lead** — pads then play your sample at different pitches. No clear pitch shows `NO PITCH` and you stay in MIC to retry.
+
+**HIRO** (Chord Hiro mode): a rhythm game over authored chord progressions — 10 songs across 5 tiers (Folk · Rock · Modern · Jazz · Fusion), each debuting one skill (the vi button, sus4, half-bar pushes, borrowed iv, 7ths, secondary dominants). Stick ←/→ picks the level, click starts; hit each chord with the pads as it crosses the playhead — Perfect / Great / OK / Miss scoring with streaks, results screen, click = next level. Down = practice mode (slower, `P` badge, ↑/↓ sets speed 50–100%). The song sets key, sound and tempo; your setup is restored when you leave. Hold the stick ~0.8 s = EXIT GAME.
 
 Settings persist across restarts. Portrait only.
 

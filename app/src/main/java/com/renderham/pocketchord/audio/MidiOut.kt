@@ -94,7 +94,8 @@ class MidiOut(midiManager: MidiManager?) {
             val note = ChordTheory.freqToMidi(freq)
             val status = if (on) 0x90 else 0x80
             val vel = if (on) 100 else 0
-            p.send(0, byteArrayOf(status.toByte(), note.toByte(), vel.toByte()), 0, 3)
+            val msg = byteArrayOf(status.toByte(), note.toByte(), vel.toByte())
+            p.send(msg, 0, msg.size)
         } catch (_: Exception) {
             // dead port — the DeviceCallback cleans up
         }
@@ -104,7 +105,8 @@ class MidiOut(midiManager: MidiManager?) {
     fun panic() {
         val p = port ?: return
         try {
-            p.send(0, byteArrayOf(0xB0.toByte(), 123, 0), 0, 3)
+            val msg = byteArrayOf(0xB0.toByte(), 123, 0)
+            p.send(msg, 0, msg.size)
         } catch (_: Exception) {
         }
     }

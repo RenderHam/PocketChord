@@ -115,7 +115,7 @@ object ChordTheory {
         440f * Math.pow(2.0, (midi - 69) / 12.0).toFloat()
 
     fun freqToMidi(freq: Float): Int =
-        Math.round(69.0 + 12.0 * (Math.log(freq / 440.0) / Math.LN2)).toInt().coerceIn(0, 127)
+        Math.round(69.0 + 12.0 * Math.log(freq / 440.0) / Math.log(2.0)).toInt().coerceIn(0, 127)
 
     fun keyName(key: Int): String = KEY_NAMES[key.mod(12)]
 

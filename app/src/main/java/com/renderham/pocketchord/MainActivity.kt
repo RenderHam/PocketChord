@@ -335,6 +335,29 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
     }
 
+    fun persist() {
+        prefs.edit()
+            .putInt("key", keyIndex)
+            .putInt("octave", octave)
+            .putString("quality", quality.name)
+            .putInt("preset", presetIndex)
+            .putString("mode", mode.name)
+            .putString("scale", scale.name)
+            .putFloat("volume", volume)
+            .putString("fx", fxType.name)
+            .putBoolean("vlead", voiceLead)
+            .putString("env", envPreset.name)
+            .putBoolean("glide", glideOn)
+            .putBoolean("voc", vocoderOn)
+            .putInt("arpRate", arpRateMs)
+            .putInt("arpOrder", arpOrder.ordinal)
+            .putString("repeatDiv", repeatDiv.name)
+            .putInt("bpm", bpm)
+            .putString("drumKit", drumKit.name)
+            .putString("loopGenre", loopGenre.name)
+            .apply()
+    }
+
     val activity = LocalContext.current as MainActivity
     val micLauncher = remember {
         activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -369,29 +392,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         } else {
             ensureMicPermission()
         }
-    }
-
-    fun persist() {
-        prefs.edit()
-            .putInt("key", keyIndex)
-            .putInt("octave", octave)
-            .putString("quality", quality.name)
-            .putInt("preset", presetIndex)
-            .putString("mode", mode.name)
-            .putString("scale", scale.name)
-            .putFloat("volume", volume)
-            .putString("fx", fxType.name)
-            .putBoolean("vlead", voiceLead)
-            .putString("env", envPreset.name)
-            .putBoolean("glide", glideOn)
-            .putBoolean("voc", vocoderOn)
-            .putInt("arpRate", arpRateMs)
-            .putInt("arpOrder", arpOrder.ordinal)
-            .putString("repeatDiv", repeatDiv.name)
-            .putInt("bpm", bpm)
-            .putString("drumKit", drumKit.name)
-            .putString("loopGenre", loopGenre.name)
-            .apply()
     }
 
     fun applyKey(next: Int) {

@@ -583,61 +583,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         }
     }
 
-    fun hiroJoy(dir: JoyDir) {
-        when (hiroStage) {
-            HiroStage.SELECT -> when (dir) {
-                JoyDir.W -> hiroLevel = (hiroLevel + HiroSong.songs.size - 1) % HiroSong.songs.size
-                JoyDir.E -> hiroLevel = (hiroLevel + 1) % HiroSong.songs.size
-                JoyDir.S -> hiroPractice = !hiroPractice
-                JoyDir.C -> hiroStart(hiroLevel)
-                else -> Unit
-            }
-            HiroStage.PLAY -> when (dir) {
-                JoyDir.C -> Unit
-                JoyDir.N, JoyDir.S -> {
-                    // Speed belongs to practice — but a quality hit needs the stick.
-                    val needsQuality = hiroEvents.getOrNull(hiroIndex)?.quality != null
-                    if (hiroPractice && !needsQuality) {
-                        hiroSpeed = (hiroSpeed + if (dir == JoyDir.N) 5f else -5f)
-                            .coerceIn(50f, 100f)
-                    } else {
-                        quality = qualityForDir(dir, quality)
-                        persist()
-                        if (heldDegrees.isNotEmpty()) refreshVoicing()
-                    }
-                }
-                else -> {
-                    quality = qualityForDir(dir, quality)
-                    persist()
-                    if (heldDegrees.isNotEmpty()) refreshVoicing()
-                }
-            }
-            HiroStage.RESULTS -> if (dir == JoyDir.C) hiroStart((hiroLevel + 1) % HiroSong.songs.size)
-        }
-    }
-
-    fun hiroHoldStart() {
-        if (hiroStage == HiroStage.SELECT || hiroExitJob?.isActive == true) return
-        hiroExitProgress = 0f
-        hiroExitJob = scope.launch {
-            for (i in 1..20) {
-                delay(15) // ~0.3 s after the 0.5 s long-press → ~0.8 s total
-                hiroExitProgress = i / 20f
-            }
-            hiroExitJob = null
-            hiroExitProgress = 0f
-            hiroStage = HiroStage.SELECT
-            hiroRestore()
-        }
-    }
-
-    fun hiroHoldRelease() {
-        if (hiroExitJob?.isActive != true) return
-        hiroExitJob?.cancel()
-        hiroExitJob = null
-        hiroExitProgress = 0f
-    }
-
     fun applyKey(next: Int) {
         keyIndex = next
     }
@@ -958,6 +903,61 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             return
         }
         refreshVoicing()
+    }
+
+    fun hiroJoy(dir: JoyDir) {
+        when (hiroStage) {
+            HiroStage.SELECT -> when (dir) {
+                JoyDir.W -> hiroLevel = (hiroLevel + HiroSong.songs.size - 1) % HiroSong.songs.size
+                JoyDir.E -> hiroLevel = (hiroLevel + 1) % HiroSong.songs.size
+                JoyDir.S -> hiroPractice = !hiroPractice
+                JoyDir.C -> hiroStart(hiroLevel)
+                else -> Unit
+            }
+            HiroStage.PLAY -> when (dir) {
+                JoyDir.C -> Unit
+                JoyDir.N, JoyDir.S -> {
+                    // Speed belongs to practice — but a quality hit needs the stick.
+                    val needsQuality = hiroEvents.getOrNull(hiroIndex)?.quality != null
+                    if (hiroPractice && !needsQuality) {
+                        hiroSpeed = (hiroSpeed + if (dir == JoyDir.N) 5f else -5f)
+                            .coerceIn(50f, 100f)
+                    } else {
+                        quality = qualityForDir(dir, quality)
+                        persist()
+                        if (heldDegrees.isNotEmpty()) refreshVoicing()
+                    }
+                }
+                else -> {
+                    quality = qualityForDir(dir, quality)
+                    persist()
+                    if (heldDegrees.isNotEmpty()) refreshVoicing()
+                }
+            }
+            HiroStage.RESULTS -> if (dir == JoyDir.C) hiroStart((hiroLevel + 1) % HiroSong.songs.size)
+        }
+    }
+
+    fun hiroHoldStart() {
+        if (hiroStage == HiroStage.SELECT || hiroExitJob?.isActive == true) return
+        hiroExitProgress = 0f
+        hiroExitJob = scope.launch {
+            for (i in 1..20) {
+                delay(15) // ~0.3 s after the 0.5 s long-press → ~0.8 s total
+                hiroExitProgress = i / 20f
+            }
+            hiroExitJob = null
+            hiroExitProgress = 0f
+            hiroStage = HiroStage.SELECT
+            hiroRestore()
+        }
+    }
+
+    fun hiroHoldRelease() {
+        if (hiroExitJob?.isActive != true) return
+        hiroExitJob?.cancel()
+        hiroExitJob = null
+        hiroExitProgress = 0f
     }
 
     fun refreshHeldChord() {

@@ -10,7 +10,7 @@ import kotlin.concurrent.thread
  * UI calls [noteOn]/[noteOff]; never touches the main thread's audio path.
  */
 class AudioEngine(
-    private val sampleRate: Int = 44_100,
+    val sampleRate: Int = 44_100,
     maxVoices: Int = 6,
 ) {
     private val synth = SynthCore(sampleRate, maxVoices)
@@ -18,6 +18,7 @@ class AudioEngine(
     private val drums = DrumSynth(sampleRate)
     val vocoder = Vocoder(sampleRate)
     val mic = MicCapture(sampleRate)
+    val sampler = Sampler(sampleRate)
     private var track: AudioTrack? = null
     private var renderThread: Thread? = null
     @Volatile private var running = false
@@ -64,6 +65,7 @@ class AudioEngine(
             val buf = FloatArray(sampleRate / 20) // 50 ms
             while (running) {
                 synth.render(buf)
+                sampler.render(buf)
                 drums.mixInto(buf)
                 if (vocoderOn) {
                     vocoder.process(buf)

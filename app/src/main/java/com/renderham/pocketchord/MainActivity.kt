@@ -76,7 +76,9 @@ import com.renderham.pocketchord.audio.DrumSynth
 import com.renderham.pocketchord.audio.EnvelopePreset
 import com.renderham.pocketchord.audio.FxType
 import com.renderham.pocketchord.audio.LoopGenre
+import com.renderham.pocketchord.audio.PitchDetector
 import com.renderham.pocketchord.audio.Preset
+import com.renderham.pocketchord.audio.SampleStore
 import com.renderham.pocketchord.audio.TapTempo
 import com.renderham.pocketchord.preset.PresetSnapshot
 import com.renderham.pocketchord.theory.ArpOrder
@@ -112,6 +114,7 @@ enum class PlayMode(val label: String) {
     SEQ("Seq"),
     DRUMS("Drums"),
     LOOPS("Loops"),
+    MIC("MIC"),
 }
 
 /** Clock subdivisions for Repeat mode (beats per step = quarter-note multiples). */
@@ -277,6 +280,13 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     }
     var glideOn by remember { mutableStateOf(prefs.getBoolean("glide", false)) }
     var vocoderOn by remember { mutableStateOf(prefs.getBoolean("voc", false)) }
+    /** Mic Sample recording state (MIC mode, hold pad 1). */
+    var recording by remember { mutableStateOf(false) }
+    var recTick by remember { mutableIntStateOf(0) }
+    var micStatus by remember { mutableStateOf<String?>(null) }
+    var pendingMicAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val recData = remember { java.util.Collections.synchronizedList(mutableListOf<Float>()) }
+    var recJob by remember { mutableStateOf<Job?>(null) }
     var arpOrder by remember {
         mutableStateOf(
             ArpOrder.entries[prefs.getInt("arpOrder", 0).coerceIn(0, ArpOrder.entries.size - 1)],
@@ -361,24 +371,23 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     val activity = LocalContext.current as MainActivity
     val micLauncher = remember {
         activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted && !vocoderOn) {
-                vocoderOn = true
-                engine.setVocoder(true)
-                persist()
-            } else if (!granted) {
-                Toast.makeText(activity, "Microphone permission is required for the vocoder", Toast.LENGTH_SHORT).show()
+            val action = pendingMicAction
+            pendingMicAction = null
+            if (granted) {
+                action?.invoke()
+            } else {
+                Toast.makeText(activity, "Microphone permission is required", Toast.LENGTH_SHORT).show()
             }
         }
     }
 
-    fun ensureMicPermission() {
+    fun withMicPermission(action: () -> Unit) {
         if (ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         ) {
-            vocoderOn = true
-            engine.setVocoder(true)
-            persist()
+            action()
         } else {
+            pendingMicAction = action
             micLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
@@ -390,7 +399,60 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             engine.setVocoder(false)
             persist()
         } else {
-            ensureMicPermission()
+            withMicPermission {
+                vocoderOn = true
+                engine.setVocoder(true)
+                persist()
+            }
+        }
+    }
+
+    // —— Mic Sample: hold pad 1 in MIC mode, ≤3 s, auto-tune to C → Lead ——
+
+    fun stopMicRecording(commit: Boolean) {
+        if (!recording) return
+        recording = false
+        recJob?.cancel()
+        recJob = null
+        engine.micRelease()
+        if (!commit) {
+            recData.clear()
+            return
+        }
+        val raw = FloatArray(recData.size)
+        for (i in recData.indices) raw[i] = recData[i]
+        recData.clear()
+        val data = SampleStore.trim(raw, engine.sampleRate)
+        val f0 = if (data.isEmpty()) null else PitchDetector.detect(data, engine.sampleRate)
+        if (f0 == null) {
+            micStatus = "NO PITCH"
+            return
+        }
+        engine.sampler.load(data, f0)
+        SampleStore.save(activity.filesDir, data, f0)
+        micStatus = "SAVED"
+        mode = PlayMode.LEAD
+        persist()
+    }
+
+    fun startMicRecording() {
+        if (recording) return
+        withMicPermission {
+            recData.clear()
+            micStatus = null
+            val started = engine.micCapture { window, n ->
+                for (i in 0 until n) recData.add(window[i])
+            }
+            if (!started) {
+                micStatus = "NO MIC"
+                return@withMicPermission
+            }
+            recording = true
+            recTick = 0
+            recJob = scope.launch {
+                delay(3_000)
+                if (recording) stopMicRecording(commit = true)
+            }
         }
     }
 
@@ -529,6 +591,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     }
 
     fun stopAllAudio() {
+        if (recording) stopMicRecording(commit = false)
+        engine.sampler.noteOff()
         strumJob?.cancel()
         strumJob = null
         stopArp()
@@ -637,7 +701,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         val target = buildTarget()
         val toStop = heldFreqs.filter { f -> target.none { it == f } }
         val toStart = target.filter { f -> heldFreqs.none { it == f } }
-        toStop.forEach { engine.noteOff(it) }
+        val useSample = mode == PlayMode.LEAD && engine.sampler.loaded
+        toStop.forEach { f ->
+            if (useSample) engine.sampler.noteOff() else engine.noteOff(f)
+        }
         heldFreqs = target
 
         when {
@@ -652,6 +719,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     }
                 }
             }
+            useSample -> toStart.forEach { engine.sampler.noteOn(it) }
             else -> toStart.forEach { engine.noteOn(it) }
         }
     }
@@ -661,6 +729,15 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             haptic()
             if (menu != Menu.NONE) menu = Menu.NONE
             engine.drumHit(DrumSynth.voiceForDegree(degree), drumKit)
+            return
+        }
+        if (mode == PlayMode.MIC) {
+            haptic()
+            if (menu != Menu.NONE) {
+                menu = Menu.NONE
+                return
+            }
+            if (degree == 1) startMicRecording()
             return
         }
         if (degree in heldDegrees) return
@@ -677,6 +754,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
     fun releaseDegree(degree: Int) {
         if (mode == PlayMode.DRUMS || mode == PlayMode.LOOPS) return // one-shot hits
+        if (mode == PlayMode.MIC) {
+            if (degree == 1) stopMicRecording(commit = true)
+            return
+        }
         if (degree !in heldDegrees) return
         heldDegrees = heldDegrees - degree
         if (mode == PlayMode.DRONE) {
@@ -968,6 +1049,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         if (menu != Menu.NONE) {
             // opening a menu stops drone latch so navigation is predictable
             if (mode == PlayMode.DRONE) stopAllAudio()
+            if (recording) stopMicRecording(commit = false)
         }
     }
 
@@ -1061,9 +1143,31 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         }
     }
 
+    // Restore the last mic take (survives power-off).
+    LaunchedEffect(Unit) {
+        val saved = SampleStore.load(activity.filesDir)
+        if (saved != null) engine.sampler.load(saved.first, saved.second)
+    }
+
+    // REC timer while pad 1 is held; mic status flashes for 2 s.
+    LaunchedEffect(recording) {
+        while (recording) {
+            delay(100)
+            recTick++
+        }
+    }
+    LaunchedEffect(micStatus) {
+        val status = micStatus ?: return@LaunchedEffect
+        delay(2_000)
+        if (micStatus == status) micStatus = null
+    }
+
     DisposableEffect(engine) {
         engine.onFocusLoss = { stopAllAudio() }
-        activity.onPauseHook = { engine.setVocoder(false) }
+        activity.onPauseHook = {
+            if (recording) stopMicRecording(commit = false)
+            engine.setVocoder(false)
+        }
         activity.onResumeHook = { if (vocoderOn) engine.setVocoder(true) }
         onDispose {
             engine.onFocusLoss = null
@@ -1319,7 +1423,22 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                         append(" ")
                                         append(loopGenre.label)
                                     }
+                                    PlayMode.MIC -> {
+                                        append(" ")
+                                        if (recording) {
+                                            append("REC ")
+                                            append(recTick / 10)
+                                            append(".")
+                                            append(recTick % 10)
+                                        } else {
+                                            append("hold1 rec")
+                                        }
+                                    }
                                     else -> Unit
+                                }
+                                if (micStatus != null) {
+                                    append(" ")
+                                    append(micStatus)
                                 }
                                 append(" · ")
                                 append(ChordTheory.inversionName(inversion))
@@ -1541,10 +1660,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         Text(
             text = when (menu) {
                 Menu.NONE ->
-                    if (mode == PlayMode.ARP) {
-                        "drag stick = quality · tap knob = reset · hold knob = arp order"
-                    } else {
-                        "drag stick = quality · knob tap = reset"
+                    when {
+                        mode == PlayMode.MIC -> "hold pad 1 = record (≤3s) · auto-tunes to C"
+                        mode == PlayMode.ARP -> "drag stick = quality · tap knob = reset · hold knob = arp order"
+                        else -> "drag stick = quality · knob tap = reset"
                     }
                 Menu.KEY -> "stick ←/→ key · ↑/↓ oct · hold Key+click = random all"
                 Menu.SOUND -> "stick ←/→ sound · ↑ fx · ↓ env · hold Sound+click = rand sound"
@@ -1595,6 +1714,16 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         Spacer(modifier = Modifier.height(6.dp))
 
         // —— Pads: hardware order 2·4·6 / 1·3·5·7 ——
+        val padLabel: (Int) -> String = { d ->
+            when {
+                mode == PlayMode.DRUMS || mode == PlayMode.LOOPS -> DrumSynth.voiceForDegree(d).label
+                mode == PlayMode.MIC && d == 1 -> if (recording) "STOP" else "REC"
+                else -> chordLabel(keyIndex, d, quality, scale)
+            }
+        }
+        val padHeld: (Int) -> Boolean = { d ->
+            if (mode == PlayMode.MIC) recording && d == 1 else d in heldDegrees
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1610,12 +1739,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 for (d in listOf(2, 4, 6)) {
                     PadButton(
                         degree = d,
-                        chord = if (mode == PlayMode.DRUMS || mode == PlayMode.LOOPS) {
-                            DrumSynth.voiceForDegree(d).label
-                        } else {
-                            chordLabel(keyIndex, d, quality, scale)
-                        },
-                        held = d in heldDegrees,
+                        chord = padLabel(d),
+                        held = padHeld(d),
                         modifier = Modifier.weight(1f),
                         onPress = { pressDegree(d) },
                         onRelease = { releaseDegree(d) },
@@ -1631,12 +1756,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 for (d in listOf(1, 3, 5, 7)) {
                     PadButton(
                         degree = d,
-                        chord = if (mode == PlayMode.DRUMS || mode == PlayMode.LOOPS) {
-                            DrumSynth.voiceForDegree(d).label
-                        } else {
-                            chordLabel(keyIndex, d, quality, scale)
-                        },
-                        held = d in heldDegrees,
+                        chord = padLabel(d),
+                        held = padHeld(d),
                         modifier = Modifier.weight(1f),
                         onPress = { pressDegree(d) },
                         onRelease = { releaseDegree(d) },

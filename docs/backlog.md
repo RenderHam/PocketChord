@@ -24,8 +24,9 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Drums~~ done (Phase 19: 7 procedural hits, kit via Mode ↑/↓)
 - ~~Drum Loops~~ done (Phase 20: 6 genres, 16th grid @ TAP BPM, Mode ↑/↓ genre)
 - ~~Auto-Drum~~ removed (Phase 21; user: unstable / redundant with Loops)
-- Mixer
-- Vocoder · Sampler · Ear trainer
+- Mixer (ships with the looper, deferred)
+- Vocoder · Sampler
+- ~~Ear trainer~~ removed (user: not needed)
 
 ## Synth
 - 2 oscillators per voice (Phase 14 done); sub-bass removed by user request

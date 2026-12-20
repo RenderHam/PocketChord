@@ -124,4 +124,5 @@ Looper · sampler/vocoder · MIDI/USB · 28 instruments · all 14 play modes · 
 17. ~~Auto-Drum~~ removed (Phase 21; user: unstable, redundant with Loops)
 18. ~~Randomizers~~ done (Phase 24: hold menu + stick click → sound/all/pattern, dice splash; arp order UP/DOWN/UPDN/RAND + knob hold)
 19. ~~Preset slots P1–P4~~ done (Phase 25: Sound+Mode pressed together, save/load with confirm, `*` = saved, 5s auto-close, full snapshots in prefs)
-20. Next: Vocoder/Sampler → Chord Hiro/Ear Trainer → MIDI/companion → **then looper** (deferred by user: implement after all other phases)
+20. ~~Ear Trainer~~ removed (user: not needed)
+21. Next: Vocoder → Sampler → Chord Hiro → MIDI → **then looper** (deferred by user: implement after all other phases)

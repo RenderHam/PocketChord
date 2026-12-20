@@ -48,18 +48,27 @@ object PitchDetector {
         }
         if (bestLag < 0 || bestR < MIN_CORR) return null
 
-        // Octave suppression: prefer the earliest lag near the best correlation.
-        var lag = minLag
-        while (lag <= maxLag && r[lag] < bestR * 0.9f) lag++
-        if (lag > maxLag) lag = bestLag
+        // Octave suppression: earliest local peak near the best correlation
+        // (a peak, not just any point — parabolic interpolation needs the crest).
+        var chosen = bestLag
+        var peak = minLag
+        while (peak <= maxLag) {
+            val left = if (peak > minLag) r[peak - 1] else Float.NEGATIVE_INFINITY
+            val right = if (peak < maxLag) r[peak + 1] else Float.NEGATIVE_INFINITY
+            if (r[peak] >= left && r[peak] > right && r[peak] >= bestR * 0.9f) {
+                chosen = peak
+                break
+            }
+            peak++
+        }
 
         // Parabolic interpolation for sub-sample lag precision.
-        val y1 = r[lag]
-        val y0 = if (lag - 1 >= minLag) r[lag - 1] else y1
-        val y2 = if (lag + 1 <= maxLag) r[lag + 1] else y1
+        val y1 = r[chosen]
+        val y0 = if (chosen - 1 >= minLag) r[chosen - 1] else y1
+        val y2 = if (chosen + 1 <= maxLag) r[chosen + 1] else y1
         val denom = y0 - 2f * y1 + y2
         val shift = if (abs(denom) > 1e-9f) (0.5f * (y0 - y2) / denom).coerceIn(-1f, 1f) else 0f
-        val refined = (lag + shift).coerceAtLeast(1f)
+        val refined = (chosen + shift).coerceAtLeast(1f)
         return sampleRate / refined
     }
 

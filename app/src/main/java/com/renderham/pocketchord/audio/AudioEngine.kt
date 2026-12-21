@@ -11,7 +11,7 @@ import kotlin.concurrent.thread
  */
 class AudioEngine(
     val sampleRate: Int = 44_100,
-    maxVoices: Int = 6,
+    maxVoices: Int = 8,
 ) {
     private val synth = SynthCore(sampleRate, maxVoices)
     val fx = FxProcessor(sampleRate)
@@ -24,6 +24,9 @@ class AudioEngine(
     @Volatile private var running = false
     @Volatile var vocoderOn = false
         private set
+
+    @Volatile private var lastVolume = 1f
+    @Volatile private var lineOut = false
 
     /** Set from UI; invoked on audio-focus loss (stop jobs + notes). */
     @Volatile
@@ -64,6 +67,7 @@ class AudioEngine(
             .build()
         track = t
         running = true
+        applyVolume()
         t.play()
         renderThread = thread(name = "pocket-chord-audio") {
             val buf = FloatArray(sampleRate / 20) // 50 ms
@@ -157,17 +161,43 @@ class AudioEngine(
         synth.envelopeOverride = preset
     }
 
+    /** Fine-tune attack/release (seconds, device +wheel); null clears back to the preset. */
+    fun setEnvelopeTweak(attackSeconds: Float?, releaseSeconds: Float?) {
+        synth.envAttackSeconds = attackSeconds
+        synth.envReleaseSeconds = releaseSeconds
+    }
+
+    /** Voices allowed to sound (device OSC menu: 8/4/2/1). */
+    fun setVoiceLimit(voices: Int) {
+        synth.voiceLimit = voices
+    }
+
     fun setGlide(ms: Float) {
         synth.glideMs = ms.coerceAtLeast(0f)
     }
 
     /** Master volume 0..1 (AudioTrack gain). */
     fun setVolume(volume: Float) {
-        track?.setVolume(volume.coerceIn(0f, 1f))
+        lastVolume = volume.coerceIn(0f, 1f)
+        applyVolume()
+    }
+
+    /** Manual Out Lvl: true = LINE (−10 dB), false = HOT (full scale). */
+    fun setOutLevel(line: Boolean) {
+        lineOut = line
+        applyVolume()
+    }
+
+    private fun applyVolume() {
+        val trim = if (lineOut) LINE_TRIM else 1f
+        track?.setVolume(lastVolume * trim)
     }
 
     companion object {
         const val A4 = 440f
+
+        /** Manual: LINE output sits −10 dB under HOT (10^(-10/20)). */
+        private const val LINE_TRIM = 0.3162f
 
         /** Manual: vocoder on switches chorus, flanger, delay and the LPF off. */
         val VOCODER_BYPASS = setOf(

@@ -26,15 +26,18 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 | **Pads 1–7** | Hold to play diatonic chords — layout is hardware **2·4·6 / 1·3·5·7** |
 | **Joystick** | **Drag** for voicing: ↑maj/min ↗dom7 →maj7 ↘9 ↓sus4 ↙6 ←dim ↖aug · **tap knob = reset** · **hold knob = arp order** (Arp mode: UP/DOWN/UPDN/RAND) |
 | **Key** (grey) | **Tap** = next key · **hold** = key menu (stick ←/→ key, ↑/↓ octave) · **hold + stick click** = random all |
-| **Sound** (yellow) | **Tap** = next preset · **hold** = sound menu (stick ←/→ sound, **↑ = fx** Off/Delay/Chorus/Reverb/LPF/Dly+Cho/Flang/Trem/Drive, **↓ = envelope** TOUCH/PLUCK/SWELL/LONG/SHORT/SUSTAIN) · **hold + stick click** = random sound |
+| **Sound** (yellow) | **Tap** = next preset · **hold** = sound menu (stick ←/→ sound, **↑ = fx** Off/Delay/Chorus/Reverb/LPF/Dly+Cho/Flang/Trem/Drive, **↓ = envelope** TOUCH/PLUCK/SWELL/LONG/SHORT/SUSTAIN/KEYS — picking a shape clears any fine-tune) · **hold + stick click** = random sound |
 | **Mode** (red) | **Tap** = Play → Strum → Lead → Arp → Drone → Repeat → Seq → Drums → Loops → MIC · **hold** = mode menu (Arp ↑/↓ rate · Repeat ↑/↓ div · Seq ↑ play / ↓ clear · Drums ↑/↓ kit · Loops ↑/↓ genre) · **hold + stick click** = random pattern |
 | **Display** | Key, chord, quality, mode, fx, bpm · **tap = cycle inv** · **hold = reset inv** |
-| **Scale chips** | Maj · Min · Dor · Mix · Harm · Mel · Phr · Lyd · Loc (scroll) · **V.Lead** · **Glide** · **VOC** |
+| **Scale chips** | Maj · Min · Dor · Mix · Harm · Mel · Phr · Lyd · Loc · MPent · mPent · Blues (scroll) · **V.Lead** · **Glide** (cycles OFF/SHORT/MEDIUM/LONG) · **VOC** |
 | **Vol** | Master volume |
+| **⚙ gear** (top-right corner) | **Settings**: voice pool 8/4/2/1, glide level, bass OFF/ROOT/SLASH, strum speed, envelope fine-tune (attack/release ms on top of the named shape), vocoder formant/Q/gate/attack/release, output level HOT/LINE |
 | **TAP** | Tap 2–4 times to set BPM — **delay locks to quarter notes** |
 | **Sound + Mode** | **Press together** = preset menu: stick ←/→ picks **P1–P4**, ↑ = save, ↓ = load (confirm with ↑ yes / ↓ no); `*` = saved, auto-closes after 5 s · a chord press also closes it |
 
-**Strum** rolls notes ascending (~45 ms apart). **Drone** latches a chord until you play another or open a menu. **Drums** maps pads to Kick · Snare · CH · OH · Clap · Tom · Perc (procedural hits; kits Classic/Electro/Room). **Loops** plays a bar of 16ths at TAP BPM — genres Rock/Funk/HipHop/Techno/Jazz/Latin (Mode hold + ↑/↓); pads still fire one-shots over the groove.
+**Strum** rolls notes ascending (~45 ms apart; speed adjustable in Settings). **Drone** latches a chord until you play another or open a menu. **Drums** maps pads to Kick · Snare · CH · OH · Clap · Tom · Perc (procedural hits; kits Classic/Electro/Room). **Loops** plays a bar of 16ths at TAP BPM — genres Rock/Funk/HipHop/Techno/Jazz/Latin (Mode hold + ↑/↓); pads still fire one-shots over the groove.
+
+**Bass** (Settings): OFF / ROOT (root note two octaves down under every chord) / SLASH (fifth two octaves down; third on minor triads, fourth on sus4). LEAD mode stays root-only.
 
 **Randomizers** (hold a menu's button + click the stick, dice splash follows): **Sound menu** = new preset/fx/envelope (key & tempo stay) · **Mode menu** = new seq pattern, arp order and arp rate (sound stays) · **Key menu** = the full slot-machine (sound, key, scale, tempo, patterns).
 

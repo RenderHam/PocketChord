@@ -14,6 +14,9 @@ enum class Scale(val intervals: IntArray, val label: String) {
     PHRYGIAN(intArrayOf(0, 1, 3, 5, 7, 8, 10), "Phr"),
     LYDIAN(intArrayOf(0, 2, 4, 6, 7, 9, 11), "Lyd"),
     LOCRIAN(intArrayOf(0, 1, 3, 5, 6, 8, 10), "Loc"),
+    MAJOR_PENTATONIC(intArrayOf(0, 2, 4, 7, 9), "MPent"),
+    MINOR_PENTATONIC(intArrayOf(0, 3, 5, 7, 10), "mPent"),
+    BLUES(intArrayOf(0, 3, 5, 6, 7, 10), "Blues"),
 }
 
 /**
@@ -42,10 +45,15 @@ object ChordTheory {
             Quality.AUG -> intArrayOf(0, 4, 8)
         }
 
-    /** Scale degree pitch offset from key root (1-based; degree > 7 wraps up an octave). */
+    /**
+     * Scale degree pitch offset from key root (1-based). Cyclic over the scale's own
+     * length: degrees past the end wrap up an octave (7-note scales unchanged; short
+     * scales like pentatonic map degrees 6/7 back onto 1/2).
+     */
     fun scaleNoteOffset(scale: Scale, degree: Int): Int {
-        val i = (degree - 1).mod(7)
-        val oct = (degree - 1) / 7
+        val n = scale.intervals.size
+        val i = (degree - 1).mod(n)
+        val oct = (degree - 1) / n
         return scale.intervals[i] + 12 * oct
     }
 
@@ -57,11 +65,11 @@ object ChordTheory {
         return intArrayOf(0, t, f)
     }
 
-    /** Root pitch class 0..11 of [degree] in [key] under [scale]. */
+    /** Root pitch class 0..11 of [degree] in [key] under [scale] (wraps past short scales). */
     fun degreeRoot(key: Int, degree: Int, scale: Scale = Scale.MAJOR): Int {
         require(key in 0..11) { "key must be 0..11" }
         require(degree in 1..7) { "degree must be 1..7" }
-        return (key + scale.intervals[degree - 1]) % 12
+        return (key + scaleNoteOffset(scale, degree)) % 12
     }
 
     /** Rotate voicing so the bottom [inversion] notes move up an octave. 0 = root position. */

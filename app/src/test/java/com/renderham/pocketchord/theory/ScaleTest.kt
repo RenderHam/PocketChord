@@ -108,5 +108,59 @@ class ScaleTest {
         assertEquals("Phr", Scale.PHRYGIAN.label)
         assertEquals("Lyd", Scale.LYDIAN.label)
         assertEquals("Loc", Scale.LOCRIAN.label)
+        assertEquals("MPent", Scale.MAJOR_PENTATONIC.label)
+        assertEquals("mPent", Scale.MINOR_PENTATONIC.label)
+        assertEquals("Blues", Scale.BLUES.label)
+    }
+
+    @Test
+    fun pentatonicDegrees_wrapCyclically() {
+        // C major pentatonic: C D E G A — degrees 6/7 duplicate 1/2 (same pcs).
+        val pcs = (1..7).map { ChordTheory.degreeRoot(0, it, Scale.MAJOR_PENTATONIC) }
+        assertArrayEquals(intArrayOf(0, 2, 4, 7, 9, 0, 2), pcs.toIntArray())
+        // Wrap uses the next octave offset: degree 6 root pc still matches degree 1.
+        assertEquals(ChordTheory.scaleNoteOffset(Scale.MAJOR_PENTATONIC, 1) + 12,
+            ChordTheory.scaleNoteOffset(Scale.MAJOR_PENTATONIC, 6))
+    }
+
+    @Test
+    fun minorPentatonic_triadsStackInScaleSpace() {
+        // Diatonic stacking skips one scale note: degree 1 → C F Bb (quartal in pentatonic).
+        val d1 = ChordTheory.chordMidis(0, 1, Quality.DEFAULT, scale = Scale.MINOR_PENTATONIC)
+            .map { it % 12 }.toIntArray()
+        assertArrayEquals(intArrayOf(0, 5, 10), d1)
+        // Degree 2 (Eb): Eb → G → C = Cm in first inversion.
+        val d2 = ChordTheory.chordMidis(0, 2, Quality.DEFAULT, scale = Scale.MINOR_PENTATONIC)
+            .map { it % 12 }.toIntArray()
+        assertArrayEquals(intArrayOf(3, 7, 0), d2)
+    }
+
+    @Test
+    fun bluesDegreeSeven_duplicatesDegreeOne() {
+        // Blues has 6 notes: degree 7 wraps onto degree 1's pc.
+        assertEquals(
+            ChordTheory.degreeRoot(0, 1, Scale.BLUES),
+            ChordTheory.degreeRoot(0, 7, Scale.BLUES),
+        )
+    }
+
+    @Test
+    fun explicitQuality_overridesShortScaleTriad() {
+        // Forced MAJOR on pentatonic degree 1 still yields a plain C major triad.
+        val pcs = ChordTheory.chordMidis(0, 1, Quality.MAJOR, scale = Scale.MAJOR_PENTATONIC)
+            .map { it % 12 }.toIntArray()
+        assertArrayEquals(intArrayOf(0, 4, 7), pcs)
+    }
+
+    @Test
+    fun newScales_keepSevenNoteBehaviorUnchanged() {
+        // Regression: 7-note scales must behave exactly as before the cyclic wrap.
+        for (scale in Scale.entries.filter { it.intervals.size == 7 }) {
+            for (d in 1..7) {
+                assertEquals(scale.intervals[d - 1], ChordTheory.scaleNoteOffset(scale, d))
+                assertEquals((scale.intervals[d - 1] + 12) % 12,
+                    ChordTheory.scaleNoteOffset(scale, d) % 12)
+            }
+        }
     }
 }

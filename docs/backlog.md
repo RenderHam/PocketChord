@@ -53,6 +53,12 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Random sound / pattern / all~~ done (Phase 24: menu hold + stick click; arp order added)
 - ~~Preset slots P1–P4 (full snapshots)~~ done (Phase 25: Sound+Mode combo, confirm flow, 17-field snapshots)
 - Companion app (WAV import, arpeggio grids, text-to-patch)
+- OSC View (live oscilloscope on the display; Phase 31 backlog per user)
+- Stereo spread / stereo unison
+- MIDI In (controller → chords)
+- Vocoder noise floor parameter
+- Factory reset (clear all prefs)
+- Settings: ADSR wheel gesture (settings screen uses sliders for now)
 
 ## Build / ship
 - ~~Re-enable signed release APK~~ done (Phase 13)

@@ -130,3 +130,4 @@ Looper · MIDI/USB · 28 instruments · all 14 play modes · store release · iO
 23. ~~Chord Hiro~~ removed (user: not needed)
 24. ~~MIDI out~~ done (Phase 29: MIDI chip, first input-port device, note mirror incl. panic on pause/focus loss, NO MIDI / MIDI LOST status)
 25. Looper — **deferred by user: start only when explicitly asked** (complicated; after everything else)
+26. ~~Settings + accuracy pass~~ done (Phase 31: corner gear → settings screen (voice 8/4/2/1, glide levels, bass OFF/ROOT/SLASH, strum speed, envelope fine-tune, vocoder formant/Q/gate/attack/release, output level); manual ADSR table incl. KEYS; pentatonic/blues scales; MainActivity split into Components/Settings; bass under chords)

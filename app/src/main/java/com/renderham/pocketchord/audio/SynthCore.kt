@@ -11,7 +11,7 @@ import kotlin.math.tanh
  */
 class SynthCore(
     val sampleRate: Int = 44_100,
-    val maxVoices: Int = 6,
+    val maxVoices: Int = 8,
 ) {
     private class Voice(
         val osc1: Oscillator,
@@ -40,6 +40,27 @@ class SynthCore(
 
     /** Portamento time in ms (0 = off). */
     var glideMs = 0f
+
+    /** Voices allowed to sound (device OSC menu: 8/4/2/1). Lowering it does not cut
+     *  already-sounding voices — they release normally; new notes use the smaller pool. */
+    var voiceLimit: Int = maxVoices
+        set(value) {
+            field = value.coerceIn(1, maxVoices)
+        }
+
+    /** Fine-tune attack override in seconds (device +wheel); null = preset value. */
+    var envAttackSeconds: Float? = null
+        set(value) {
+            field = value
+            for (v in voices) applyPreset(v)
+        }
+
+    /** Fine-tune release override in seconds (device +wheel); null = preset value. */
+    var envReleaseSeconds: Float? = null
+        set(value) {
+            field = value
+            for (v in voices) applyPreset(v)
+        }
 
     /** When set, overrides preset ADSR curves (hardware envelope presets). */
     var envelopeOverride: EnvelopePreset? = null
@@ -74,6 +95,8 @@ class SynthCore(
             // Cap attack peak near sustain so factory presets cannot burst either.
             v.env.peak = minOf(1f, preset.sustain + 0.25f)
         }
+        envAttackSeconds?.let { v.env.attack = it }
+        envReleaseSeconds?.let { v.env.release = it }
     }
 
     private fun setVoiceFreq(v: Voice, frequency: Float) {
@@ -94,11 +117,13 @@ class SynthCore(
     fun activeVoices(): Int = voices.count { it.active && !it.env.isIdle() }
 
     fun noteOn(frequency: Float) {
-        // Prefer an exact re-use, then a truly idle voice, then the quietest active
-        // (not the oldest — stealing a loud releasing voice causes a volume burst).
-        val v = voices.firstOrNull { it.active && it.frequency == frequency && !it.env.isIdle() }
-            ?: voices.firstOrNull { !it.active || it.env.isIdle() }
-            ?: voices.minBy { it.env.level }
+        // Pool is capped by voiceLimit; prefer an exact re-use, then a truly idle
+        // voice, then the quietest active (not the oldest — stealing a loud
+        // releasing voice causes a volume burst).
+        val pool = voices.take(voiceLimit)
+        val v = pool.firstOrNull { it.active && it.frequency == frequency && !it.env.isIdle() }
+            ?: pool.firstOrNull { !it.active || it.env.isIdle() }
+            ?: pool.minBy { it.env.level }
 
         val wasIdle = !v.active || v.env.isIdle() || v.env.level < 0.02f
         val freqChanged = v.frequency != frequency && v.active && !v.env.isIdle()

@@ -1,9 +1,11 @@
 package com.renderham.pocketchord.audio
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class OscillatorTest {
     @Test
@@ -186,12 +188,11 @@ class SynthCoreTest {
     @Test
     fun envelopeOverrideChangesEnvelope() {
         val synth = SynthCore(sampleRate = 1000, maxVoices = 2)
-        synth.envelopeOverride = EnvelopePreset.SUSTAIN // attack 0.02, sustain 1
+        synth.envelopeOverride = EnvelopePreset.SUSTAIN // manual: attack 0.2, sustain 0.85
         synth.noteOn(440f)
-        // 30 ms at 1 kHz → should be in sustain (level 1) not mid-attack of factory short attack
-        val buf = FloatArray(30)
+        // 600 ms at 1 kHz → past the 200 ms attack and 300 ms decay → at sustain
+        val buf = FloatArray(600)
         synth.render(buf)
-        // SUSTAIN preset attack=0.02s=20 samples → after 30 samples level near 1
         assertTrue(buf.any { abs(it) > 0.05f })
     }
 
@@ -318,9 +319,9 @@ class SynthCoreTest {
         )
         env.noteOnFromZero()
         var maxLevel = 0f
-        // Run through attack + decay (well past 8 ms attack + 120 ms decay)
-        repeat(44_100 / 4) { maxLevel = maxOf(maxLevel, env.next()) }
-        // Peak must stay near the preset peak, not jump to 1.0 vs sustain 0.55
+        // Run well past attack + decay (manual: 25 ms attack + 260 ms decay)
+        repeat(44_100 / 2) { maxLevel = maxOf(maxLevel, env.next()) }
+        // Peak must stay near the preset peak, not jump to 1.0 vs sustain 0.66
         assertTrue("max=$maxLevel", maxLevel <= touch.peak + 0.02f)
         assertTrue("ratio", maxLevel / touch.sustain < 1.5f)
         // After decay, level settles at sustain
@@ -348,5 +349,69 @@ class SynthCoreTest {
             burstRms < heldRms * 2.2f,
         )
         assertTrue(burstPeak <= 1f)
+    }
+
+    @Test
+    fun envelopePresets_matchManualTableInCycleOrder() {
+        // Manual cycle: LONG → SHORT → SWELL → PLUCK → TOUCH → SUSTAIN → KEYS
+        assertArrayEquals(
+            arrayOf("LONG", "SHORT", "SWELL", "PLUCK", "TOUCH", "SUSTAIN", "KEYS"),
+            EnvelopePreset.entries.map { it.label }.toTypedArray(),
+        )
+        fun table(p: EnvelopePreset) = intArrayOf(
+            (p.attack * 1000).roundToInt(),
+            (p.decay * 1000).roundToInt(),
+            (p.sustain * 100).roundToInt(),
+            (p.release * 1000).roundToInt(),
+        )
+        assertArrayEquals(intArrayOf(800, 1000, 70, 2000), table(EnvelopePreset.LONG))
+        assertArrayEquals(intArrayOf(100, 100, 100, 1000), table(EnvelopePreset.SHORT))
+        assertArrayEquals(intArrayOf(800, 300, 80, 2000), table(EnvelopePreset.SWELL))
+        assertArrayEquals(intArrayOf(5, 80, 0, 180), table(EnvelopePreset.PLUCK))
+        assertArrayEquals(intArrayOf(25, 260, 66, 50), table(EnvelopePreset.TOUCH))
+        assertArrayEquals(intArrayOf(200, 300, 85, 3000), table(EnvelopePreset.SUSTAIN))
+        assertArrayEquals(intArrayOf(5, 1200, 55, 700), table(EnvelopePreset.KEYS))
+    }
+
+    @Test
+    fun voiceLimit_capsPolyphonyBelowMaxVoices() {
+        val synth = SynthCore(sampleRate = 44_100, maxVoices = 8)
+        synth.voiceLimit = 2
+        for (i in 1..6) synth.noteOn(220f + i * 30f)
+        assertEquals(2, synth.activeVoices())
+        // Clamped: can't exceed the hardware pool or go below 1.
+        synth.voiceLimit = 99
+        assertEquals(8, synth.voiceLimit)
+        synth.voiceLimit = 0
+        assertEquals(1, synth.voiceLimit)
+    }
+
+    @Test
+    fun envelopeTweakOverridesPresetAttackAndRelease() {
+        fun peakAfterTweak(tweak: Float?): Float {
+            val synth = SynthCore(sampleRate = 1000, maxVoices = 1)
+            synth.envelopeOverride = EnvelopePreset.SHORT // manual attack 100 ms
+            synth.envAttackSeconds = tweak
+            synth.noteOn(440f)
+            val buf = FloatArray(100) // 100 ms — attack just finished without tweak
+            synth.render(buf)
+            return buf.maxOf { abs(it) }
+        }
+        val plain = peakAfterTweak(null) // attack 100 ms → reached at sample 100
+        val tweaked = peakAfterTweak(0.5f) // attack 500 ms → still at 20 % level
+        assertTrue("plain=$plain", plain > 0.05f)
+        assertTrue("tweaked=$tweaked plain=$plain", tweaked < plain)
+        // Release tweak: clearing back to null restores the preset release.
+        val synth = SynthCore(sampleRate = 1000, maxVoices = 1)
+        synth.envReleaseSeconds = 5f
+        synth.envReleaseSeconds = null
+        synth.envelopeOverride = EnvelopePreset.SHORT
+        synth.noteOn(440f)
+        synth.render(FloatArray(200))
+        synth.noteOff(440f)
+        synth.render(FloatArray(50)) // 50 ms into a 1000 ms release → still sounding
+        assertTrue(synth.activeVoices() > 0)
+        synth.render(FloatArray(1200)) // past 1000 ms release → idle
+        assertEquals(0, synth.activeVoices())
     }
 }

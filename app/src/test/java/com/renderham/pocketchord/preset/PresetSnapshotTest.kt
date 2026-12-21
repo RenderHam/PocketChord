@@ -13,7 +13,7 @@ class PresetSnapshotTest {
         preset = 3,
         fx = "DELAY",
         env = "PLUCK",
-        glide = true,
+        glide = "MEDIUM",
         vlead = false,
         arpRate = 120,
         arpOrder = "UPDOWN",
@@ -46,5 +46,15 @@ class PresetSnapshotTest {
     fun seqFieldMayContainCommas() {
         val decoded = PresetSnapshot.decode(sample.encode())!!
         assertEquals("1,5,0,4,6,0,3,7", decoded.seq)
+    }
+
+    @Test
+    fun decodeAcceptsLegacyBooleanGlide() {
+        // Old snapshots stored a boolean in field 7 — decode keeps it verbatim;
+        // GlideLevel.fromStored maps "true"/"false" at apply time.
+        val parts = sample.encode().split("|").toMutableList()
+        parts[7] = "true"
+        val decoded = PresetSnapshot.decode(parts.joinToString("|"))
+        assertEquals("true", decoded?.glide)
     }
 }

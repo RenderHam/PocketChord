@@ -13,7 +13,8 @@ data class PresetSnapshot(
     val preset: Int,
     val fx: String,
     val env: String,
-    val glide: Boolean,
+    /** Glide level name (GlideLevel); legacy snapshots store "true"/"false". */
+    val glide: String,
     val vlead: Boolean,
     val arpRate: Int,
     val arpOrder: String,
@@ -44,7 +45,7 @@ data class PresetSnapshot(
                     preset = p[4].toInt(),
                     fx = p[5],
                     env = p[6],
-                    glide = p[7].toBoolean(),
+                    glide = p[7],
                     vlead = p[8].toBoolean(),
                     arpRate = p[9].toInt(),
                     arpOrder = p[10],

@@ -18,9 +18,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -29,19 +28,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -58,7 +57,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -68,12 +66,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.atan2
-import kotlin.math.roundToInt
-import kotlin.math.sqrt
 import com.renderham.pocketchord.audio.AudioEngine
 import com.renderham.pocketchord.audio.DrumKit
 import com.renderham.pocketchord.audio.DrumPatterns
@@ -97,17 +91,6 @@ import com.renderham.pocketchord.theory.VoiceLead
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-private val Cream = Color(0xFFF5EFE2)
-private val CreamDark = Color(0xFFE4D9C3)
-private val Shell = Color(0xFFECEAE6)
-private val Ink = Color(0xFF1C1C1E)
-private val DisplayBg = Color(0xFF1E2124)
-private val DisplayFg = Color(0xFF7DFCA8)
-private val GreyBtn = Color(0xFF9AA0A6)
-private val YellowBtn = Color(0xFFF0B90B)
-private val RedBtn = Color(0xFFE2574C)
-private val JoyBg = Color(0xFFD8D4CC)
 
 /** Set once per process so activity recreation cannot stack crash handlers. */
 private var crashClipboardArmed = false
@@ -308,7 +291,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 .getOrDefault(EnvelopePreset.TOUCH),
         )
     }
-    var glideOn by remember { mutableStateOf(prefs.getBoolean("glide", false)) }
+    /** App configuration (corner gear): voice pool, glide, bass, strum, fine-tune, vocoder. */
+    var settings by remember { mutableStateOf(AppSettings.load(prefs)) }
+    var settingsOpen by remember { mutableStateOf(false) }
     var vocoderOn by remember { mutableStateOf(prefs.getBoolean("voc", false)) }
     /** MIDI out: chip state, flash status, and whether the user wanted it at boot. */
     var midiOn by remember { mutableStateOf(false) }
@@ -392,7 +377,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .putString("fx", fxType.name)
             .putBoolean("vlead", voiceLead)
             .putString("env", envPreset.name)
-            .putBoolean("glide", glideOn)
             .putBoolean("voc", vocoderOn)
             .putBoolean("midi", midiOn)
             .putInt("arpRate", arpRateMs)
@@ -576,12 +560,49 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         return TapTempo.subdivisionMs(clockBpm, 0.5f) // eighth notes
     }
 
+    /** Which chord tone the SLASH bass plays (manual: fifth, third on minor). */
+    fun slashBassInterval(degree: Int): Int {
+        val intervals = when (quality) {
+            Quality.DEFAULT -> ChordTheory.diatonicTriad(scale, degree)
+            Quality.MINOR -> intArrayOf(0, 3, 7)
+            Quality.SUS4 -> intArrayOf(0, 5, 7)
+            Quality.DIM -> intArrayOf(0, 3, 6)
+            Quality.AUG -> intArrayOf(0, 4, 8)
+            else -> intArrayOf(0, 4, 7) // major-family: fifth
+        }
+        return when {
+            quality == Quality.SUS4 -> 5
+            intervals[1] == 3 -> 3 // minor chord → its third (e.g. Amin/C)
+            else -> intervals[2] // the chord's fifth (6 dim, 8 aug)
+        }
+    }
+
+    /**
+     * Manual BASS setting: note under the chord. ROOT = chord root −2 octaves;
+     * SLASH = the chord's fifth (third on minor, suspended note on sus), −2 oct.
+     */
+    fun withBass(midis: IntArray, degree: Int): IntArray {
+        val base = 48 + octave * 12
+        val rootPc = ChordTheory.degreeRoot(keyIndex, degree, scale)
+        val rootMidi = base + ((rootPc - base % 12 + 12) % 12)
+        val interval = when (settings.bass) {
+            BassMode.ROOT -> 0
+            BassMode.SLASH -> slashBassInterval(degree)
+            BassMode.OFF -> return midis
+        }
+        val bass = rootMidi - 24 + interval
+        return (midis.toList() + bass).distinct().sorted().toIntArray()
+    }
+
     fun freqsForDegree(degree: Int): FloatArray {
         val base = 48 + octave * 12
-        val midis = ChordTheory.chordMidis(
+        var midis = ChordTheory.chordMidis(
             keyIndex, degree, quality,
             baseMidi = base, inversion = inversion, scale = scale,
         )
+        if (settings.bass != BassMode.OFF) {
+            midis = withBass(midis, degree)
+        }
         return midis.map { ChordTheory.midiToFreq(it) }.toFloatArray()
     }
 
@@ -716,6 +737,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             midis = VoiceLead.choose(midis, lastMidis)
         }
         lastMidis = midis
+        // Manual BASS setting: low note under single-degree chords (a two-button
+        // slash chord already carries its own bass from the held button).
+        if (settings.bass != BassMode.OFF && heldDegrees.size == 1 && mode != PlayMode.LEAD) {
+            midis = withBass(midis, heldDegrees.first())
+        }
         return midis.map { ChordTheory.midiToFreq(it) }.toFloatArray()
     }
 
@@ -792,7 +818,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 strumJob = scope.launch {
                     for (f in sorted) {
                         engine.noteOn(f)
-                        delay(45)
+                        delay(settings.strumMs.toLong())
                     }
                 }
             }
@@ -853,6 +879,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         presetIndex = Randomizer.presetIndex()
         setFxLimited(Randomizer.fx(), flash = false)
         envPreset = Randomizer.envelope()
+        // A named shape clears the envelope fine-tune (manual).
+        settings = settings.copy(envAttackMs = null, envReleaseMs = null)
+        settings.save(prefs)
     }
 
     fun showRandomFlash(text: String) {
@@ -902,7 +931,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         preset = presetIndex,
         fx = fxType.name,
         env = envPreset.name,
-        glide = glideOn,
+        glide = settings.glide.name,
         vlead = voiceLead,
         arpRate = arpRateMs,
         arpOrder = arpOrder.name,
@@ -923,7 +952,13 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         presetIndex = s.preset.coerceIn(0, Preset.FACTORY.size - 1)
         runCatching { setFxLimited(FxType.valueOf(s.fx), flash = false) }
         runCatching { envPreset = EnvelopePreset.valueOf(s.env) }
-        glideOn = s.glide
+        // Named ADSR shape from the preset: clears the fine-tune (manual).
+        settings = settings.copy(
+            glide = GlideLevel.fromStored(s.glide),
+            envAttackMs = null,
+            envReleaseMs = null,
+        )
+        settings.save(prefs)
         voiceLead = s.vlead
         arpRateMs = s.arpRate.coerceIn(50, 500)
         runCatching { arpOrder = ArpOrder.valueOf(s.arpOrder) }
@@ -1008,6 +1043,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 JoyDir.S -> {
                     val vals = EnvelopePreset.entries
                     envPreset = vals[(envPreset.ordinal + 1) % vals.size]
+                    // Named shape clears the envelope fine-tune (manual).
+                    settings = settings.copy(envAttackMs = null, envReleaseMs = null)
+                    settings.save(prefs)
                     persist()
                 }
                 JoyDir.C -> if (soundHeld) randomSound() else menu = Menu.NONE
@@ -1052,6 +1090,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                             loopGenre = vals[(loopGenre.ordinal + vals.size - 1) % vals.size]
                             persist()
                         }
+                        PlayMode.STRUM -> {
+                            settings = settings.copy(strumMs = (settings.strumMs - 15).coerceAtLeast(15))
+                            settings.save(prefs)
+                        }
                         else -> Unit
                     }
                 }
@@ -1082,6 +1124,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                             val vals = LoopGenre.entries
                             loopGenre = vals[(loopGenre.ordinal + 1) % vals.size]
                             persist()
+                        }
+                        PlayMode.STRUM -> {
+                            settings = settings.copy(strumMs = (settings.strumMs + 15).coerceAtMost(150))
+                            settings.save(prefs)
                         }
                         else -> Unit
                     }
@@ -1144,12 +1190,25 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         }
     }
 
-    LaunchedEffect(presetIndex, volume, fxType, bpm, envPreset, glideOn) {
+    LaunchedEffect(presetIndex, volume, fxType, bpm, envPreset, settings) {
         engine.setPreset(preset)
         engine.setVolume(volume)
         engine.setFx(fxType)
         engine.setEnvelope(envPreset)
-        engine.setGlide(if (glideOn) 80f else 0f)
+        engine.setGlide(settings.glide.ms)
+        engine.setVoiceLimit(settings.voice)
+        engine.setOutLevel(settings.outLine)
+        engine.setEnvelopeTweak(
+            settings.envAttackMs?.let { it / 1000f },
+            settings.envReleaseMs?.let { it / 1000f },
+        )
+        engine.vocoder.configure(
+            settings.formantSt,
+            settings.bandQ,
+            settings.gate,
+            settings.vocAttackMs,
+            settings.vocReleaseMs,
+        )
         if (bpm > 0) {
             engine.fx.delay.timeMs = TapTempo.quarterNoteMs(bpm)
         }
@@ -1291,6 +1350,19 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         }
     }
 
+    // Corner gear → app configuration screen (voice, glide, bass, strum, vocoder…).
+    if (settingsOpen) {
+        SettingsScreen(
+            settings = settings,
+            onChange = { next ->
+                settings = next
+                next.save(prefs)
+            },
+            onClose = { settingsOpen = false },
+        )
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1299,7 +1371,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // —— Header: logo + speaker ——
+        // —— Header: logo + speaker + settings gear ——
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1312,7 +1384,30 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 fontFamily = FontFamily.SansSerif,
                 color = Ink,
             )
-            SpeakerGrill(modifier = Modifier.size(44.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SpeakerGrill(modifier = Modifier.size(44.dp))
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(Ink, RoundedCornerShape(50))
+                        .clickable {
+                            haptic()
+                            settingsOpen = true
+                        }
+                        .semantics { contentDescription = "Settings" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = null,
+                        tint = Cream,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -1735,24 +1830,27 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     .width(56.dp)
                     .height(30.dp)
                     .background(
-                        color = if (glideOn) Ink else Cream,
+                        color = if (settings.glide != GlideLevel.OFF) Ink else Cream,
                         shape = RoundedCornerShape(8.dp),
                     )
                     .pointerInput(Unit) {
                         detectTapGestures(onTap = {
                             haptic()
-                            glideOn = !glideOn
-                            persist()
+                            val entries = GlideLevel.entries
+                            settings = settings.copy(
+                                glide = entries[(settings.glide.ordinal + 1) % entries.size],
+                            )
+                            settings.save(prefs)
                         })
                     }
-                    .semantics { contentDescription = "Glide toggle" },
+                    .semantics { contentDescription = "Glide level ${settings.glide.label}, tap to cycle" },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "Glide",
+                    text = if (settings.glide == GlideLevel.OFF) "Glide" else settings.glide.label,
                     fontSize = 12.sp,
-                    fontWeight = if (glideOn) FontWeight.Bold else FontWeight.Medium,
-                    color = if (glideOn) Color.White else Ink,
+                    fontWeight = if (settings.glide != GlideLevel.OFF) FontWeight.Bold else FontWeight.Medium,
+                    color = if (settings.glide != GlideLevel.OFF) Color.White else Ink,
                 )
             }
             Box(
@@ -1968,272 +2066,3 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     }
 }
 
-/** Direction from a drag offset (x right, y down). */
-private fun dirFromOffset(dx: Float, dy: Float): JoyDir? {
-    val dist = sqrt(dx * dx + dy * dy)
-    if (dist < 18f) return JoyDir.C
-    val angle = Math.toDegrees(atan2(-dy.toDouble(), dx.toDouble())) // 0° = right, CCW
-    return when {
-        angle >= -22.5 && angle < 22.5 -> JoyDir.E
-        angle >= 22.5 && angle < 67.5 -> JoyDir.NE
-        angle >= 67.5 && angle < 112.5 -> JoyDir.N
-        angle >= 112.5 && angle < 157.5 -> JoyDir.NW
-        angle >= 157.5 || angle < -157.5 -> JoyDir.W
-        angle >= -157.5 && angle < -112.5 -> JoyDir.SW
-        angle >= -112.5 && angle < -67.5 -> JoyDir.S
-        else -> JoyDir.SE
-    }
-}
-
-@Composable
-private fun Joystick(
-    onDir: (JoyDir) -> Unit,
-    highlight: JoyDir?,
-    onKnobHold: () -> Unit = {},
-) {
-    var knobX by remember { mutableFloatStateOf(0f) }
-    var knobY by remember { mutableFloatStateOf(0f) }
-    val cell = 120.dp
-    val maxPull = 36.dp
-
-    Box(
-        modifier = Modifier
-            .size(cell)
-            .background(JoyBg, RoundedCornerShape(50))
-            .pointerInput(Unit) {
-                val maxPx = maxPull.toPx()
-                val threshold = 16.dp.toPx()
-                var totalX = 0f
-                var totalY = 0f
-                detectDragGestures(
-                    onDragStart = {
-                        totalX = 0f
-                        totalY = 0f
-                    },
-                    onDrag = { change, amount ->
-                        totalX += amount.x
-                        totalY += amount.y
-                        val len = sqrt(totalX * totalX + totalY * totalY)
-                        if (len > maxPx) {
-                            totalX = totalX * maxPx / len
-                            totalY = totalY * maxPx / len
-                        }
-                        knobX = totalX
-                        knobY = totalY
-                        change.consume()
-                    },
-                    onDragEnd = {
-                        val len = sqrt(totalX * totalX + totalY * totalY)
-                        val dir = dirFromOffset(totalX, totalY)
-                        knobX = 0f
-                        knobY = 0f
-                        if (dir != null && len >= threshold) {
-                            onDir(dir)
-                        }
-                    },
-                    onDragCancel = {
-                        knobX = 0f
-                        knobY = 0f
-                    },
-                )
-            }
-            .semantics { contentDescription = "Joystick — drag for direction, tap knob to reset" },
-        contentAlignment = Alignment.Center,
-    ) {
-        // direction ticks
-        val tickColor = Ink.copy(alpha = 0.35f)
-        listOf(
-            Offset(0f, -44f) to "↑",
-            Offset(44f, 0f) to "→",
-            Offset(0f, 44f) to "↓",
-            Offset(-44f, 0f) to "←",
-        ).forEach { (off, label) ->
-            Text(
-                text = label,
-                fontSize = 12.sp,
-                color = tickColor,
-                modifier = Modifier.offset { IntOffset(off.x.roundToInt(), off.y.roundToInt()) },
-            )
-        }
-        // highlight flash for current quality direction
-        if (highlight != null && highlight != JoyDir.C) {
-            val hx = when (highlight) {
-                JoyDir.NE, JoyDir.E, JoyDir.SE -> 34f
-                JoyDir.NW, JoyDir.W, JoyDir.SW -> -34f
-                else -> 0f
-            }
-            val hy = when (highlight) {
-                JoyDir.NW, JoyDir.N, JoyDir.NE -> -34f
-                JoyDir.SW, JoyDir.S, JoyDir.SE -> 34f
-                else -> 0f
-            }
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .offset { IntOffset(hx.dp.toPx().roundToInt(), hy.dp.toPx().roundToInt()) }
-                    .background(Color(0xFF5B7CFA), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "•",
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-        // knob
-        Box(
-            modifier = Modifier
-                .offset { IntOffset(knobX.roundToInt(), knobY.roundToInt()) }
-                .size(48.dp)
-                .background(Color(0xFF3A3A3A), CircleShape)
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onTap = { onDir(JoyDir.C) },
-                        onLongPress = { onKnobHold() },
-                    )
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(14.dp)
-                    .background(Cream, CircleShape),
-            )
-        }
-    }
-}
-
-@Composable
-private fun FnKey(
-    label: String,
-    value: String,
-    color: Color,
-    textColor: Color,
-    active: Boolean = false,
-    modifier: Modifier = Modifier,
-    onTap: () -> Unit,
-    onLongPress: () -> Unit,
-    onDown: () -> Unit = {},
-    onUp: () -> Unit = {},
-) {
-    Column(
-        modifier = modifier
-            .height(54.dp)
-            .background(color, RoundedCornerShape(10.dp))
-            .pointerInput(label) {
-                detectTapGestures(
-                    onPress = {
-                        onDown()
-                        try {
-                            tryAwaitRelease()
-                        } finally {
-                            onUp()
-                        }
-                    },
-                    onTap = { onTap() },
-                    onLongPress = { onLongPress() },
-                )
-            }
-            .semantics { contentDescription = "$label $value. Tap to change, hold for menu." }
-            .padding(horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = label,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = textColor.copy(alpha = 0.85f),
-            maxLines = 1,
-        )
-        Text(
-            text = if (active) "▾ $value" else value,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            color = textColor,
-            maxLines = 1,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-@Composable
-private fun PadButton(
-    degree: Int,
-    chord: String,
-    held: Boolean,
-    modifier: Modifier = Modifier,
-    onPress: () -> Unit,
-    onRelease: () -> Unit,
-) {
-    Box(
-        modifier = modifier
-            .fillMaxHeight()
-            .background(
-                color = if (held) Color(0xFFB8E0B8) else Cream,
-                shape = RoundedCornerShape(12.dp),
-            )
-            .pointerInput(degree) {
-                detectTapGestures(
-                    onPress = {
-                        onPress()
-                        try {
-                            tryAwaitRelease()
-                        } finally {
-                            onRelease()
-                        }
-                    },
-                )
-            }
-            .semantics { contentDescription = "Chord degree $degree, $chord" },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                modifier = Modifier
-                    .size(width = 36.dp, height = 24.dp)
-                    .background(CreamDark, RoundedCornerShape(6.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = degree.toString(),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Ink,
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = chord,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                color = Ink,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SpeakerGrill(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val rows = 7
-        val cols = 7
-        val dotR = 2.5.dp.toPx()
-        val gapX = size.width / cols
-        val gapY = size.height / rows
-        for (r in 0 until rows) {
-            for (c in 0 until cols) {
-                val dx = c - (cols - 1) / 2f
-                val dy = r - (rows - 1) / 2f
-                if (dx * dx + dy * dy > 9f) continue
-                drawCircle(
-                    color = Color(0xFF3A3A3A),
-                    radius = dotR,
-                    center = Offset(gapX / 2 + c * gapX, gapY / 2 + r * gapY),
-                )
-            }
-        }
-    }
-}

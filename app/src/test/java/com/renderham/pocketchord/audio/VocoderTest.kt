@@ -1,5 +1,6 @@
 package com.renderham.pocketchord.audio
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -103,5 +104,66 @@ class VocoderTest {
         val fresh = Vocoder()
         fresh.analyze(borderline)
         assertFalse("fresh gate must not open below open threshold", fresh.gateOpen)
+    }
+
+    @Test
+    fun configureChangesGateThreshold() {
+        val v = Vocoder()
+        val voice = sine(1000f, 0.04f, 1024) // rms ≈ 0.028 — over gate 31, under gate 127
+        v.configure(formantSemitones = 0, q = 1f, gateMidi = 127, attackMs = 2f, releaseMs = 25f)
+        repeat(4) { v.analyze(voice) }
+        assertFalse(v.gateOpen)
+        assertTrue(v.gainsCopy().all { it < 0.05f })
+        // Manual default gate (31) opens on the same voice
+        v.configure(formantSemitones = 0, q = 1f, gateMidi = 31, attackMs = 2f, releaseMs = 25f)
+        repeat(4) { v.analyze(voice) }
+        assertTrue(v.gateOpen)
+    }
+
+    @Test
+    fun configureFormantShiftMovesBandCenters() {
+        val base = Vocoder()
+        repeat(4) { base.analyze(sine(1000f, 0.4f, 1024)) }
+        val shifted = Vocoder()
+        shifted.configure(formantSemitones = 12, q = 1f, gateMidi = 31, attackMs = 2f, releaseMs = 25f)
+        repeat(4) { shifted.analyze(sine(1000f, 0.4f, 1024)) }
+        val a = base.gainsCopy()
+        val b = shifted.gainsCopy()
+        val peakA = a.indices.maxBy { a[it] }
+        val peakB = b.indices.maxBy { b[it] }
+        // 1 kHz sits at band 7 when centers start at 100 Hz; with ×2 centers
+        // it is captured by band 5 instead.
+        assertTrue("peak band moves: $peakA -> $peakB", peakB != peakA)
+        assertTrue("shifted still opens", b.max() > 0.4f)
+        // Shifted filter bank must stay finite (stable SVF range).
+        val buf = sine(1000f, 0.5f, 512)
+        shifted.process(buf)
+        assertTrue(buf.all { it == it })
+    }
+
+    @Test
+    fun configureClampsToManualRanges() {
+        val v = Vocoder()
+        v.configure(formantSemitones = 99, q = 0f, gateMidi = -1, attackMs = 0.1f, releaseMs = 500f)
+        assertEquals(2f, v.formantShift, 0f) // +12 st = ×2
+        assertEquals(0.5f, v.bandQ, 0f)
+        assertEquals(0.0001f, v.gateThreshold, 0f)
+        assertEquals(1f, v.attackCoef, 0f) // 0.5 ms → ~instant
+        assertEquals(0.11f, v.releaseCoef, 0.01f) // 200 ms → 1 − e^(−23.2/200)
+        // Clamped values must keep the filter finite (no NaN from 1/Q blow-up).
+        val buf = sine(1000f, 0.5f, 512)
+        v.process(buf)
+        assertTrue(buf.all { it == it }) // NaN check
+    }
+
+    @Test
+    fun defaultConfigure_matchesManualDefaults() {
+        val v = Vocoder()
+        v.configure(formantSemitones = 0, q = 1f, gateMidi = 31, attackMs = 2f, releaseMs = 25f)
+        assertEquals(1f, v.formantShift, 0f)
+        assertEquals(1f, v.bandQ, 0f)
+        assertEquals(Vocoder.GATE_RMS, v.gateThreshold, 1e-6f)
+        assertEquals(1f, v.attackCoef, 1e-4f) // 2 ms → 1 − e^(−23.2/2) ≈ 0.99999
+        assertEquals(0.6f, v.releaseCoef, 0.01f)
     }
 }

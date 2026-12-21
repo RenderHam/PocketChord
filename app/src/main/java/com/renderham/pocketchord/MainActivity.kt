@@ -15,6 +15,7 @@ import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -440,15 +441,13 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     }
 
     val activity = LocalContext.current as MainActivity
-    val micLauncher = remember {
-        activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            val action = pendingMicAction
-            pendingMicAction = null
-            if (granted) {
-                action?.invoke()
-            } else {
-                Toast.makeText(activity, "Microphone permission is required", Toast.LENGTH_SHORT).show()
-            }
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val action = pendingMicAction
+        pendingMicAction = null
+        if (granted) {
+            action?.invoke()
+        } else {
+            Toast.makeText(activity, "Microphone permission is required", Toast.LENGTH_SHORT).show()
         }
     }
 

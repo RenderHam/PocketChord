@@ -10,7 +10,6 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.midi.MidiManager
 import android.os.Bundle
-import android.os.SystemClock
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
@@ -21,8 +20,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -66,7 +63,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -75,7 +71,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -94,8 +89,6 @@ import com.renderham.pocketchord.audio.TapTempo
 import com.renderham.pocketchord.preset.PresetSnapshot
 import com.renderham.pocketchord.theory.ArpOrder
 import com.renderham.pocketchord.theory.ChordTheory
-import com.renderham.pocketchord.theory.HiroEvent
-import com.renderham.pocketchord.theory.HiroSong
 import com.renderham.pocketchord.theory.Quality
 import com.renderham.pocketchord.theory.Randomizer
 import com.renderham.pocketchord.theory.Scale
@@ -116,21 +109,8 @@ private val YellowBtn = Color(0xFFF0B90B)
 private val RedBtn = Color(0xFFE2574C)
 private val JoyBg = Color(0xFFD8D4CC)
 
-private const val LONG_PRESS_MS = 500L
-
 /** Set once per process so activity recreation cannot stack crash handlers. */
 private var crashClipboardArmed = false
-
-/** Chord Hiro hit windows (ms of offset from the ideal beat). */
-private const val HIT_PERFECT_MS = 60f
-private const val HIT_GREAT_MS = 120f
-private const val HIT_OK_MS = 200f
-
-/** Chord Hiro stages: level select → playing → results. */
-enum class HiroStage { SELECT, PLAY, RESULTS }
-
-/** User setup captured when a Hiro song starts, restored when it ends. */
-data class HiroSaved(val key: Int, val preset: Int, val bpm: Int, val scale: Scale, val quality: Quality)
 
 /** Top-level play modes (hardware Mode menu). */
 enum class PlayMode(val label: String) {
@@ -143,7 +123,6 @@ enum class PlayMode(val label: String) {
     SEQ("Seq"),
     DRUMS("Drums"),
     LOOPS("Loops"),
-    HIRO("HIRO"),
     MIC("MIC"),
 }
 
@@ -342,22 +321,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     var pendingMicAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val recData = remember { java.util.Collections.synchronizedList(mutableListOf<Float>()) }
     var recJob by remember { mutableStateOf<Job?>(null) }
-    /** Chord Hiro game state. */
-    var hiroStage by remember { mutableStateOf(HiroStage.SELECT) }
-    var hiroLevel by remember { mutableIntStateOf(0) }
-    var hiroPractice by remember { mutableStateOf(false) }
-    var hiroSpeed by remember { mutableFloatStateOf(100f) }
-    var hiroIndex by remember { mutableIntStateOf(0) }
-    var hiroStreak by remember { mutableIntStateOf(0) }
-    var hiroBest by remember { mutableIntStateOf(0) }
-    var hiroScore by remember { mutableStateOf(IntArray(4)) } // P, G, O, M
-    var hiroSongTime by remember { mutableFloatStateOf(0f) }
-    var hiroFeedback by remember { mutableStateOf<String?>(null) }
-    var hiroEvents by remember { mutableStateOf<List<HiroEvent>>(emptyList()) }
-    var hiroEventMs by remember { mutableStateOf(FloatArray(0)) }
-    var hiroSaved by remember { mutableStateOf<HiroSaved?>(null) }
-    var hiroExitProgress by remember { mutableFloatStateOf(0f) }
-    var hiroExitJob by remember { mutableStateOf<Job?>(null) }
     var arpOrder by remember {
         mutableStateOf(
             ArpOrder.entries[prefs.getInt("arpOrder", 0).coerceIn(0, ArpOrder.entries.size - 1)],
@@ -551,96 +514,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         }
     }
 
-    // —— Chord Hiro: rhythm game over authored progressions ——
-
-    fun hiroRestore() {
-        val s = hiroSaved ?: return
-        hiroSaved = null
-        keyIndex = s.key
-        presetIndex = s.preset
-        bpm = s.bpm
-        scale = s.scale
-        quality = s.quality
-        persist()
-    }
-
-    fun hiroExitCancel() {
-        hiroExitJob?.cancel()
-        hiroExitJob = null
-        hiroExitProgress = 0f
-    }
-
-    fun hiroToSelect() {
-        hiroExitCancel()
-        hiroStage = HiroStage.SELECT
-        hiroRestore()
-    }
-
-    fun hiroStart(level: Int) {
-        val idx = level.coerceIn(0, HiroSong.songs.size - 1)
-        val song = HiroSong.songs[idx]
-        if (hiroSaved == null) {
-            hiroSaved = HiroSaved(keyIndex, presetIndex, bpm, scale, quality)
-        }
-        hiroLevel = idx
-        keyIndex = song.key
-        presetIndex = song.preset
-        bpm = song.bpm
-        scale = Scale.MAJOR
-        quality = Quality.DEFAULT
-        hiroEvents = song.events
-        hiroEventMs = song.eventMs()
-        hiroIndex = 0
-        hiroStreak = 0
-        hiroScore = IntArray(4)
-        hiroFeedback = null
-        hiroSongTime = 0f
-        hiroSpeed = if (hiroPractice) 75f else 100f
-        hiroExitCancel()
-        hiroStage = HiroStage.PLAY
-        persist()
-    }
-
-    fun hiroCommit(label: String, bucket: Int) {
-        val s = hiroScore.copyOf()
-        s[bucket]++
-        hiroScore = s
-        if (bucket < 3) {
-            hiroStreak++
-            if (hiroStreak > hiroBest) hiroBest = hiroStreak
-        } else {
-            hiroStreak = 0
-        }
-        hiroFeedback = label
-        hiroIndex++
-        if (hiroIndex >= hiroEventMs.size) {
-            scope.launch {
-                delay(800)
-                if (hiroStage == HiroStage.PLAY) hiroStage = HiroStage.RESULTS
-            }
-        }
-    }
-
-    fun hiroJudge(degree: Int) {
-        if (hiroStage != HiroStage.PLAY) return
-        val idx = hiroIndex
-        if (idx >= hiroEventMs.size) return
-        val offset = hiroSongTime - hiroEventMs[idx]
-        if (offset < -HIT_OK_MS) return // too early — wait for the hit line
-        val ev = hiroEvents[idx]
-        val right = degree == ev.degree && (ev.quality == null || quality == ev.quality)
-        if (!right) {
-            hiroCommit("MISS", 3)
-        } else {
-            val a = abs(offset)
-            when {
-                a <= HIT_PERFECT_MS -> hiroCommit("PERFECT", 0)
-                a <= HIT_GREAT_MS -> hiroCommit("GREAT", 1)
-                else -> hiroCommit("OK", 2)
-            }
-        }
-    }
-
     fun applyKey(next: Int) {
         keyIndex = next
     }
@@ -777,7 +650,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
     fun stopAllAudio() {
         if (recording) stopMicRecording(commit = false)
-        if (hiroStage != HiroStage.SELECT) hiroToSelect()
         engine.sampler.noteOff()
         strumJob?.cancel()
         strumJob = null
@@ -926,15 +798,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             if (degree == 1) startMicRecording()
             return
         }
-        if (mode == PlayMode.HIRO) {
-            if (menu != Menu.NONE) {
-                haptic()
-                menu = Menu.NONE
-                return
-            }
-            if (hiroStage == HiroStage.PLAY && degree !in heldDegrees) hiroJudge(degree)
-            // fall through — the pads still play the chord you hit
-        }
         if (degree in heldDegrees) return
         haptic()
         if (menu != Menu.NONE) menu = Menu.NONE
@@ -961,61 +824,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             return
         }
         refreshVoicing()
-    }
-
-    fun hiroJoy(dir: JoyDir) {
-        when (hiroStage) {
-            HiroStage.SELECT -> when (dir) {
-                JoyDir.W -> hiroLevel = (hiroLevel + HiroSong.songs.size - 1) % HiroSong.songs.size
-                JoyDir.E -> hiroLevel = (hiroLevel + 1) % HiroSong.songs.size
-                JoyDir.S -> hiroPractice = !hiroPractice
-                JoyDir.C -> hiroStart(hiroLevel)
-                else -> Unit
-            }
-            HiroStage.PLAY -> when (dir) {
-                JoyDir.C -> Unit
-                JoyDir.N, JoyDir.S -> {
-                    // Speed belongs to practice — but a quality hit needs the stick.
-                    val needsQuality = hiroEvents.getOrNull(hiroIndex)?.quality != null
-                    if (hiroPractice && !needsQuality) {
-                        hiroSpeed = (hiroSpeed + if (dir == JoyDir.N) 5f else -5f)
-                            .coerceIn(50f, 100f)
-                    } else {
-                        quality = qualityForDir(dir, quality)
-                        persist()
-                        if (heldDegrees.isNotEmpty()) refreshVoicing()
-                    }
-                }
-                else -> {
-                    quality = qualityForDir(dir, quality)
-                    persist()
-                    if (heldDegrees.isNotEmpty()) refreshVoicing()
-                }
-            }
-            HiroStage.RESULTS -> if (dir == JoyDir.C) hiroStart((hiroLevel + 1) % HiroSong.songs.size)
-        }
-    }
-
-    fun hiroHoldStart() {
-        if (hiroStage == HiroStage.SELECT || hiroExitJob?.isActive == true) return
-        hiroExitProgress = 0f
-        hiroExitJob = scope.launch {
-            for (i in 1..20) {
-                delay(15) // ~0.3 s after the 0.5 s long-press → ~0.8 s total
-                hiroExitProgress = i / 20f
-            }
-            hiroExitJob = null
-            hiroExitProgress = 0f
-            hiroStage = HiroStage.SELECT
-            hiroRestore()
-        }
-    }
-
-    fun hiroHoldRelease() {
-        if (hiroExitJob?.isActive != true) return
-        hiroExitJob?.cancel()
-        hiroExitJob = null
-        hiroExitProgress = 0f
     }
 
     fun refreshHeldChord() {
@@ -1141,10 +949,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
     fun onJoy(dir: JoyDir) {
         haptic()
-        if (menu == Menu.NONE && mode == PlayMode.HIRO) {
-            hiroJoy(dir)
-            return
-        }
         when (menu) {
             Menu.KEY -> when (dir) {
                 JoyDir.W -> applyKey((keyIndex + 11) % 12)
@@ -1422,31 +1226,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         if (midiStatus == status) midiStatus = null
     }
 
-    // Chord Hiro clock: song time advances at the practice speed; auto-miss past the hit window.
-    LaunchedEffect(hiroStage, hiroLevel) {
-        if (hiroStage != HiroStage.PLAY) return@LaunchedEffect
-        var last = SystemClock.uptimeMillis()
-        while (true) {
-            delay(16)
-            val now = SystemClock.uptimeMillis()
-            if (menu == Menu.NONE) {
-                // clamp so a backgrounded/paused stretch can't fast-forward the song
-                hiroSongTime += (now - last).coerceAtMost(100L) * (hiroSpeed / 100f)
-                val idx = hiroIndex
-                if (idx < hiroEventMs.size && hiroSongTime > hiroEventMs[idx] + HIT_OK_MS) {
-                    hiroCommit("MISS", 3)
-                }
-            }
-            last = now
-        }
-    }
-    // PERFECT/GREAT/OK/MISS flash clears after 600 ms.
-    LaunchedEffect(hiroFeedback) {
-        if (hiroFeedback == null) return@LaunchedEffect
-        delay(600)
-        if (hiroFeedback != null) hiroFeedback = null
-    }
-
     DisposableEffect(engine) {
         engine.onFocusLoss = { stopAllAudio() }
         engine.noteMirror = { f, on -> if (midiOn) midiOut.send(f, on) }
@@ -1457,7 +1236,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         }
         activity.onPauseHook = {
             if (recording) stopMicRecording(commit = false)
-            if (hiroStage != HiroStage.SELECT) hiroToSelect()
             engine.setVocoder(false)
         }
         activity.onResumeHook = { if (vocoderOn) engine.setVocoder(true) }
@@ -1652,54 +1430,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                 fontFamily = FontFamily.Monospace,
                             )
                         }
-                        Menu.NONE -> if (mode == PlayMode.HIRO) {
-                            when (hiroStage) {
-                                HiroStage.SELECT -> Text(
-                                    text = HiroSong.songs[hiroLevel].name,
-                                    color = DisplayFg,
-                                    fontSize = 28.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                                HiroStage.PLAY -> Text(
-                                    text = hiroEvents.getOrNull(hiroIndex)?.let {
-                                        chordLabel(keyIndex, it.degree, it.quality ?: Quality.DEFAULT, scale)
-                                    } ?: "—",
-                                    color = DisplayFg,
-                                    fontSize = 28.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                                HiroStage.RESULTS -> Text(
-                                    text = "RESULTS",
-                                    color = DisplayFg,
-                                    fontSize = 28.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                            }
-                            Text(
-                                text = when (hiroStage) {
-                                    HiroStage.SELECT -> buildString {
-                                        append("L")
-                                        append(hiroLevel + 1)
-                                        append("/")
-                                        append(HiroSong.songs.size)
-                                        append(" ")
-                                        append(HiroSong.songs[hiroLevel].tier)
-                                        if (hiroPractice) append(" · P")
-                                    }
-                                    HiroStage.PLAY -> hiroFeedback ?: hiroEvents
-                                        .getOrNull(hiroIndex + 1)
-                                        ?.let { "→ " + chordLabel(keyIndex, it.degree, it.quality ?: Quality.DEFAULT, scale) }
-                                        ?: "—"
-                                    HiroStage.RESULTS -> "best streak $hiroBest"
-                                },
-                                color = DisplayFg.copy(alpha = 0.75f),
-                                fontSize = 13.sp,
-                                fontFamily = FontFamily.Monospace,
-                            )
-                        } else {
+                        Menu.NONE -> {
                             Text(
                                 text = ChordTheory.keyName(keyIndex),
                                 color = DisplayFg,
@@ -1730,18 +1461,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 Column(horizontalAlignment = Alignment.End) {
                     if (menu == Menu.NONE) {
                         Text(
-                            text = if (mode == PlayMode.HIRO && hiroStage == HiroStage.PLAY) {
-                                buildString {
-                                    append("L")
-                                    append(hiroLevel + 1)
-                                    append(" ")
-                                    append(HiroSong.songs[hiroLevel].tier)
-                                    append(" ")
-                                    append(hiroSpeed.toInt())
-                                    append("%")
-                                    if (hiroPractice) append(" P")
-                                }
-                            } else "${quality.name} · ${scale.label}",
+                            text = "${quality.name} · ${scale.label}",
                             color = DisplayFg,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
@@ -1749,13 +1469,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                         )
                         Text(
                             text = buildString {
-                                if (mode == PlayMode.HIRO && hiroExitProgress > 0f) {
-                                    append("EXIT GAME [")
-                                    val n = (hiroExitProgress * 10).toInt().coerceIn(0, 10)
-                                    repeat(10) { i -> append(if (i < n) "#" else "-") }
-                                    append("]")
-                                    return@buildString
-                                }
                                 append(mode.label)
                                 when (mode) {
                                     PlayMode.ARP -> {
@@ -1792,26 +1505,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                             append(recTick % 10)
                                         } else {
                                             append("hold1 rec")
-                                        }
-                                    }
-                                    PlayMode.HIRO -> when (hiroStage) {
-                                        HiroStage.SELECT -> append(" · L/R level · click = play")
-                                        HiroStage.PLAY -> {
-                                            append(" stk ")
-                                            append(hiroStreak)
-                                            append(" best ")
-                                            append(hiroBest)
-                                        }
-                                        HiroStage.RESULTS -> {
-                                            append(" P")
-                                            append(hiroScore[0])
-                                            append(" G")
-                                            append(hiroScore[1])
-                                            append(" O")
-                                            append(hiroScore[2])
-                                            append(" M")
-                                            append(hiroScore[3])
-                                            append(" · click = next")
                                         }
                                     }
                                     else -> Unit
@@ -2066,10 +1759,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             text = when (menu) {
                 Menu.NONE ->
                     when {
-                        mode == PlayMode.HIRO && hiroStage == HiroStage.PLAY ->
-                            "pads in time · U/D speed (P) · hold stick = exit"
-                        mode == PlayMode.HIRO ->
-                            "L/R level · click = play · down = practice"
                         mode == PlayMode.MIC -> "hold pad 1 = record (≤3s) · auto-tunes to C"
                         mode == PlayMode.ARP -> "drag stick = quality · tap knob = reset · hold knob = arp order"
                         else -> "drag stick = quality · knob tap = reset"
@@ -2117,13 +1806,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     persist()
                     refreshHeldChord()
                 }
-                if (menu == Menu.NONE && mode == PlayMode.HIRO) {
-                    haptic()
-                    hiroHoldStart()
-                }
-            },
-            onKnobRelease = {
-                if (menu == Menu.NONE && mode == PlayMode.HIRO) hiroHoldRelease()
             },
         )
 
@@ -2262,11 +1944,9 @@ private fun Joystick(
     onDir: (JoyDir) -> Unit,
     highlight: JoyDir?,
     onKnobHold: () -> Unit = {},
-    onKnobRelease: () -> Unit = {},
 ) {
     var knobX by remember { mutableFloatStateOf(0f) }
     var knobY by remember { mutableFloatStateOf(0f) }
-    val touchSlop = LocalViewConfiguration.current.touchSlop
     val cell = 120.dp
     val maxPull = 36.dp
 
@@ -2356,38 +2036,17 @@ private fun Joystick(
                 )
             }
         }
-        // knob — tap = click, hold ≥500 ms = hold (release cancels)
+        // knob
         Box(
             modifier = Modifier
                 .offset { IntOffset(knobX.roundToInt(), knobY.roundToInt()) }
                 .size(48.dp)
                 .background(Color(0xFF3A3A3A), CircleShape)
                 .pointerInput(Unit) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val downPos = down.position
-                        var held = false
-                        var cancelled = false
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id }
-                            if (change == null || !change.pressed) {
-                                if (!cancelled) {
-                                    if (held) onKnobRelease() else onDir(JoyDir.C)
-                                }
-                                break
-                            }
-                            val dist = (change.position - downPos).getDistance()
-                            if (dist > touchSlop && !held) {
-                                cancelled = true // drag territory — outer gesture owns it
-                                break
-                            }
-                            if (!held && change.uptimeMillis - down.uptimeMillis >= LONG_PRESS_MS) {
-                                held = true
-                                onKnobHold()
-                            }
-                        }
-                    }
+                    detectTapGestures(
+                        onTap = { onDir(JoyDir.C) },
+                        onLongPress = { onKnobHold() },
+                    )
                 },
             contentAlignment = Alignment.Center,
         ) {

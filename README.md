@@ -28,8 +28,8 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 | **Key** (grey) | **Tap** = next key · **hold** = key menu (stick ←/→ key, ↑/↓ octave) · **hold + stick click** = random all |
 | **Sound** (yellow) | **Tap** = next preset · **hold** = sound menu (stick ←/→ sound, **↑ = fx** Off/Delay/Chorus/Reverb/LPF/Dly+Cho/Flang/Trem/Drive, **↓ = envelope** TOUCH/PLUCK/SWELL/LONG/SHORT/SUSTAIN/KEYS — picking a shape clears any fine-tune) · **hold + stick click** = random sound |
 | **Mode** (red) | **Tap** = Play → Strum → Lead → Arp → Drone → Repeat → Seq → Drums → Loops → MIC · **hold** = mode menu (Arp ↑/↓ rate · Repeat ↑/↓ div · Seq ↑ play / ↓ clear · Drums ↑/↓ kit · Loops ↑/↓ genre) · **hold + stick click** = random pattern |
-| **Display** | Key, chord, quality, mode, fx, bpm · **tap = cycle inv** · **hold = reset inv** |
-| **Scale chips** | Maj · Min · Dor · Mix · Harm · Mel · Phr · Lyd · Loc · MPent · mPent · Blues (scroll) · **V.Lead** · **Glide** (cycles OFF/SHORT/MEDIUM/LONG) · **VOC** |
+| **Display** | Key, chord, quality, mode, fx, bpm · **tap = cycle inv** · **hold = reset inv** · **OSC chip = live scope** |
+| **Scale chips** | Maj · Min · Dor · Mix · Harm · Mel · Phr · Lyd · Loc · MPent · mPent · Blues (scroll) · **V.Lead** · **Glide** (cycles OFF/SHORT/MEDIUM/LONG) · **VOC** · **OSC** |
 | **Vol** | Master volume |
 | **⚙ gear** (top-right corner) | **Settings**: voice pool 8/4/2/1, glide level, bass OFF/ROOT/SLASH, strum speed, envelope fine-tune (attack/release ms on top of the named shape), vocoder formant/Q/gate/attack/release, output level HOT/LINE |
 | **TAP** | Tap 2–4 times to set BPM — **delay locks to quarter notes** |
@@ -42,6 +42,8 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 **Randomizers** (hold a menu's button + click the stick, dice splash follows): **Sound menu** = new preset/fx/envelope (key & tempo stay) · **Mode menu** = new seq pattern, arp order and arp rate (sound stays) · **Key menu** = the full slot-machine (sound, key, scale, tempo, patterns).
 
 **VOC** (chips row) toggles the 12-band vocoder — needs mic permission. Your voice is analyzed in real time and shapes the synth's spectrum; silence or breath closes the gate (output mutes). While it's on, chorus/flanger/delay/LPF are switched off and refuse to return (`FX LIMIT` flashes).
+
+**OSC** (chips row) turns the display into a live oscilloscope of the final output — synth, drums, FX and vocoder as you hear them, ~30 fps, with the chord name and mode overlaid. Menus and status flashes take over the screen as usual; tap the chip again for the normal display.
 
 **MIC** (Mic Sample mode): hold pad 1 to record up to 3 s from the mic (permission needed). The take is trimmed, peak-normalized and pitch-detected; when a pitch is found it's tuned to C, saved to app storage (survives restart) and the mode jumps to **Lead** — pads then play your sample at different pitches. No clear pitch shows `NO PITCH` and you stay in MIC to retry.
 

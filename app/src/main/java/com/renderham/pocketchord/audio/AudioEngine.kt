@@ -25,6 +25,12 @@ class AudioEngine(
     @Volatile var vocoderOn = false
         private set
 
+    /** Display oscilloscope: final-output ring, filled only while [scopeOn]. */
+    val scope = ScopeBuffer()
+
+    @Volatile
+    var scopeOn = false
+
     @Volatile private var lastVolume = 1f
     @Volatile private var lineOut = false
 
@@ -81,6 +87,7 @@ class AudioEngine(
                 } else {
                     fx.process(buf)
                 }
+                if (scopeOn) scope.write(buf)
                 t.write(buf, 0, buf.size, AudioTrack.WRITE_BLOCKING)
             }
         }

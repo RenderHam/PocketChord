@@ -37,7 +37,7 @@ class SettingsTest {
 
     @Test
     fun voiceOptionsMatchOscMenu() {
-        assertArrayEquals(arrayOf(8, 4, 2, 1), AppSettings.VOICES.toIntArray())
+        assertArrayEquals(intArrayOf(8, 4, 2, 1), AppSettings.VOICES.toIntArray())
         assertEquals(8, AppSettings().voice)
     }
 

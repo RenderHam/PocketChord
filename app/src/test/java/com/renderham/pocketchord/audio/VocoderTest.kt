@@ -1,5 +1,6 @@
 package com.renderham.pocketchord.audio
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
@@ -64,10 +65,43 @@ class VocoderTest {
     fun resetClearsEverything() {
         val v = Vocoder()
         repeat(4) { v.analyze(sine(1000f, 0.4f, 1024)) }
+        assertTrue(v.gateOpen)
         v.reset()
+        assertFalse(v.gateOpen)
         assertTrue(v.gainsCopy().all { it == 0f })
         val buf = sine(1000f, 0.5f, 512)
         v.process(buf)
         assertTrue(rms(buf) < 1e-3f)
+    }
+
+    @Test
+    fun bassFundamentalsSurviveTheBandRange() {
+        val v = Vocoder()
+        repeat(4) { v.analyze(sine(100f, 0.4f, 1024)) }
+        val buf = sine(100f, 0.5f, 2048)
+        v.process(buf)
+        assertTrue("rms=${rms(buf)}", rms(buf) > 0.3f)
+    }
+
+    @Test
+    fun loudVoiceKeepsSpectralShapeInsteadOfPinning() {
+        val v = Vocoder()
+        repeat(4) { v.analyze(sine(1000f, 0.4f, 1024)) }
+        val peak = v.gainsCopy().max()
+        assertTrue("peak=$peak", peak > 0.4f)
+        assertTrue("soft clip stays below 1, peak=$peak", peak < 0.99f)
+    }
+
+    @Test
+    fun gateHysteresisHoldsOpenAtBorderlineLevel() {
+        val v = Vocoder()
+        repeat(4) { v.analyze(sine(1000f, 0.4f, 1024)) }
+        assertTrue(v.gateOpen)
+        val borderline = sine(1000f, 0.012f * sqrt(2f), 1024)
+        v.analyze(borderline)
+        assertTrue("gate stays open above close threshold", v.gateOpen)
+        val fresh = Vocoder()
+        fresh.analyze(borderline)
+        assertFalse("fresh gate must not open below open threshold", fresh.gateOpen)
     }
 }

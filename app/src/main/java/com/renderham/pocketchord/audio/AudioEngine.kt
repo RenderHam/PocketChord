@@ -98,18 +98,19 @@ class AudioEngine(
      * Enable/disable the vocoder mic analyzer. Returns false (and leaves
      * the vocoder off) if the mic can't start — audio stays normal.
      */
-    fun setVocoder(on: Boolean) {
+    fun setVocoder(on: Boolean): Boolean {
         if (on) {
-            if (vocoderOn && mic.running) return
+            if (vocoderOn && mic.running) return true
             mic.stop()
             vocoder.reset()
             vocoderOn = mic.start { window, _ -> vocoder.analyze(window) }
-        } else {
-            if (!vocoderOn && !mic.running) return
-            vocoderOn = false
-            mic.stop()
-            vocoder.reset()
+            return vocoderOn
         }
+        if (!vocoderOn && !mic.running) return true
+        vocoderOn = false
+        mic.stop()
+        vocoder.reset()
+        return true
     }
 
     /** Mic capture for the sampler; restores the vocoder analyzer afterwards. */
@@ -168,8 +169,8 @@ class AudioEngine(
     companion object {
         const val A4 = 440f
 
-        /** Manual: vocoder on switches chorus/flanger/delay/HP-LP off. */
-        private val VOCODER_BYPASS = setOf(
+        /** Manual: vocoder on switches chorus, flanger, delay and the LPF off. */
+        val VOCODER_BYPASS = setOf(
             FxType.DELAY,
             FxType.CHORUS,
             FxType.LPF,

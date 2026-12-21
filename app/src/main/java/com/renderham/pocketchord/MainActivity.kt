@@ -313,6 +313,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     /** MIDI out: chip state, flash status, and whether the user wanted it at boot. */
     var midiOn by remember { mutableStateOf(false) }
     var midiStatus by remember { mutableStateOf<String?>(null) }
+    var fxStatus by remember { mutableStateOf<String?>(null) }
     val midiWanted = remember { prefs.getBoolean("midi", false) }
     /** Mic Sample recording state (MIC mode, hold pad 1). */
     var recording by remember { mutableStateOf(false) }
@@ -425,6 +426,24 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         }
     }
 
+    fun applyVocoderFxPolicy() {
+        if (fxType in AudioEngine.VOCODER_BYPASS) {
+            fxType = FxType.OFF
+            fxStatus = "FX LIMIT"
+            persist()
+        }
+    }
+
+    fun setFxLimited(type: FxType, flash: Boolean = true): Boolean {
+        if (vocoderOn && type in AudioEngine.VOCODER_BYPASS) {
+            if (flash) fxStatus = "FX LIMIT"
+            return false
+        }
+        fxType = type
+        persist()
+        return true
+    }
+
     fun toggleVocoder() {
         haptic()
         if (vocoderOn) {
@@ -433,8 +452,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             persist()
         } else {
             withMicPermission {
-                vocoderOn = true
-                engine.setVocoder(true)
+                vocoderOn = engine.setVocoder(true)
+                if (vocoderOn) applyVocoderFxPolicy()
                 persist()
             }
         }
@@ -832,7 +851,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
     fun rollSound() {
         presetIndex = Randomizer.presetIndex()
-        fxType = Randomizer.fx()
+        setFxLimited(Randomizer.fx(), flash = false)
         envPreset = Randomizer.envelope()
     }
 
@@ -902,7 +921,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         runCatching { scale = Scale.valueOf(s.scale) }
         inversion = s.inversion.coerceIn(0, 3)
         presetIndex = s.preset.coerceIn(0, Preset.FACTORY.size - 1)
-        runCatching { fxType = FxType.valueOf(s.fx) }
+        runCatching { setFxLimited(FxType.valueOf(s.fx), flash = false) }
         runCatching { envPreset = EnvelopePreset.valueOf(s.env) }
         glideOn = s.glide
         voiceLead = s.vlead
@@ -969,8 +988,22 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 }
                 JoyDir.N -> {
                     val vals = FxType.entries
-                    fxType = vals[(fxType.ordinal + 1) % vals.size]
-                    persist()
+                    val start = fxType.ordinal
+                    var i = start
+                    var skipped = false
+                    while (true) {
+                        i = (i + 1) % vals.size
+                        val t = vals[i]
+                        if (vocoderOn && t in AudioEngine.VOCODER_BYPASS) {
+                            skipped = true
+                        } else {
+                            fxType = t
+                            persist()
+                            break
+                        }
+                        if (i == start) break
+                    }
+                    if (skipped) fxStatus = "FX LIMIT"
                 }
                 JoyDir.S -> {
                     val vals = EnvelopePreset.entries
@@ -1194,10 +1227,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 activity,
                 Manifest.permission.RECORD_AUDIO,
             ) == PackageManager.PERMISSION_GRANTED
-            if (granted) engine.setVocoder(true) else {
-                vocoderOn = false
-                persist()
-            }
+            vocoderOn = granted && engine.setVocoder(true)
+            if (vocoderOn) applyVocoderFxPolicy()
+            persist()
         }
     }
 
@@ -1225,6 +1257,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         delay(2_000)
         if (midiStatus == status) midiStatus = null
     }
+    LaunchedEffect(fxStatus) {
+        val status = fxStatus ?: return@LaunchedEffect
+        delay(2_000)
+        if (fxStatus == status) fxStatus = null
+    }
 
     DisposableEffect(engine) {
         engine.onFocusLoss = { stopAllAudio() }
@@ -1238,7 +1275,12 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             if (recording) stopMicRecording(commit = false)
             engine.setVocoder(false)
         }
-        activity.onResumeHook = { if (vocoderOn) engine.setVocoder(true) }
+        activity.onResumeHook = {
+            if (vocoderOn && !engine.setVocoder(true)) {
+                vocoderOn = false
+                persist()
+            }
+        }
         onDispose {
             engine.onFocusLoss = null
             engine.noteMirror = null
@@ -1516,6 +1558,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                 if (midiStatus != null) {
                                     append(" ")
                                     append(midiStatus)
+                                }
+                                if (fxStatus != null) {
+                                    append(" ")
+                                    append(fxStatus)
                                 }
                                 append(" · ")
                                 append(ChordTheory.inversionName(inversion))

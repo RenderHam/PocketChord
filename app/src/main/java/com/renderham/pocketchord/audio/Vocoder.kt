@@ -2,6 +2,7 @@ package com.renderham.pocketchord.audio
 
 import java.util.Arrays
 import kotlin.math.PI
+import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -26,10 +27,14 @@ class Vocoder(private val sampleRate: Int = 44_100) {
     private val gainLock = Any()
     private val gains = FloatArray(bandCount)
 
+    @Volatile
+    var gateOpen: Boolean = false
+        private set
+
     private var scratch = FloatArray(0)
 
     init {
-        val lo = 250.0
+        val lo = 100.0
         val ratio = Math.pow(4000.0 / lo, 1.0 / (bandCount - 1))
         var freq = lo
         for (b in 0 until bandCount) {
@@ -49,8 +54,8 @@ class Vocoder(private val sampleRate: Int = 44_100) {
         var level = 0f
         for (s in samples) level += s * s
         level = sqrt(level / n)
-        val gateOpen = level >= GATE_RMS
         synchronized(gainLock) {
+            gateOpen = if (gateOpen) level >= GATE_RMS * GATE_CLOSE_RATIO else level >= GATE_RMS
             for (b in 0 until bandCount) {
                 var sumSq = 0f
                 var low = aLow[b]
@@ -66,7 +71,7 @@ class Vocoder(private val sampleRate: Int = 44_100) {
                 aLow[b] = low
                 aBand[b] = band
                 val rms = sqrt(sumSq / n)
-                val target = if (gateOpen) (rms * MAKEUP).coerceIn(0f, 1f) else 0f
+                val target = if (gateOpen) 1f - exp(-rms * MAKEUP) else 0f
                 val coef = if (target > gains[b]) ATTACK else RELEASE
                 gains[b] += (target - gains[b]) * coef
             }
@@ -77,31 +82,35 @@ class Vocoder(private val sampleRate: Int = 44_100) {
     fun process(buf: FloatArray) {
         if (scratch.size < buf.size) scratch = FloatArray(buf.size)
         buf.copyInto(scratch, 0, 0, buf.size)
-        val g = gainsCopy()
-        for (b in 0 until bandCount) {
-            val gain = g[b]
-            var low = sLow[b]
-            var band = sBand[b]
-            val fb = f[b]
-            val q = q1[b]
-            for (i in buf.indices) {
-                low += fb * band
-                val high = scratch[i] - low - q * band
-                band += fb * high
-                if (b == 0) buf[i] = band * gain else buf[i] += band * gain
+        synchronized(gainLock) {
+            for (b in 0 until bandCount) {
+                val gain = gains[b]
+                var low = sLow[b]
+                var band = sBand[b]
+                val fb = f[b]
+                val q = q1[b]
+                for (i in buf.indices) {
+                    low += fb * band
+                    val high = scratch[i] - low - q * band
+                    band += fb * high
+                    if (b == 0) buf[i] = band * gain else buf[i] += band * gain
+                }
+                sLow[b] = low
+                sBand[b] = band
             }
-            sLow[b] = low
-            sBand[b] = band
         }
     }
 
     /** Clear gains + filter memory (vocoder off, or mic went silent). */
     fun reset() {
-        synchronized(gainLock) { Arrays.fill(gains, 0f) }
-        Arrays.fill(aLow, 0f)
-        Arrays.fill(aBand, 0f)
-        Arrays.fill(sLow, 0f)
-        Arrays.fill(sBand, 0f)
+        synchronized(gainLock) {
+            Arrays.fill(gains, 0f)
+            Arrays.fill(aLow, 0f)
+            Arrays.fill(aBand, 0f)
+            Arrays.fill(sLow, 0f)
+            Arrays.fill(sBand, 0f)
+            gateOpen = false
+        }
     }
 
     companion object {
@@ -110,6 +119,9 @@ class Vocoder(private val sampleRate: Int = 44_100) {
 
         /** Mic RMS below this = hiss/breath → gate closes, output mutes. */
         const val GATE_RMS = 0.015f
+
+        /** Hysteresis: once open, gate stays open until level drops below this ratio. */
+        const val GATE_CLOSE_RATIO = 0.66f
 
         const val MAKEUP = 4f
         const val ATTACK = 0.9f

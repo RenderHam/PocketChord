@@ -97,7 +97,7 @@ class AudioEngine(
                     }
                     if (vocoderOn) {
                         vocoder.process(bufL)
-                        bufR.set(bufL) // the talk-box stays mono
+                        bufL.copyInto(bufR) // the talk-box stays mono
                     }
                     if (!vocoderOn || fx.type !in VOCODER_BYPASS) {
                         fx.process(bufL)

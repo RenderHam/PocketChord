@@ -15,6 +15,8 @@ class AudioEngine(
 ) {
     private val synth = SynthCore(sampleRate, maxVoices)
     val fx = FxProcessor(sampleRate)
+    /** Right-channel FX twin — same type/delay as [fx], fed only in stereo mode. */
+    private val fxR = FxProcessor(sampleRate)
     private val drums = DrumSynth(sampleRate)
     val vocoder = Vocoder(sampleRate)
     val mic = MicCapture(sampleRate)
@@ -24,6 +26,10 @@ class AudioEngine(
     @Volatile private var running = false
     @Volatile var vocoderOn = false
         private set
+
+    /** Manual Stereo setting: detuned right channel, interleaved stereo out. */
+    @Volatile
+    var stereoOn = false
 
     /** Display oscilloscope: final-output ring, filled only while [scopeOn]. */
     val scope = ScopeBuffer()
@@ -51,7 +57,7 @@ class AudioEngine(
         if (running) return
         val minBuf = AudioTrack.getMinBufferSize(
             sampleRate,
-            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.CHANNEL_OUT_STEREO,
             AudioFormat.ENCODING_PCM_FLOAT,
         )
         val t = AudioTrack.Builder()
@@ -65,10 +71,10 @@ class AudioEngine(
                 AudioFormat.Builder()
                     .setSampleRate(sampleRate)
                     .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
                     .build(),
             )
-            .setBufferSizeInBytes((minBuf * 2).coerceAtLeast(sampleRate / 5 * 4))
+            .setBufferSizeInBytes((minBuf * 2).coerceAtLeast(sampleRate / 5 * 8))
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
         track = t
@@ -76,19 +82,50 @@ class AudioEngine(
         applyVolume()
         t.play()
         renderThread = thread(name = "pocket-chord-audio") {
-            val buf = FloatArray(sampleRate / 20) // 50 ms
+            val bufL = FloatArray(sampleRate / 20) // 50 ms
+            val bufR = FloatArray(bufL.size)
+            val tmp = FloatArray(bufL.size) // mono sources (sampler/drums)
+            val inter = FloatArray(bufL.size * 2)
             while (running) {
-                synth.render(buf)
-                sampler.render(buf)
-                drums.mixInto(buf)
-                if (vocoderOn) {
-                    vocoder.process(buf)
-                    if (fx.type !in VOCODER_BYPASS) fx.process(buf)
+                if (stereoOn) {
+                    synth.renderStereo(bufL, bufR)
+                    sampler.render(tmp)
+                    drums.mixInto(tmp)
+                    for (i in bufL.indices) {
+                        bufL[i] += tmp[i]
+                        bufR[i] += tmp[i]
+                    }
+                    if (vocoderOn) {
+                        vocoder.process(bufL)
+                        bufR.set(bufL) // the talk-box stays mono
+                    }
+                    if (!vocoderOn || fx.type !in VOCODER_BYPASS) {
+                        fx.process(bufL)
+                        fxR.process(bufR)
+                    }
+                    var j = 0
+                    for (i in bufL.indices) {
+                        inter[j++] = bufL[i]
+                        inter[j++] = bufR[i]
+                    }
                 } else {
-                    fx.process(buf)
+                    synth.render(bufL)
+                    sampler.render(bufL)
+                    drums.mixInto(bufL)
+                    if (vocoderOn) {
+                        vocoder.process(bufL)
+                        if (fx.type !in VOCODER_BYPASS) fx.process(bufL)
+                    } else {
+                        fx.process(bufL)
+                    }
+                    var j = 0
+                    for (i in bufL.indices) {
+                        inter[j++] = bufL[i]
+                        inter[j++] = bufL[i]
+                    }
                 }
-                if (scopeOn) scope.write(buf)
-                t.write(buf, 0, buf.size, AudioTrack.WRITE_BLOCKING)
+                if (scopeOn) scope.write(bufL)
+                t.write(inter, 0, inter.size, AudioTrack.WRITE_BLOCKING)
             }
         }
     }
@@ -162,6 +199,14 @@ class AudioEngine(
     fun setFx(type: FxType) {
         fx.type = type
         fx.reset()
+        fxR.type = type
+        fxR.reset()
+    }
+
+    /** Delay time for both channels (tap tempo / BPM sync). */
+    fun setDelayMs(ms: Float) {
+        fx.delay.timeMs = ms
+        fxR.delay.timeMs = ms
     }
 
     fun setEnvelope(preset: EnvelopePreset) {

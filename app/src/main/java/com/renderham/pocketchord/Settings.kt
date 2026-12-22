@@ -77,6 +77,7 @@ data class AppSettings(
     val bass: BassMode = BassMode.OFF,
     val outLine: Boolean = false,
     val midiIn: Boolean = false,
+    val stereo: Boolean = false,
     val strumMs: Int = 45,
     val envAttackMs: Float? = null,
     val envReleaseMs: Float? = null,
@@ -94,6 +95,7 @@ data class AppSettings(
             .putString("set_bass", bass.name)
             .putBoolean("set_out", outLine)
             .putBoolean("set_midiin", midiIn)
+            .putBoolean("set_stereo", stereo)
             .putInt("set_strum", strumMs)
             .putFloat("set_atk", envAttackMs ?: -1f)
             .putFloat("set_rel", envReleaseMs ?: -1f)
@@ -125,6 +127,7 @@ data class AppSettings(
                     .getOrDefault(BassMode.OFF),
                 outLine = prefs.getBoolean("set_out", false),
                 midiIn = prefs.getBoolean("set_midiin", false),
+                stereo = prefs.getBoolean("set_stereo", false),
                 strumMs = prefs.getInt("set_strum", 45).coerceIn(15, 150),
                 envAttackMs = prefs.getFloat("set_atk", -1f).takeIf { it > 0f }
                     ?.coerceIn(0.1f, 5000f),
@@ -208,6 +211,9 @@ internal fun SettingsScreen(
         }
         CycleRow("MIDI IN", if (settings.midiIn) "ON" else "OFF") {
             onChange(settings.copy(midiIn = !settings.midiIn))
+        }
+        CycleRow("STEREO", if (settings.stereo) "ON" else "OFF") {
+            onChange(settings.copy(stereo = !settings.stereo))
         }
         SliderRow(
             label = "STRUM",

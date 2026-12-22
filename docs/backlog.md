@@ -35,7 +35,7 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~ADSR presets: TOUCH, PLUCK, SWELL, LONG, SHORT, SUSTAIN~~ done (Phase 16: Sound ↓)
 - ~~LFO pitch/filter~~ done (Phase 14: pitch LFO via preset; filter LFO still open)
 - ~~glide (portamento)~~ done (Phase 16: Glide chip)
-- Voicing spread / stereo unison
+- ~~Voicing spread / stereo unison~~ done (Phase 33: STEREO setting, right-channel detune)
 - FM (Wurli/Piano), sample playback, hybrid engine
 
 ## Effects
@@ -54,7 +54,7 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Preset slots P1–P4 (full snapshots)~~ done (Phase 25: Sound+Mode combo, confirm flow, 17-field snapshots)
 - Companion app (WAV import, arpeggio grids, text-to-patch)
 - ~~OSC View~~ done (Phase 32: OSC chip, live output scope on the OLED)
-- Stereo spread / stereo unison
+- ~~Stereo spread / stereo unison~~ done (Phase 33: STEREO setting, detuned right channel)
 - ~~MIDI In (controller → chords)~~ done (Phase 33: settings gate, velocity, sustain, drum map)
 - ~~Vocoder noise floor parameter~~ done (Phase 33: NOISE slider + adaptive room gate)
 - ~~Factory reset (clear all prefs)~~ done (Phase 33: two-tap erase in Settings)

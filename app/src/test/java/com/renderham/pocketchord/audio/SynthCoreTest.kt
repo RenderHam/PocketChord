@@ -414,4 +414,58 @@ class SynthCoreTest {
         synth.render(FloatArray(1200)) // past 1000 ms release → idle
         assertEquals(0, synth.activeVoices())
     }
+
+    @Test
+    fun stereoSpreadDetunesTheRightChannel() {
+        val synth = SynthCore()
+        synth.noteOn(440f)
+        val l = FloatArray(4096)
+        val r = FloatArray(4096)
+        synth.renderStereo(l, r)
+        val peakL = l.maxOf { abs(it) }
+        val peakR = r.maxOf { abs(it) }
+        assertTrue("peakL=$peakL", peakL > 0.1f)
+        assertTrue("peakR=$peakR", peakR > 0.1f)
+        // Detuned right: the pair diverges sample-for-sample after warm-up.
+        val diff = (512 until l.size).count { abs(l[it] - r[it]) > 1e-4f }
+        assertTrue("channels must differ, diff=$diff", diff > 1000)
+    }
+
+    @Test
+    fun stereoLeftChannelMatchesMonoRender() {
+        fun renderPair(): Pair<FloatArray, FloatArray> {
+            val a = SynthCore()
+            a.noteOn(440f)
+            val mono = FloatArray(2048)
+            a.render(mono)
+
+            val b = SynthCore()
+            b.noteOn(440f)
+            val left = FloatArray(2048)
+            val right = FloatArray(2048)
+            b.renderStereo(left, right)
+            return mono to left
+        }
+        val (mono, left) = renderPair()
+        for (i in mono.indices) {
+            assertEquals("sample $i", mono[i], left[i], 1e-7f)
+        }
+    }
+
+    @Test
+    fun velocityScalesTheVoiceLevel() {
+        fun rmsWith(velocity: Float): Float {
+            val synth = SynthCore()
+            synth.noteOn(440f, velocity)
+            val buf = FloatArray(4096)
+            synth.render(buf)
+            var sum = 0f
+            for (s in buf) sum += s * s
+            return kotlin.math.sqrt(sum / buf.size)
+        }
+        val full = rmsWith(1f)
+        val soft = rmsWith(0.3f)
+        assertTrue("full=$full", full > 0.01f)
+        assertTrue("soft=$soft full=$full", soft < full * 0.5f)
+    }
 }

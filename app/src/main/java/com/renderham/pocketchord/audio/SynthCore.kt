@@ -17,7 +17,12 @@ class SynthCore(
         val osc1: Oscillator,
         val osc2: Oscillator,
         val env: AdsrEnvelope,
+        coreSampleRate: Int,
     ) {
+        // Right-channel pair — always advanced so stereo can engage mid-note
+        // without a phase jump; only rendered when the engine runs stereo.
+        val osc1R = Oscillator(coreSampleRate)
+        val osc2R = Oscillator(coreSampleRate)
         var active = false
         var frequency = 0f
         var currentFrequency = 0f
@@ -26,7 +31,7 @@ class SynthCore(
     }
 
     private val voices = Array(maxVoices) {
-        Voice(Oscillator(sampleRate), Oscillator(sampleRate), AdsrEnvelope(sampleRate))
+        Voice(Oscillator(sampleRate), Oscillator(sampleRate), AdsrEnvelope(sampleRate), sampleRate)
     }
     private var ageCounter = 0L
 
@@ -36,6 +41,7 @@ class SynthCore(
     /** Max sample-to-sample jump on the master bus — softens clicks/bursts. */
     private val maxSlew = 0.12f
     private var prevOut = 0f
+    private var prevOutR = 0f
 
     private var lfoPhase = 0f
 
@@ -81,6 +87,8 @@ class SynthCore(
     private fun applyPreset(v: Voice) {
         v.osc1.waveform = preset.waveform
         v.osc2.waveform = preset.waveform
+        v.osc1R.waveform = preset.waveform
+        v.osc2R.waveform = preset.waveform
         val e = envelopeOverride
         if (e != null) {
             v.env.attack = e.attack
@@ -112,6 +120,10 @@ class SynthCore(
         val detune = 2f.pow(preset.osc2DetuneCents / 1200f)
         v.osc1.frequency = v.currentFrequency
         v.osc2.frequency = v.currentFrequency * detune
+        // Manual stereo: right side rides slightly sharp of center — the left
+        // (and mono) path keeps the exact base frequency.
+        v.osc1R.frequency = v.currentFrequency * (1f + STEREO_DETUNE)
+        v.osc2R.frequency = v.currentFrequency * detune * (1f + STEREO_DETUNE)
     }
 
     /** Number of currently sounding (non-idle) voices. For tests. */
@@ -137,6 +149,8 @@ class SynthCore(
             // Fresh start: silence first, then ramp — avoids stepping a loud old level.
             v.osc1.reset()
             v.osc2.reset()
+            v.osc1R.reset()
+            v.osc2R.reset()
             v.env.noteOnFromZero()
         } else {
             // Same note retriggered while still sounding — keep level, no click.
@@ -159,8 +173,14 @@ class SynthCore(
      * Fills [buffer] with mixed mono output in -1..1.
      * Soft-clip (tanh) instead of hard clip so stacked chords don't crunch.
      */
-    fun render(buffer: FloatArray) {
-        buffer.fill(0f)
+    fun render(buffer: FloatArray) = renderCore(buffer, null)
+
+    /** Stereo pair: identical voice mix, right channel detuned (STEREO_DETUNE). */
+    fun renderStereo(outL: FloatArray, outR: FloatArray) = renderCore(outL, outR)
+
+    private fun renderCore(outL: FloatArray, outR: FloatArray?) {
+        outL.fill(0f)
+        outR?.fill(0f)
         val mix = preset.osc2Mix.coerceIn(0f, 1f)
         val depthCents = preset.lfoDepthCents
         val lfoHz = preset.lfoRateHz
@@ -171,7 +191,7 @@ class SynthCore(
             1f
         }
 
-        for (i in buffer.indices) {
+        for (i in outL.indices) {
             // Shared pitch LFO (sine, -1..1)
             val lfo = sin(lfoPhase * 2.0 * PI).toFloat()
             lfoPhase += lfoInc
@@ -183,6 +203,7 @@ class SynthCore(
             }
 
             var sample = 0f
+            var sampleR = 0f
             for (v in voices) {
                 if (!v.active) continue
                 if (v.env.isIdle()) {
@@ -208,19 +229,36 @@ class SynthCore(
                     val detune = 2f.pow(preset.osc2DetuneCents / 1200f)
                     v.osc1.frequency = v.currentFrequency * pitchMod
                     v.osc2.frequency = v.currentFrequency * detune * pitchMod
+                    v.osc1R.frequency = v.currentFrequency * pitchMod * (1f + STEREO_DETUNE)
+                    v.osc2R.frequency = v.currentFrequency * detune * pitchMod * (1f + STEREO_DETUNE)
                 }
                 var voice = v.osc1.next()
+                var voiceR = v.osc1R.next()
                 if (mix > 0f) {
                     voice += v.osc2.next() * mix
                     voice /= (1f + mix)
+                    voiceR += v.osc2R.next() * mix
+                    voiceR /= (1f + mix)
                 }
                 sample += voice * env * voiceGain * v.velocity
+                sampleR += voiceR * env * voiceGain * v.velocity
             }
-            buffer[i] = tanh(sample)
+            outL[i] = tanh(sample)
             // Slew-limit the master so stacked note-ons cannot step into a burst.
-            val d = buffer[i] - prevOut
-            buffer[i] = prevOut + d.coerceIn(-maxSlew, maxSlew)
-            prevOut = buffer[i]
+            val d = outL[i] - prevOut
+            outL[i] = prevOut + d.coerceIn(-maxSlew, maxSlew)
+            prevOut = outL[i]
+            if (outR != null) {
+                outR[i] = tanh(sampleR)
+                val dr = outR[i] - prevOutR
+                outR[i] = prevOutR + dr.coerceIn(-maxSlew, maxSlew)
+                prevOutR = outR[i]
+            }
         }
+    }
+
+    companion object {
+        /** Stereo spread: right oscillators ride this much sharp of center (~5 cents). */
+        const val STEREO_DETUNE = 0.003f
     }
 }

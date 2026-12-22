@@ -144,6 +144,10 @@ class MainActivity : ComponentActivity() {
     var onPauseHook: (() -> Unit)? = null
     var onResumeHook: (() -> Unit)? = null
 
+    /** True between onResume and onPause — gates background MIDI note-ons. */
+    @Volatile
+    var isForeground = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         armCrashClipboard()
         super.onCreate(savedInstanceState)
@@ -205,6 +209,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        isForeground = false
         onPauseHook?.invoke()
         engine?.allNotesOff()
         super.onPause()
@@ -212,6 +217,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        isForeground = true
         onResumeHook?.invoke()
     }
 
@@ -478,7 +484,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         MidiInParser(
             onNote = { note, vel ->
                 // Ignore keys pressed while backgrounded (notes stop on pause).
-                if (activity.isResumed) {
+                if (activity.isForeground) {
                     if (mode == PlayMode.DRUMS) {
                         drumVoiceForMidiNote(note)?.let { engine.drumHit(it, drumKit, vel / 127f) }
                     } else {
@@ -585,7 +591,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         val b = TapTempo.bpm(tapStamps)
         if (b != null) {
             bpm = b
-            engine.fx.delay.timeMs = TapTempo.quarterNoteMs(b)
+            engine.setDelayMs(TapTempo.quarterNoteMs(b))
             persist()
         }
     }
@@ -1259,6 +1265,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             settings.envAttackMs?.let { it / 1000f },
             settings.envReleaseMs?.let { it / 1000f },
         )
+        engine.stereoOn = settings.stereo
         engine.vocoder.configure(
             settings.formantSt,
             settings.bandQ,
@@ -1268,7 +1275,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             settings.noiseLevel,
         )
         if (bpm > 0) {
-            engine.fx.delay.timeMs = TapTempo.quarterNoteMs(bpm)
+            engine.setDelayMs(TapTempo.quarterNoteMs(bpm))
         }
     }
 

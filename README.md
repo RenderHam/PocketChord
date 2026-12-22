@@ -31,7 +31,7 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 | **Display** | Key, chord, quality, mode, fx, bpm · **tap = cycle inv** · **hold = reset inv** · **OSC chip = live scope** |
 | **Scale chips** | Maj · Min · Dor · Mix · Harm · Mel · Phr · Lyd · Loc · MPent · mPent · Blues (scroll) · **V.Lead** · **Glide** (cycles OFF/SHORT/MEDIUM/LONG) · **VOC** · **OSC** |
 | **Vol** | Master volume |
-| **⚙ gear** (top-right corner) | **Settings**: voice pool 8/4/2/1, glide level, bass OFF/ROOT/SLASH, strum speed, envelope fine-tune wheels (attack/release 0.1–5000 ms on top of the named shape), vocoder formant/Q/gate/noise/attack/release, output level HOT/LINE, two-tap **factory reset** |
+| **⚙ gear** (top-right corner) | **Settings**: voice pool 8/4/2/1, glide level, bass OFF/ROOT/SLASH, strum speed, MIDI In gate, stereo spread (ON = detuned right channel, OFF = mono), envelope fine-tune wheels (attack/release 0.1–5000 ms on top of the named shape), vocoder formant/Q/gate/noise/attack/release, output level HOT/LINE, two-tap **factory reset** |
 | **TAP** | Tap 2–4 times to set BPM — **delay locks to quarter notes** |
 | **Sound + Mode** | **Press together** = preset menu: stick ←/→ picks **P1–P4**, ↑ = save, ↓ = load (confirm with ↑ yes / ↓ no); `*` = saved, auto-closes after 5 s · a chord press also closes it |
 

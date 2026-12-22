@@ -2,7 +2,7 @@
 
 Android software version of the [HiChord](https://hichord.shop/) chord synthesizer: press a pad, hear a perfect chord.
 
-**Status: v0.2.0 + Phase 29 (MIDI out)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
+**Status: v0.5.0 + Phase 34a (Looper core)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
 
 ## Install
 
@@ -29,7 +29,7 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 | **Sound** (yellow) | **Tap** = next preset · **hold** = sound menu (stick ←/→ sound, **↑ = fx** Off/Delay/Chorus/Reverb/LPF/Dly+Cho/Flang/Trem/Drive, **↓ = envelope** TOUCH/PLUCK/SWELL/LONG/SHORT/SUSTAIN/KEYS — picking a shape clears any fine-tune) · **hold + stick click** = random sound |
 | **Mode** (red) | **Tap** = Play → Strum → Lead → Arp → Drone → Repeat → Seq → Drums → Loops → MIC · **hold** = mode menu (Arp ↑/↓ rate · Repeat ↑/↓ div · Seq ↑ play / ↓ clear · Drums ↑/↓ kit · Loops ↑/↓ genre) · **hold + stick click** = random pattern |
 | **Display** | Key, chord, quality, mode, fx, bpm · **tap = cycle inv** · **hold = reset inv** · **OSC chip = live scope** |
-| **Scale chips** | Maj · Min · Dor · Mix · Harm · Mel · Phr · Lyd · Loc · MPent · mPent · Blues (scroll) · **V.Lead** · **Glide** (cycles OFF/SHORT/MEDIUM/LONG) · **VOC** · **OSC** |
+| **Scale chips** | Maj · Min · Dor · Mix · Harm · Mel · Phr · Lyd · Loc · MPent · mPent · Blues (scroll) · **V.Lead** · **Glide** (cycles OFF/SHORT/MEDIUM/LONG) · **VOC** · **OSC** · **MIDI** · **LOOP** (scroll) |
 | **Vol** | Master volume |
 | **⚙ gear** (top-right corner) | **Settings**: voice pool 8/4/2/1, glide level, bass OFF/ROOT/SLASH, strum speed, MIDI In gate, stereo spread (ON = detuned right channel, OFF = mono), envelope fine-tune wheels (attack/release 0.1–5000 ms on top of the named shape), vocoder formant/Q/gate/noise/attack/release, output level HOT/LINE, two-tap **factory reset** |
 | **TAP** | Tap 2–4 times to set BPM — **delay locks to quarter notes** |
@@ -50,6 +50,8 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 **MIDI** (chip): mirrors what you play to the first connected MIDI device — class-compliant USB interfaces work with no extra app. Tap = connect and switch on, tap again = off (All Notes Off first); with nothing plugged the status flashes `NO MIDI`, and unplugging mid-song shows `MIDI LOST` and switches off. The internal synth keeps sounding either way.
 
 **MIDI IN** (Settings, default OFF): plug in a class-compliant controller and its notes play the current sound **with velocity** — any channel; in **Drums** mode the manual's map applies (36 kick · 38 snare · 42 CH · 46 OH · 56 bell). CC64 is the sustain pedal, CC120/123 panic, other CCs are ignored; the status flashes `MIDI IN ON` / `NO MIDI IN` / `MIDI IN LOST`.
+
+**LOOP** (chips row): the looper — tap on an empty track to arm (starts on the next bar; sets BPM 120 if you haven't tapped one), tap while recording to close at the next whole bar, tap while playing to toggle overdub, hold to clear. It records the live mix of whatever mode you're in (post-FX, never its own playback), takes survive restart, and it auto-closes at 8 bars / 32 s with a `CAPPED` flash. The status line shows `LOOP T1 ○ARM · ●REC · ▶ · OD`. Track mixer overlay + metronome = 34b.
 
 Settings persist across restarts. Portrait only.
 

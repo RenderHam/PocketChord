@@ -72,6 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.renderham.pocketchord.audio.ArmResult
 import com.renderham.pocketchord.audio.AudioEngine
 import com.renderham.pocketchord.audio.DrumKit
 import com.renderham.pocketchord.audio.DrumPatterns
@@ -80,6 +81,9 @@ import com.renderham.pocketchord.audio.DrumVoice
 import com.renderham.pocketchord.audio.EnvelopePreset
 import com.renderham.pocketchord.audio.FxType
 import com.renderham.pocketchord.audio.LoopGenre
+import com.renderham.pocketchord.audio.Looper
+import com.renderham.pocketchord.audio.LoopState
+import com.renderham.pocketchord.audio.LoopStore
 import com.renderham.pocketchord.audio.MidiIn
 import com.renderham.pocketchord.audio.MidiInParser
 import com.renderham.pocketchord.audio.MidiOut
@@ -95,6 +99,7 @@ import com.renderham.pocketchord.theory.Randomizer
 import com.renderham.pocketchord.theory.Scale
 import com.renderham.pocketchord.theory.StepSequencer
 import com.renderham.pocketchord.theory.VoiceLead
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -365,6 +370,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     }
     var bpm by remember { mutableIntStateOf(prefs.getInt("bpm", 0)) }
     var tapStamps by remember { mutableStateOf(listOf<Long>()) }
+    /** Looper: 10 Hz state poll + transient status flash (LOADING/MEM). */
+    var loopTick by remember { mutableIntStateOf(0) }
+    var loopStatus by remember { mutableStateOf<String?>(null) }
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     var strumJob by remember { mutableStateOf<Job?>(null) }
@@ -596,6 +604,44 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         }
     }
 
+    /** LOOP chip tap: EMPTY→ARM·RECORDING→close·PLAYING⇄OVERDUB (blueprint §6A). */
+    fun onLoopTap() {
+        haptic()
+        val looper = engine.looper
+        when (looper.stateOf(Looper.UI_TRACK)) {
+            LoopState.EMPTY -> {
+                if (!looper.storeReady) {
+                    loopStatus = "LOADING"
+                    return
+                }
+                // B1: arming with no tempo sets 120 so the grid exists from bar one.
+                if (bpm <= 0) {
+                    bpm = 120
+                    engine.setBpm(120)
+                    persist()
+                }
+                when (looper.requestArm(Looper.UI_TRACK)) {
+                    ArmResult.OK -> Unit
+                    ArmResult.NO_MEM -> loopStatus = "MEM FULL"
+                    ArmResult.NOT_READY -> loopStatus = "LOADING"
+                    ArmResult.BUSY -> Unit
+                }
+            }
+            LoopState.ARMED -> looper.cancelArm(Looper.UI_TRACK)
+            LoopState.RECORDING -> looper.requestClose(Looper.UI_TRACK)
+            LoopState.CLOSING -> Unit // close is quantized; taps land on the next take
+            LoopState.PLAYING -> looper.setOverdub(Looper.UI_TRACK, true)
+            LoopState.OVERDUB -> looper.setOverdub(Looper.UI_TRACK, false)
+        }
+    }
+
+    /** LOOP chip hold: clear the selected take (blueprint "hold clears"). */
+    fun onLoopHold() {
+        haptic()
+        engine.looper.clear(Looper.UI_TRACK)
+        engine.looper.saveTo(activity.filesDir)
+    }
+
     fun stopArp() {
         arpJob?.cancel()
         arpJob = null
@@ -671,12 +717,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
     fun startSeqPlayback() {
         stopSeq()
-        if (!sequencer.togglePlay()) {
-            seqTick++
-            return
-        }
         if (!sequencer.isNotEmpty()) {
-            sequencer.stop()
             seqTick++
             return
         }
@@ -684,8 +725,18 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         heldFreqs.forEach { engine.noteOff(it) }
         heldFreqs = FloatArray(0)
         val stepMs = seqStepMs().toLong()
+        // Phase-offset entry: join the eighth-note grid where it already is.
+        var waitMs = 0L
+        if (engine.clock.running) {
+            val entry = engine.clock.patternEntry(sequencer.length)
+            sequencer.startAt(entry.index)
+            waitMs = (entry.waitFraction * stepMs).toLong()
+        } else {
+            sequencer.startAt(0)
+        }
         seqJob = scope.launch {
             try {
+                if (waitMs > 0) delay(waitMs)
                 while (true) {
                     val degree = sequencer.advance()
                     seqTick++
@@ -1274,6 +1325,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             settings.vocReleaseMs,
             settings.noiseLevel,
         )
+        engine.setBpm(bpm) // shared bar clock (looper + drum/seq phase)
         if (bpm > 0) {
             engine.setDelayMs(TapTempo.quarterNoteMs(bpm))
         }
@@ -1303,12 +1355,22 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     }
 
     // Drum Loops: bar of 16ths at TAP BPM while mode is active.
+    // Phase-offset entry: when the bar clock runs, join the pattern at the
+    // step the grid is already on (instant start, downbeat-aligned).
     LaunchedEffect(mode, loopGenre, bpm) {
         if (mode != PlayMode.LOOPS) return@LaunchedEffect
         val steps = DrumPatterns.stepsFor(loopGenre)
         val stepMs = TapTempo.subdivisionMs(bpm, DrumPatterns.BEATS_PER_STEP).toLong()
+        var start = 0
+        if (engine.clock.running) {
+            val entry = engine.clock.patternEntry(steps.size)
+            start = entry.index
+            val waitMs = (entry.waitFraction * stepMs).toLong()
+            if (waitMs > 0) delay(waitMs)
+        }
         while (true) {
-            for (step in steps) {
+            for (i in steps.indices) {
+                val step = steps[(start + i) % steps.size]
                 for ((voice, vel) in step) {
                     engine.drumHit(voice, drumKit, vel)
                 }
@@ -1375,6 +1437,31 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         if (midiWanted) toggleMidi()
     }
 
+    // Restore the looper session off the main thread; arm taps wait on storeReady.
+    LaunchedEffect(Unit) {
+        launch(Dispatchers.IO) {
+            val session = LoopStore.load(activity.filesDir)
+            if (session != null) engine.looper.importSession(session)
+            engine.looper.storeReady = true
+        }
+    }
+
+    // 10 Hz looper tick: refresh transport UI, save on closes, CAPPED flash.
+    LaunchedEffect(Unit) {
+        while (true) {
+            loopTick++
+            if (engine.looper.closeEvents.getAndSet(0) > 0) {
+                engine.looper.saveTo(activity.filesDir)
+            }
+            delay(100)
+        }
+    }
+    LaunchedEffect(loopStatus) {
+        val status = loopStatus ?: return@LaunchedEffect
+        delay(2_000)
+        if (loopStatus == status) loopStatus = null
+    }
+
     // REC timer while pad 1 is held; mic status flashes for 2 s.
     LaunchedEffect(recording) {
         while (recording) {
@@ -1409,6 +1496,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         activity.onPauseHook = {
             if (recording) stopMicRecording(commit = false)
             engine.setVocoder(false)
+            engine.looper.saveTo(activity.filesDir)
         }
         activity.onResumeHook = {
             if (vocoderOn && !engine.setVocoder(true)) {
@@ -1438,6 +1526,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             onFactoryReset = {
                 haptic()
                 stopAllAudio()
+                // Wipe first: bumps the save generation so a pending save
+                // can't resurrect loops.bin after the delete (REQ-5).
+                engine.looper.wipe(activity.filesDir)
                 runCatching { SampleStore.delete(activity.filesDir) }
                 prefs.edit().clear().apply()
                 activity.recreate()
@@ -2060,18 +2151,69 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     color = if (midiOn) Color.White else Ink,
                 )
             }
+            // Looper transport (blueprint §6A): tap cycles the state machine,
+            // hold clears the take; the mixer overlay takes over hold in 34b.
+            @Suppress("UNUSED_EXPRESSION") loopTick
+            val loopState = engine.looper.stateOf(Looper.UI_TRACK)
+            Box(
+                modifier = Modifier
+                    .width(52.dp)
+                    .height(30.dp)
+                    .background(
+                        color = if (loopState != LoopState.EMPTY) Ink else Cream,
+                        shape = RoundedCornerShape(8.dp),
+                    )
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = { onLoopTap() },
+                            onLongPress = { onLoopHold() },
+                        )
+                    }
+                    .semantics { contentDescription = "Looper transport" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "LOOP",
+                    fontSize = 12.sp,
+                    fontWeight = if (loopState != LoopState.EMPTY) FontWeight.Bold else FontWeight.Medium,
+                    color = if (loopState != LoopState.EMPTY) Color.White else Ink,
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(6.dp))
 
         Text(
             text = when (menu) {
-                Menu.NONE ->
-                    when {
-                        mode == PlayMode.MIC -> "hold pad 1 = record (≤3s) · auto-tunes to C"
-                        mode == PlayMode.ARP -> "drag stick = quality · tap knob = reset · hold knob = arp order"
-                        else -> "drag stick = quality · knob tap = reset"
+                Menu.NONE -> {
+                    // Loop transport status wins the hint line while a take exists.
+                    @Suppress("UNUSED_EXPRESSION") loopTick
+                    val st = engine.looper.stateOf(Looper.UI_TRACK)
+                    val capped = System.currentTimeMillis() < engine.looper.cappedUntil
+                    if (st != LoopState.EMPTY || loopStatus != null) {
+                        buildString {
+                            append("LOOP T1 ")
+                            append(
+                                when (st) {
+                                    LoopState.ARMED -> "○ARM"
+                                    LoopState.RECORDING -> "●REC"
+                                    LoopState.CLOSING -> "●CLO"
+                                    LoopState.PLAYING -> "▶"
+                                    LoopState.OVERDUB -> "OD"
+                                    LoopState.EMPTY -> "·"
+                                },
+                            )
+                            if (capped) append(" CAPPED")
+                            loopStatus?.let { append(" · $it") }
+                        }
+                    } else {
+                        when {
+                            mode == PlayMode.MIC -> "hold pad 1 = record (≤3s) · auto-tunes to C"
+                            mode == PlayMode.ARP -> "drag stick = quality · tap knob = reset · hold knob = arp order"
+                            else -> "drag stick = quality · knob tap = reset"
+                        }
                     }
+                }
                 Menu.KEY -> "stick ←/→ key · ↑/↓ oct · hold Key+click = random all"
                 Menu.SOUND -> "stick ←/→ sound · ↑ fx · ↓ env · hold Sound+click = rand sound"
                 Menu.MODE -> when (mode) {

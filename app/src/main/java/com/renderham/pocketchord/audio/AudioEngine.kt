@@ -21,6 +21,12 @@ class AudioEngine(
     val vocoder = Vocoder(sampleRate)
     val mic = MicCapture(sampleRate)
     val sampler = Sampler(sampleRate)
+
+    /** Shared bar clock (looper quantization + drum/seq phase-offset starts). */
+    val clock = BarClock(sampleRate)
+
+    /** Six-track looper summed after FX, before the scope. */
+    val looper = Looper(sampleRate, clock)
     private var track: AudioTrack? = null
     private var renderThread: Thread? = null
     @Volatile private var running = false
@@ -103,11 +109,6 @@ class AudioEngine(
                         fx.process(bufL)
                         fxR.process(bufR)
                     }
-                    var j = 0
-                    for (i in bufL.indices) {
-                        inter[j++] = bufL[i]
-                        inter[j++] = bufR[i]
-                    }
                 } else {
                     synth.render(bufL)
                     sampler.render(bufL)
@@ -118,13 +119,15 @@ class AudioEngine(
                     } else {
                         fx.process(bufL)
                     }
-                    var j = 0
-                    for (i in bufL.indices) {
-                        inter[j++] = bufL[i]
-                        inter[j++] = bufL[i]
-                    }
                 }
+                // Looper taps the post-FX mix, sums playback in, advances the clock.
+                looper.process(bufL, if (stereoOn) bufR else null)
                 if (scopeOn) scope.write(bufL)
+                var j = 0
+                for (i in bufL.indices) {
+                    inter[j++] = bufL[i]
+                    inter[j++] = if (stereoOn) bufR[i] else bufL[i]
+                }
                 t.write(inter, 0, inter.size, AudioTrack.WRITE_BLOCKING)
             }
         }
@@ -207,6 +210,11 @@ class AudioEngine(
     fun setDelayMs(ms: Float) {
         fx.delay.timeMs = ms
         fxR.delay.timeMs = ms
+    }
+
+    /** Push the UI BPM into the shared bar clock (0 stops it). */
+    fun setBpm(bpm: Int) {
+        clock.setBpm(bpm)
     }
 
     fun setEnvelope(preset: EnvelopePreset) {

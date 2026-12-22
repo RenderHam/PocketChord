@@ -52,6 +52,12 @@ class StepSequencer(val length: Int = 8) {
         return playing
     }
 
+    /** Phase-aligned start: begin playback at [pos] (wraps into range). */
+    fun startAt(pos: Int) {
+        playing = true
+        playPos = ((pos % length) + length) % length
+    }
+
     fun stop() {
         playing = false
         playPos = 0

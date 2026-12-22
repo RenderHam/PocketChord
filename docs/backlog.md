@@ -56,9 +56,9 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~OSC View~~ done (Phase 32: OSC chip, live output scope on the OLED)
 - Stereo spread / stereo unison
 - MIDI In (controller → chords)
-- Vocoder noise floor parameter
-- Factory reset (clear all prefs)
-- Settings: ADSR wheel gesture (settings screen uses sliders for now)
+- ~~Vocoder noise floor parameter~~ done (Phase 33: NOISE slider + adaptive room gate)
+- ~~Factory reset (clear all prefs)~~ done (Phase 33: two-tap erase in Settings)
+- ~~Settings: ADSR wheel gesture~~ done (Phase 33: rotary attack/release wheels)
 
 ## Build / ship
 - ~~Re-enable signed release APK~~ done (Phase 13)

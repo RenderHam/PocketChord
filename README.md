@@ -31,7 +31,7 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 | **Display** | Key, chord, quality, mode, fx, bpm · **tap = cycle inv** · **hold = reset inv** · **OSC chip = live scope** |
 | **Scale chips** | Maj · Min · Dor · Mix · Harm · Mel · Phr · Lyd · Loc · MPent · mPent · Blues (scroll) · **V.Lead** · **Glide** (cycles OFF/SHORT/MEDIUM/LONG) · **VOC** · **OSC** |
 | **Vol** | Master volume |
-| **⚙ gear** (top-right corner) | **Settings**: voice pool 8/4/2/1, glide level, bass OFF/ROOT/SLASH, strum speed, envelope fine-tune (attack/release ms on top of the named shape), vocoder formant/Q/gate/attack/release, output level HOT/LINE |
+| **⚙ gear** (top-right corner) | **Settings**: voice pool 8/4/2/1, glide level, bass OFF/ROOT/SLASH, strum speed, envelope fine-tune wheels (attack/release 0.1–5000 ms on top of the named shape), vocoder formant/Q/gate/noise/attack/release, output level HOT/LINE, two-tap **factory reset** |
 | **TAP** | Tap 2–4 times to set BPM — **delay locks to quarter notes** |
 | **Sound + Mode** | **Press together** = preset menu: stick ←/→ picks **P1–P4**, ↑ = save, ↓ = load (confirm with ↑ yes / ↓ no); `*` = saved, auto-closes after 5 s · a chord press also closes it |
 
@@ -41,7 +41,7 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 
 **Randomizers** (hold a menu's button + click the stick, dice splash follows): **Sound menu** = new preset/fx/envelope (key & tempo stay) · **Mode menu** = new seq pattern, arp order and arp rate (sound stays) · **Key menu** = the full slot-machine (sound, key, scale, tempo, patterns).
 
-**VOC** (chips row) toggles the 12-band vocoder — needs mic permission. Your voice is analyzed in real time and shapes the synth's spectrum; silence or breath closes the gate (output mutes). While it's on, chorus/flanger/delay/LPF are switched off and refuse to return (`FX LIMIT` flashes).
+**VOC** (chips row) toggles the 12-band vocoder — needs mic permission. Your voice is analyzed in real time and shapes the synth's spectrum; silence or breath closes the gate (output mutes), and the gate keeps adapting to steady room noise on its own. **NOISE** (Settings) adds band-filtered hiss for consonants (0–100 %, starts high). While it's on, chorus/flanger/delay/LPF are switched off and refuse to return (`FX LIMIT` flashes).
 
 **OSC** (chips row) turns the display into a live oscilloscope of the final output — synth, drums, FX and vocoder as you hear them, ~30 fps, with the chord name and mode overlaid. Menus and status flashes take over the screen as usual; tap the chip again for the normal display.
 

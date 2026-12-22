@@ -1220,6 +1220,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             settings.gate,
             settings.vocAttackMs,
             settings.vocReleaseMs,
+            settings.noiseLevel,
         )
         if (bpm > 0) {
             engine.fx.delay.timeMs = TapTempo.quarterNoteMs(bpm)
@@ -1377,9 +1378,17 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     if (settingsOpen) {
         SettingsScreen(
             settings = settings,
+            envPreset = envPreset,
             onChange = { next ->
                 settings = next
                 next.save(prefs)
+            },
+            onFactoryReset = {
+                haptic()
+                stopAllAudio()
+                runCatching { SampleStore.delete(activity.filesDir) }
+                prefs.edit().clear().apply()
+                activity.recreate()
             },
             onClose = { settingsOpen = false },
         )
@@ -1460,7 +1469,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 },
             contentAlignment = Alignment.CenterStart,
         ) {
-            val showScope = oscView && menu == Menu.NONE && randomFlash == null
+            // Play modes only — mic modes keep their own screens (manual).
+            val showScope = oscView && menu == Menu.NONE && randomFlash == null &&
+                mode != PlayMode.MIC
             if (showScope) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     // Read the ~30 fps capture counter so this draw redraws with it.

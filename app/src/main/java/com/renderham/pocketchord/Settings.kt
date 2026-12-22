@@ -3,6 +3,7 @@ package com.renderham.pocketchord
 import android.content.SharedPreferences
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +14,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,11 +24,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.renderham.pocketchord.audio.EnvelopePreset
+import kotlinx.coroutines.delay
+import kotlin.math.atan2
 import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -70,6 +84,7 @@ data class AppSettings(
     val gate: Int = 31,
     val vocAttackMs: Float = 2f,
     val vocReleaseMs: Float = 25f,
+    val noiseLevel: Int = 100,
 ) {
     fun save(prefs: SharedPreferences) {
         prefs.edit()
@@ -85,6 +100,7 @@ data class AppSettings(
             .putInt("set_gate", gate)
             .putFloat("set_vatk", vocAttackMs)
             .putFloat("set_vrel", vocReleaseMs)
+            .putInt("set_noise", noiseLevel)
             .apply()
     }
 
@@ -116,6 +132,7 @@ data class AppSettings(
                 gate = prefs.getInt("set_gate", 31).coerceIn(0, 127),
                 vocAttackMs = prefs.getFloat("set_vatk", 2f).coerceIn(0.5f, 50f),
                 vocReleaseMs = prefs.getFloat("set_vrel", 25f).coerceIn(1f, 200f),
+                noiseLevel = prefs.getInt("set_noise", 100).coerceIn(0, 100),
             )
         }
     }
@@ -123,12 +140,16 @@ data class AppSettings(
 
 /**
  * Full-screen settings panel (opened from the corner gear). Cycle rows tap to
- * advance; sliders write through [onChange], which persists in the caller.
+ * advance; sliders/wheels write through [onChange], which persists in the caller.
+ * [envPreset] supplies the shape defaults the ADSR wheels sit on top of;
+ * [onFactoryReset] wipes prefs + the mic sample (two-step confirm inside).
  */
 @Composable
 internal fun SettingsScreen(
     settings: AppSettings,
+    envPreset: EnvelopePreset,
     onChange: (AppSettings) -> Unit,
+    onFactoryReset: () -> Unit,
     onClose: () -> Unit,
 ) {
     Column(
@@ -194,32 +215,28 @@ internal fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(6.dp))
         SectionLabel("ENVELOPE FINE-TUNE (manual +wheel)")
-        SliderRow(
+        WheelRow(
             label = "ATTACK",
-            valueText = settings.envAttackMs?.let { "${it.roundToInt()}ms" } ?: "OFF",
-            value = logPos(0.1f, 5000f, settings.envAttackMs ?: 100f),
-            range = 0f..1f,
+            valueMs = settings.envAttackMs,
+            defaultMs = envPreset.attack * 1000f,
+            onValue = { onChange(settings.copy(envAttackMs = it)) },
             onClear = if (settings.envAttackMs != null) {
                 { onChange(settings.copy(envAttackMs = null)) }
             } else {
                 null
             },
-        ) { p ->
-            onChange(settings.copy(envAttackMs = logVal(0.1f, 5000f, p)))
-        }
-        SliderRow(
+        )
+        WheelRow(
             label = "RELEASE",
-            valueText = settings.envReleaseMs?.let { "${it.roundToInt()}ms" } ?: "OFF",
-            value = logPos(0.1f, 5000f, settings.envReleaseMs ?: 100f),
-            range = 0f..1f,
+            valueMs = settings.envReleaseMs,
+            defaultMs = envPreset.release * 1000f,
+            onValue = { onChange(settings.copy(envReleaseMs = it)) },
             onClear = if (settings.envReleaseMs != null) {
                 { onChange(settings.copy(envReleaseMs = null)) }
             } else {
                 null
             },
-        ) { p ->
-            onChange(settings.copy(envReleaseMs = logVal(0.1f, 5000f, p)))
-        }
+        )
 
         Spacer(modifier = Modifier.height(6.dp))
         SectionLabel("VOCODER (Companion-App ranges)")
@@ -242,6 +259,12 @@ internal fun SettingsScreen(
             range = 0f..127f,
         ) { p -> onChange(settings.copy(gate = p.roundToInt())) }
         SliderRow(
+            label = "NOISE",
+            valueText = "${settings.noiseLevel}%",
+            value = settings.noiseLevel / 100f,
+            range = 0f..1f,
+        ) { p -> onChange(settings.copy(noiseLevel = (p * 20f).roundToInt() * 5)) }
+        SliderRow(
             label = "V. ATTACK",
             valueText = "${(settings.vocAttackMs * 10).roundToInt() / 10f}ms",
             value = logPos(0.5f, 50f, settings.vocAttackMs),
@@ -260,6 +283,10 @@ internal fun SettingsScreen(
             fontSize = 11.sp,
             color = Ink.copy(alpha = 0.6f),
         )
+
+        Spacer(modifier = Modifier.height(10.dp))
+        SectionLabel("DANGER")
+        FactoryResetRow(onConfirm = onFactoryReset)
     }
 }
 
@@ -347,3 +374,149 @@ private fun logPos(min: Float, max: Float, v: Float): Float =
 
 private fun logVal(min: Float, max: Float, p: Float): Float =
     min * (max / min).pow(p.coerceIn(0f, 1f))
+
+// —— ADSR wheels (manual "+wheel = attack / release", 0.1–5000 ms) ——
+
+internal const val WHEEL_MIN_MS = 0.1f
+internal const val WHEEL_MAX_MS = 5000f
+
+/** Log-scaled 0..1 wheel position for a time in ms (0.1 ms … 5 s). */
+internal fun wheelTFromMs(ms: Float): Float = logPos(WHEEL_MIN_MS, WHEEL_MAX_MS, ms)
+
+/** Time in ms for a wheel position — 0.1 ms steps below 10 ms, 1 ms above. */
+internal fun msFromWheelT(t: Float): Float {
+    val v = logVal(WHEEL_MIN_MS, WHEEL_MAX_MS, t)
+    return if (v < 10f) (v * 10f).roundToInt() / 10f else v.roundToInt().toFloat()
+}
+
+/** Angle from the wheel's top (clockwise degrees) → 0..1 across its 270° sweep. */
+internal fun wheelTFromAngle(deg: Float): Float = ((deg + 135f) / 270f).coerceIn(0f, 1f)
+
+/** ms label for the wheel readout: "0.5ms", "12ms", "1234ms". */
+private fun wheelMsLabel(ms: Float): String =
+    if (ms < 10f) ((ms * 10f).roundToInt() / 10f).toString() else ms.roundToInt().toString()
+
+/**
+ * Rotary fine-tune row: drag anywhere on the dial — position maps absolutely
+ * onto the 270° log sweep (bottom gap clamps to the ends). [valueMs] null means
+ * "shape default": the dial shows [defaultMs] and CLR is hidden until you turn it.
+ */
+@Composable
+private fun WheelRow(
+    label: String,
+    valueMs: Float?,
+    defaultMs: Float,
+    onValue: (Float) -> Unit,
+    onClear: (() -> Unit)?,
+) {
+    val theta = -135f + wheelTFromMs(valueMs ?: defaultMs) * 270f
+    // pointerInput(Unit) never restarts — read the latest callback through a
+    // state holder so a drag can't write back a stale settings snapshot.
+    val onValueState = rememberUpdatedState(onValue)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Cream, RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(Ink, RoundedCornerShape(50))
+                        .pointerInput(Unit) {
+                            detectDragGestures { change, _ ->
+                                val pos = change.position
+                                val dx = pos.x - size.width / 2f
+                                val dy = pos.y - size.height / 2f
+                                // 0° = top, clockwise — matches the dial indicator.
+                                val deg = Math.toDegrees(atan2(dx.toDouble(), -dy.toDouble())).toFloat()
+                                onValueState.value(msFromWheelT(wheelTFromAngle(deg)))
+                            }
+                        },
+                ) {
+                    Box(modifier = Modifier.fillMaxSize().rotate(theta)) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 5.dp)
+                                .size(width = 3.dp, height = 14.dp)
+                                .background(Cream, RoundedCornerShape(2.dp)),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = valueMs?.let { "${wheelMsLabel(it)}ms" } ?: "AUTO",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Ink,
+                )
+                if (onClear != null) {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .background(Ink, RoundedCornerShape(6.dp))
+                            .clickable { onClear() }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = "CLR",
+                            color = Cream,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+        }
+    }
+    Spacer(modifier = Modifier.height(6.dp))
+}
+
+/**
+ * Two-step erase (the device's 5 s hold + "ERASE ALL?" confirm): first tap
+ * arms a red state that times out after 4 s, second tap wipes everything.
+ */
+@Composable
+private fun FactoryResetRow(onConfirm: () -> Unit) {
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(armed) {
+        if (armed) {
+            delay(4_000)
+            armed = false
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (armed) RedBtn else Cream, RoundedCornerShape(10.dp))
+            .clickable {
+                if (armed) onConfirm() else armed = true
+            }
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "FACTORY RESET",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (armed) Cream else Ink,
+        )
+        Text(
+            text = if (armed) "TAP AGAIN TO ERASE ALL" else "▸ ERASE",
+            fontSize = if (armed) 12.sp else 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (armed) Cream else Ink,
+        )
+    }
+}

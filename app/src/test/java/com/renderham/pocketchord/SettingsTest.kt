@@ -52,6 +52,26 @@ class SettingsTest {
         assertEquals(31, s.gate)
         assertEquals(2f, s.vocAttackMs, 0f)
         assertEquals(25f, s.vocReleaseMs, 0f)
+        assertEquals(100, s.noiseLevel) // manual: Noise Level "starts high"
         assertEquals(false, s.outLine)
+    }
+
+    @Test
+    fun wheelPositionRoundTripsTheAdsrRange() {
+        assertEquals(0f, wheelTFromMs(WHEEL_MIN_MS), 1e-6f)
+        assertEquals(1f, wheelTFromMs(WHEEL_MAX_MS), 1e-6f)
+        assertEquals(100f, msFromWheelT(wheelTFromMs(100f)), 0.5f)
+        assertEquals(5f, msFromWheelT(wheelTFromMs(5f)), 0.05f)
+        assertEquals(0.1f, msFromWheelT(0f), 0f) // sub-10 ms rounds to 0.1 ms steps
+        assertEquals(5000f, msFromWheelT(1f), 0f)
+    }
+
+    @Test
+    fun wheelAngleSweeps270DegreesFromTopLeft() {
+        assertEquals(0f, wheelTFromAngle(-135f), 0f)
+        assertEquals(0.5f, wheelTFromAngle(0f), 1e-6f) // top = middle of the sweep
+        assertEquals(1f, wheelTFromAngle(135f), 0f)
+        assertEquals(1f, wheelTFromAngle(180f), 0f) // bottom gap clamps to the ends
+        assertEquals(0f, wheelTFromAngle(-180f), 0f)
     }
 }

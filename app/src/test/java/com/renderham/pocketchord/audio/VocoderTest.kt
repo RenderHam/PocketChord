@@ -165,5 +165,40 @@ class VocoderTest {
         assertEquals(Vocoder.GATE_RMS, v.gateThreshold, 1e-6f)
         assertEquals(1f, v.attackCoef, 1e-4f) // 2 ms → 1 − e^(−23.2/2) ≈ 0.99999
         assertEquals(0.6f, v.releaseCoef, 0.01f)
+        assertEquals(1f, v.noiseAmount, 0f) // Noise Level "starts high"
+    }
+
+    @Test
+    fun noiseLevelScalesTheConsonantHiss() {
+        // Zero carrier: whatever comes out is the noise path alone.
+        val hush = Vocoder()
+        hush.configure(0, 1f, 31, 2f, 25f, noiseLevel = 0)
+        repeat(4) { hush.analyze(sine(1000f, 0.4f, 1024)) }
+        val quiet = FloatArray(512)
+        hush.process(quiet)
+        assertEquals(0f, rms(quiet), 0f)
+
+        val loud = Vocoder()
+        loud.configure(0, 1f, 31, 2f, 25f, noiseLevel = 100)
+        repeat(4) { loud.analyze(sine(1000f, 0.4f, 1024)) }
+        val hiss = FloatArray(512)
+        loud.process(hiss)
+        assertTrue("noise must be audible at 100%, rms=${rms(hiss)}", rms(hiss) > 0.01f)
+    }
+
+    @Test
+    fun noiseFloorLearnsTheRoomAndGatesItOut() {
+        val v = Vocoder()
+        // Gate at the floor of its range: only the learned room level can close it.
+        v.configure(formantSemitones = 0, q = 1f, gateMidi = 0, attackMs = 2f, releaseMs = 25f)
+        val room = sine(1000f, 0.05f, 1024) // rms ≈ 0.035 — far above the bare gate
+        repeat(4) { v.analyze(room) }
+        assertTrue("nothing learned yet — the room opens the gate", v.gateOpen)
+        repeat(2400) { v.analyze(room) } // ~55 s of steady room noise
+        assertFalse("floor learns the room and closes the gate", v.gateOpen)
+        assertTrue("floor sits near the noise level, floor=${v.noiseFloorCopy()}", v.noiseFloorCopy() > 0.03f)
+        // A real voice still punches through the learned floor.
+        repeat(4) { v.analyze(sine(1000f, 0.4f, 1024)) }
+        assertTrue(v.gateOpen)
     }
 }

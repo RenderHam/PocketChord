@@ -53,6 +53,7 @@ class SettingsTest {
         assertEquals(2f, s.vocAttackMs, 0f)
         assertEquals(25f, s.vocReleaseMs, 0f)
         assertEquals(100, s.noiseLevel) // manual: Noise Level "starts high"
+        assertEquals(false, s.midiIn) // manual: MIDI In gate defaults OFF
         assertEquals(false, s.outLine)
     }
 

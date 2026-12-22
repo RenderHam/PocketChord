@@ -135,8 +135,8 @@ class AudioEngine(
         if (vocoderOn) mic.start { window, _ -> vocoder.analyze(window) }
     }
 
-    fun noteOn(frequency: Float) {
-        synth.noteOn(frequency)
+    fun noteOn(frequency: Float, velocity: Float = 1f) {
+        synth.noteOn(frequency, velocity)
         noteMirror?.invoke(frequency, true)
     }
 

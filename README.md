@@ -49,6 +49,8 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 
 **MIDI** (chip): mirrors what you play to the first connected MIDI device — class-compliant USB interfaces work with no extra app. Tap = connect and switch on, tap again = off (All Notes Off first); with nothing plugged the status flashes `NO MIDI`, and unplugging mid-song shows `MIDI LOST` and switches off. The internal synth keeps sounding either way.
 
+**MIDI IN** (Settings, default OFF): plug in a class-compliant controller and its notes play the current sound **with velocity** — any channel; in **Drums** mode the manual's map applies (36 kick · 38 snare · 42 CH · 46 OH · 56 bell). CC64 is the sustain pedal, CC120/123 panic, other CCs are ignored; the status flashes `MIDI IN ON` / `NO MIDI IN` / `MIDI IN LOST`.
+
 Settings persist across restarts. Portrait only.
 
 ## Build (cloud only — no local Android SDK)

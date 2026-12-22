@@ -21,6 +21,7 @@ class SynthCore(
         var active = false
         var frequency = 0f
         var currentFrequency = 0f
+        var velocity = 1f
         var age = 0L
     }
 
@@ -116,7 +117,7 @@ class SynthCore(
     /** Number of currently sounding (non-idle) voices. For tests. */
     fun activeVoices(): Int = voices.count { it.active && !it.env.isIdle() }
 
-    fun noteOn(frequency: Float) {
+    fun noteOn(frequency: Float, velocity: Float = 1f) {
         // Pool is capped by voiceLimit; prefer an exact re-use, then a truly idle
         // voice, then the quietest active (not the oldest — stealing a loud
         // releasing voice causes a volume burst).
@@ -130,6 +131,7 @@ class SynthCore(
 
         setVoiceFreq(v, frequency)
         applyPreset(v)
+        v.velocity = velocity.coerceIn(0f, 1f)
 
         if (wasIdle || freqChanged) {
             // Fresh start: silence first, then ramp — avoids stepping a loud old level.
@@ -212,7 +214,7 @@ class SynthCore(
                     voice += v.osc2.next() * mix
                     voice /= (1f + mix)
                 }
-                sample += voice * env * voiceGain
+                sample += voice * env * voiceGain * v.velocity
             }
             buffer[i] = tanh(sample)
             // Slew-limit the master so stacked note-ons cannot step into a burst.

@@ -55,7 +55,7 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - Companion app (WAV import, arpeggio grids, text-to-patch)
 - ~~OSC View~~ done (Phase 32: OSC chip, live output scope on the OLED)
 - Stereo spread / stereo unison
-- MIDI In (controller → chords)
+- ~~MIDI In (controller → chords)~~ done (Phase 33: settings gate, velocity, sustain, drum map)
 - ~~Vocoder noise floor parameter~~ done (Phase 33: NOISE slider + adaptive room gate)
 - ~~Factory reset (clear all prefs)~~ done (Phase 33: two-tap erase in Settings)
 - ~~Settings: ADSR wheel gesture~~ done (Phase 33: rotary attack/release wheels)

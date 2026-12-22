@@ -76,9 +76,12 @@ import com.renderham.pocketchord.audio.AudioEngine
 import com.renderham.pocketchord.audio.DrumKit
 import com.renderham.pocketchord.audio.DrumPatterns
 import com.renderham.pocketchord.audio.DrumSynth
+import com.renderham.pocketchord.audio.DrumVoice
 import com.renderham.pocketchord.audio.EnvelopePreset
 import com.renderham.pocketchord.audio.FxType
 import com.renderham.pocketchord.audio.LoopGenre
+import com.renderham.pocketchord.audio.MidiIn
+import com.renderham.pocketchord.audio.MidiInParser
 import com.renderham.pocketchord.audio.MidiOut
 import com.renderham.pocketchord.audio.PitchDetector
 import com.renderham.pocketchord.audio.Preset
@@ -218,6 +221,16 @@ class MainActivity : ComponentActivity() {
         engine = null
         super.onDestroy()
     }
+}
+
+/** Manual's MIDI-in drum map: note → hit (36 kick · 38 snare · 42 CH · 46 OH · 56 bell). */
+private fun drumVoiceForMidiNote(note: Int): DrumVoice? = when (note) {
+    36 -> DrumVoice.KICK
+    38 -> DrumVoice.SNARE
+    42 -> DrumVoice.HAT_CH
+    46 -> DrumVoice.HAT_OH
+    56 -> DrumVoice.PERC
+    else -> null
 }
 
 private fun chordLabel(key: Int, degree: Int, quality: Quality, scale: Scale): String {
@@ -457,6 +470,38 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
     val midiOut = remember {
         MidiOut(activity.getSystemService(Context.MIDI_SERVICE) as? MidiManager)
+    }
+
+    // MIDI In (settings gate): notes play the current sound with velocity;
+    // Drums mode uses the manual's note map. Callbacks run on the main thread.
+    val midiInParser = remember {
+        MidiInParser(
+            onNote = { note, vel ->
+                // Ignore keys pressed while backgrounded (notes stop on pause).
+                if (activity.isResumed) {
+                    if (mode == PlayMode.DRUMS) {
+                        drumVoiceForMidiNote(note)?.let { engine.drumHit(it, drumKit, vel / 127f) }
+                    } else {
+                        engine.noteOn(ChordTheory.midiToFreq(note), vel / 127f)
+                    }
+                }
+            },
+            onNoteEnd = { note -> engine.noteOff(ChordTheory.midiToFreq(note)) },
+            onPanic = { engine.allNotesOff() },
+        )
+    }
+    val midiIn = remember {
+        MidiIn(activity.getSystemService(Context.MIDI_SERVICE) as? MidiManager, midiInParser).also {
+            it.onDeviceLost = { midiStatus = "MIDI IN LOST" }
+        }
+    }
+    DisposableEffect(settings.midiIn) {
+        if (settings.midiIn) {
+            midiIn.open { ok -> midiStatus = if (ok) "MIDI IN ON" else "NO MIDI IN" }
+        } else {
+            midiIn.close()
+        }
+        onDispose { midiIn.close() }
     }
 
     fun toggleMidi() {

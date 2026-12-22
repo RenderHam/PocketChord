@@ -34,7 +34,8 @@ class LoopStoreTest {
         val dir = tempDir()
         try {
             LoopStore.saveAsync(dir, session(), gen = 0, stillValid = { true })
-            val back = waitFor { LoopStore.load(dir) }!!
+            waitUntil("session written") { LoopStore.load(dir) != null }
+            val back = LoopStore.load(dir)!!
             assertEquals(6, back.tracks.size)
             val t = back.tracks[0]!!
             assertEquals(2, t.bars)
@@ -55,11 +56,10 @@ class LoopStoreTest {
         val dir = tempDir()
         try {
             LoopStore.saveAsync(dir, session(), gen = 0, stillValid = { true })
-            waitFor { LoopStore.load(dir) }
+            waitUntil("session written") { LoopStore.load(dir) != null }
             val empty = LoopSession(Array(Looper.TRACKS) { null })
             LoopStore.saveAsync(dir, empty, gen = 0, stillValid = { true })
-            val gone = waitFor { LoopStore.load(dir) == null }
-            assertTrue("empty session must delete the file", gone)
+            waitUntil("session deleted") { LoopStore.load(dir) == null }
         } finally {
             LoopStore.delete(dir)
             dir.delete()
@@ -71,8 +71,7 @@ class LoopStoreTest {
         val dir = tempDir()
         try {
             LoopStore.saveAsync(dir, session(), gen = 1, stillValid = { false })
-            val absent = waitFor { LoopStore.load(dir) == null }
-            assertTrue(absent)
+            waitUntil("stale write skipped") { LoopStore.load(dir) == null }
         } finally {
             dir.delete()
         }
@@ -99,14 +98,10 @@ class LoopStoreTest {
         }
     }
 
-    /** The store writes on its own thread — poll briefly until [check] holds. */
-    private fun <T> waitFor(timeoutMs: Long = 2_000, check: () -> T?): T {
+    /** The store writes on its own thread — poll until [check] holds. */
+    private fun waitUntil(what: String, timeoutMs: Long = 2_000, check: () -> Boolean) {
         val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            val v = check()
-            if (v != null) return v
-            Thread.sleep(20)
-        }
-        return check() ?: throw AssertionError("condition not met within ${timeoutMs}ms")
+        while (System.currentTimeMillis() < end && !check()) Thread.sleep(20)
+        if (!check()) throw AssertionError("$what not met within ${timeoutMs}ms")
     }
 }

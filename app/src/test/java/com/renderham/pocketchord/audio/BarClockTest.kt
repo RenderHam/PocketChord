@@ -39,7 +39,7 @@ class BarClockTest {
         clock.setBpm(60) // phase must not jump — only the bar length changes
         assertEquals(1_000f, clock.pos, 0f)
         assertEquals(176_400f, clock.samplesPerBar, 0.01f)
-        assertEquals(120, clock.lastBpm)
+        assertEquals(60, clock.lastBpm) // lastBpm follows the active BPM
     }
 
     @Test

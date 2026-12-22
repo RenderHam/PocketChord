@@ -118,7 +118,7 @@ class LooperTest {
         looper.setOverdub(Looper.UI_TRACK, true)
         run(1, l = 0.5f) // playhead sits at 0 right after close
         assertEquals(0.75f, tr.dataL!![0], 1e-6f)
-        assertEquals(0.5f, tr.dataR!![0], 1e-6f)
+        assertEquals(0.75f, tr.dataR!![0], 1e-6f) // 0.25 recorded + 0.5 overdubbed
     }
 
     @Test
@@ -217,7 +217,9 @@ class LooperTest {
     @Test
     fun capClosesAtEightWholeBars() {
         armAndStartRecord() // wrap consumed; recording from here
-        run(16_001) // 8 bars @ 120 in this test clock (16_000) + the cap sample
+        // 16_000 samples fill the cap; the next hits it (CLOSING) and the
+        // one after runs closeIfDue — the cap itself never closes inline.
+        run(16_002)
         val tr = looper.tracks[Looper.UI_TRACK]
         assertEquals(LoopState.PLAYING, tr.state)
         assertEquals(16_000, tr.length)

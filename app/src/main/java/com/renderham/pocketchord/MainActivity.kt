@@ -2218,9 +2218,27 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             @Suppress("UNUSED_EXPRESSION") loopTick
             val loopStateNow = engine.looper.stateOf(loopTrack)
             val cappedNow = System.currentTimeMillis() < engine.looper.cappedUntil
+            // Take position at the 10 Hz tick: e.g. ▶ 2.4/8.0s (playback progression).
+            fun secs(v: Float): String {
+                val t = (v * 10f).toInt()
+                return "${t / 10}.${t % 10}"
+            }
+            val loopTr = engine.looper.tracks[loopTrack]
+            val showPos = loopTr.length > 0 && (
+                loopStateNow == LoopState.PLAYING ||
+                    loopStateNow == LoopState.OVERDUB ||
+                    loopStateNow == LoopState.STOPPED
+                )
             val loopLine = buildString {
                 append("LOOP T${loopTrack + 1} ")
                 append(loopStateLabel(loopTrack))
+                if (showPos) {
+                    append(' ')
+                    append(secs(loopTr.playhead / engine.sampleRate))
+                    append('/')
+                    append(secs(loopTr.length / engine.sampleRate))
+                    append('s')
+                }
                 if (cappedNow) append(" CAPPED")
                 loopStatus?.let { append(" · $it") }
             }

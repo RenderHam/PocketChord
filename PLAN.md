@@ -1,6 +1,6 @@
 # PLAN.md — PocketChord (Android HiChord)
 
-Status: **v0.6.4 + Phase 35b (Hardware-mirroring layout)** · Companion to `AGENTS.md`
+Status: **v0.6.5 + Phase 36b (Looper position display)** · Companion to `AGENTS.md`
 
 ## 1. What we're building
 
@@ -137,3 +137,4 @@ Reference: [`docs/hichord_software_blueprint.md`](docs/hichord_software_blueprin
 30. ~~Stereo spread~~ done (Phase 33: Settings STEREO ON/OFF, default OFF; always-stereo AudioTrack with interleaved output, right oscillators +0.3 % detune (left/mono untouched), twin FX for the right channel, mono sources centered, vocoder stays mono; tap tempo drives both delay channels)
 31. ~~Portrait-only layout~~ done (Phase 35: locked landscape; 35b refined to hardware-mirroring per user photo — top bar = logo/speaker · OLED · Key/Sound/Mode · gear, main = controls left (Vol+TAP, knob) + big pads right, bottom = status/mixer line above the scrolling chips strip; one manifest line + main-column restructure, audio untouched)
 32. ~~Looper global transport stop~~ done (Phase 36: STOP chip next to LOOP — stop all playing tracks = silence + rewind to start, takes kept, RECORDING untouched; start all = together from 0; `LoopState.STOPPED`, LOOP tap restarts a stopped track; plus Settings STATUS BAR HIDDEN/VISIBLE row, persisted `set_hidesb`)
+33. ~~Looper position display~~ done (Phase 36b: status line shows take position `▶ 2.4/8.0s` for PLAYING/OVERDUB/STOPPED, driven by the existing 10 Hz loop tick, 44.1 kHz sample math)

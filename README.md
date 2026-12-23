@@ -2,7 +2,7 @@
 
 Android software version of the [HiChord](https://hichord.shop/) chord synthesizer: press a pad, hear a perfect chord.
 
-**Status: v0.6.4 + Phase 35b (Hardware-mirroring layout)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
+**Status: v0.6.5 + Phase 36b (Looper position display)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
 
 ## Install
 
@@ -51,7 +51,7 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 
 **MIDI IN** (Settings, default OFF): plug in a class-compliant controller and its notes play the current sound **with velocity** — any channel; in **Drums** mode the manual's map applies (36 kick · 38 snare · 42 CH · 46 OH · 56 bell). CC64 is the sustain pedal, CC120/123 panic, other CCs are ignored; the status flashes `MIDI IN ON` / `NO MIDI IN` / `MIDI IN LOST`.
 
-**LOOP** (chips row): the looper — tap to arm the selected track (starts on the next bar; sets BPM 120 if you haven't tapped one), tap while recording to close at the next whole bar, tap while playing to toggle overdub. **Hold** opens the mixer overlay: seven cells **T1–T6 + MET** — tap a cell to mute that track (MET toggles the metronome click), hold a cell to clear that track (hold MET wipes the whole loop session); stick **←/→** picks which track LOOP drives, stick **↑/↓** sets its level (MET = click level), stick click closes. Chords keep playing while the overlay is open. Takes record the live mix of whatever mode you're in (post-FX — never the looper's own playback and never the click), survive restart, and auto-close at 8 bars / 32 s with a `CAPPED` flash. The status line shows `LOOP T3 ○ARM · ●REC · ▶ · OD · ■`.
+**LOOP** (chips row): the looper — tap to arm the selected track (starts on the next bar; sets BPM 120 if you haven't tapped one), tap while recording to close at the next whole bar, tap while playing to toggle overdub. **Hold** opens the mixer overlay: seven cells **T1–T6 + MET** — tap a cell to mute that track (MET toggles the metronome click), hold a cell to clear that track (hold MET wipes the whole loop session); stick **←/→** picks which track LOOP drives, stick **↑/↓** sets its level (MET = click level), stick click closes. Chords keep playing while the overlay is open. Takes record the live mix of whatever mode you're in (post-FX — never the looper's own playback and never the click), survive restart, and auto-close at 8 bars / 32 s with a `CAPPED` flash. The status line shows `LOOP T3 ○ARM · ●REC · ▶ · OD · ■` — and while a take is playing, overdubbing or stopped it also shows position as `▶ 2.4/8.0s` (current / take length, refreshed 10× a second).
 
 **STOP** (chips row): global transport — tap **STOP** to silence every playing track at once and rewind it to loop start (takes are kept; a recording in flight is never interrupted), tap **PLAY** to start them all together from the downbeat. With no takes yet the tap flashes `EMPTY`. A stopped track also restarts from its LOOP chip tap.
 

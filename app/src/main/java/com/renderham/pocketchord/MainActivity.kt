@@ -81,7 +81,6 @@ import com.renderham.pocketchord.audio.DrumVoice
 import com.renderham.pocketchord.audio.EnvelopePreset
 import com.renderham.pocketchord.audio.FxType
 import com.renderham.pocketchord.audio.LoopGenre
-import com.renderham.pocketchord.audio.Looper
 import com.renderham.pocketchord.audio.LoopState
 import com.renderham.pocketchord.audio.LoopStore
 import com.renderham.pocketchord.audio.MidiIn
@@ -375,6 +374,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     var loopStatus by remember { mutableStateOf<String?>(null) }
     /** Metronome (blueprint track 7): click on the shared bar clock. */
     var metroOn by remember { mutableStateOf(prefs.getBoolean("metro", false)) }
+    /** Mixer overlay: hold LOOP to open; stick picks T1–T6/MET (34b). */
+    var mixerOpen by remember { mutableStateOf(false) }
+    var mixerSel by remember { mutableIntStateOf(0) } // 0..5 = tracks, 6 = MET
+    var loopTrack by remember { mutableIntStateOf(0) } // LOOP transport target
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     var strumJob by remember { mutableStateOf<Job?>(null) }
@@ -611,7 +614,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     fun onLoopTap() {
         haptic()
         val looper = engine.looper
-        when (looper.stateOf(Looper.UI_TRACK)) {
+        when (looper.stateOf(loopTrack)) {
             LoopState.EMPTY -> {
                 if (!looper.storeReady) {
                     loopStatus = "LOADING"
@@ -623,26 +626,46 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     engine.setBpm(120)
                     persist()
                 }
-                when (looper.requestArm(Looper.UI_TRACK)) {
+                when (looper.requestArm(loopTrack)) {
                     ArmResult.OK -> Unit
                     ArmResult.NO_MEM -> loopStatus = "MEM FULL"
                     ArmResult.NOT_READY -> loopStatus = "LOADING"
                     ArmResult.BUSY -> Unit
                 }
             }
-            LoopState.ARMED -> looper.cancelArm(Looper.UI_TRACK)
-            LoopState.RECORDING -> looper.requestClose(Looper.UI_TRACK)
+            LoopState.ARMED -> looper.cancelArm(loopTrack)
+            LoopState.RECORDING -> looper.requestClose(loopTrack)
             LoopState.CLOSING -> Unit // close is quantized; taps land on the next take
-            LoopState.PLAYING -> looper.setOverdub(Looper.UI_TRACK, true)
-            LoopState.OVERDUB -> looper.setOverdub(Looper.UI_TRACK, false)
+            LoopState.PLAYING -> looper.setOverdub(loopTrack, true)
+            LoopState.OVERDUB -> looper.setOverdub(loopTrack, false)
         }
     }
 
-    /** LOOP chip hold: clear the selected take (blueprint "hold clears"). */
+    /** LOOP hold: open/close the mixer overlay; clears live on the cells. */
     fun onLoopHold() {
         haptic()
-        engine.looper.clear(Looper.UI_TRACK)
-        engine.looper.saveTo(activity.filesDir)
+        mixerOpen = !mixerOpen
+        mixerSel = loopTrack
+    }
+
+    /** Compact transport glyph for the status line and mixer cells. */
+    fun loopStateLabel(track: Int): String = when (engine.looper.stateOf(track)) {
+        LoopState.ARMED -> "○ARM"
+        LoopState.RECORDING -> "●REC"
+        LoopState.CLOSING -> "●CLO"
+        LoopState.PLAYING -> "▶"
+        LoopState.OVERDUB -> "OD"
+        LoopState.EMPTY -> "·"
+    }
+
+    /** Stick ↑/↓ in the overlay: selected track level (or click level on MET). */
+    fun nudgeMixerGain(dir: Int) {
+        if (mixerSel == 6) {
+            engine.metro.gain = (engine.metro.gain + dir * 0.1f).coerceIn(0f, 1f)
+        } else {
+            val tr = engine.looper.tracks[mixerSel]
+            tr.gain = (tr.gain + dir * 0.1f).coerceIn(0f, 1f)
+        }
     }
 
     fun stopArp() {
@@ -1120,6 +1143,26 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
     fun onJoy(dir: JoyDir) {
         haptic()
+        // Mixer overlay owns the stick while open (chords still play — D4).
+        if (mixerOpen && menu == Menu.NONE) {
+            when (dir) {
+                JoyDir.W, JoyDir.NW, JoyDir.SW -> {
+                    mixerSel = if (mixerSel == 0) 6 else mixerSel - 1
+                    if (mixerSel < 6) loopTrack = mixerSel
+                }
+                JoyDir.E, JoyDir.NE, JoyDir.SE -> {
+                    mixerSel = (mixerSel + 1) % 7
+                    if (mixerSel < 6) loopTrack = mixerSel
+                }
+                JoyDir.N -> nudgeMixerGain(+1)
+                JoyDir.S -> nudgeMixerGain(-1)
+                JoyDir.C -> {
+                    mixerOpen = false
+                    mixerSel = loopTrack
+                }
+            }
+            return
+        }
         when (menu) {
             Menu.KEY -> when (dir) {
                 JoyDir.W -> applyKey((keyIndex + 11) % 12)
@@ -1301,6 +1344,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         haptic()
         menu = if (menu == m) Menu.NONE else m
         if (menu != Menu.NONE) {
+            mixerOpen = false // menus take the stick back
             // opening a menu stops drone latch so navigation is predictable
             if (mode == PlayMode.DRONE) stopAllAudio()
             if (recording) stopMicRecording(commit = false)
@@ -2155,16 +2199,16 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     color = if (midiOn) Color.White else Ink,
                 )
             }
-            // Looper transport (blueprint §6A): tap cycles the state machine,
-            // hold clears the take; the mixer overlay takes over hold in 34b.
+            // Looper transport (blueprint §6A): tap cycles the state machine
+            // on the selected track, hold opens the mixer overlay.
             @Suppress("UNUSED_EXPRESSION") loopTick
-            val loopState = engine.looper.stateOf(Looper.UI_TRACK)
+            val loopActive = engine.looper.stateOf(loopTrack) != LoopState.EMPTY || mixerOpen
             Box(
                 modifier = Modifier
                     .width(52.dp)
                     .height(30.dp)
                     .background(
-                        color = if (loopState != LoopState.EMPTY) Ink else Cream,
+                        color = if (loopActive) Ink else Cream,
                         shape = RoundedCornerShape(8.dp),
                     )
                     .pointerInput(Unit) {
@@ -2179,60 +2223,134 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 Text(
                     text = "LOOP",
                     fontSize = 12.sp,
-                    fontWeight = if (loopState != LoopState.EMPTY) FontWeight.Bold else FontWeight.Medium,
-                    color = if (loopState != LoopState.EMPTY) Color.White else Ink,
+                    fontWeight = if (loopActive) FontWeight.Bold else FontWeight.Medium,
+                    color = if (loopActive) Color.White else Ink,
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        Text(
-            text = when (menu) {
-                Menu.NONE -> {
-                    // Loop transport status wins the hint line while a take exists.
-                    @Suppress("UNUSED_EXPRESSION") loopTick
-                    val st = engine.looper.stateOf(Looper.UI_TRACK)
-                    val capped = System.currentTimeMillis() < engine.looper.cappedUntil
-                    if (st != LoopState.EMPTY || loopStatus != null) {
-                        buildString {
-                            append("LOOP T1 ")
-                            append(
-                                when (st) {
-                                    LoopState.ARMED -> "○ARM"
-                                    LoopState.RECORDING -> "●REC"
-                                    LoopState.CLOSING -> "●CLO"
-                                    LoopState.PLAYING -> "▶"
-                                    LoopState.OVERDUB -> "OD"
-                                    LoopState.EMPTY -> "·"
+        @Suppress("UNUSED_EXPRESSION") loopTick
+        val loopStateNow = engine.looper.stateOf(loopTrack)
+        val cappedNow = System.currentTimeMillis() < engine.looper.cappedUntil
+        val loopLine = buildString {
+            append("LOOP T${loopTrack + 1} ")
+            append(loopStateLabel(loopTrack))
+            if (cappedNow) append(" CAPPED")
+            loopStatus?.let { append(" · $it") }
+        }
+        if (mixerOpen && menu == Menu.NONE) {
+            // Mixer overlay (blueprint §6B): 7 cells; stick picks + levels.
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    for (i in 0..6) {
+                        val isMetro = i == 6
+                        val sel = mixerSel == i
+                        val tr = if (isMetro) null else engine.looper.tracks[i]
+                        val empty = isMetro || tr?.state == LoopState.EMPTY
+                        val label = if (isMetro) "MET" else "T${i + 1}"
+                        val dim = if (isMetro) !metroOn else tr?.muted == true
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(30.dp)
+                                .background(
+                                    color = if (sel) Ink else Cream,
+                                    shape = RoundedCornerShape(8.dp),
+                                )
+                                .pointerInput(i) {
+                                    detectTapGestures(
+                                        onTap = {
+                                            haptic()
+                                            if (isMetro) {
+                                                metroOn = !metroOn
+                                                persist()
+                                            } else {
+                                                engine.looper.toggleMute(i)
+                                            }
+                                        },
+                                        onLongPress = {
+                                            haptic()
+                                            if (isMetro) {
+                                                engine.looper.wipe(activity.filesDir)
+                                            } else {
+                                                engine.looper.clear(i)
+                                                engine.looper.saveTo(activity.filesDir)
+                                            }
+                                        },
+                                    )
+                                }
+                                .semantics {
+                                    contentDescription =
+                                        if (isMetro) "Metronome" else "Loop track ${i + 1}"
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = when {
+                                    isMetro && metroOn -> "●MET"
+                                    !empty -> "▶$label"
+                                    else -> label
+                                },
+                                fontSize = 11.sp,
+                                fontWeight = if (sel || !empty) FontWeight.Bold else FontWeight.Medium,
+                                color = when {
+                                    sel -> Color.White
+                                    dim -> Ink.copy(alpha = 0.35f)
+                                    else -> Ink
                                 },
                             )
-                            if (capped) append(" CAPPED")
-                            loopStatus?.let { append(" · $it") }
-                        }
-                    } else {
-                        when {
-                            mode == PlayMode.MIC -> "hold pad 1 = record (≤3s) · auto-tunes to C"
-                            mode == PlayMode.ARP -> "drag stick = quality · tap knob = reset · hold knob = arp order"
-                            else -> "drag stick = quality · knob tap = reset"
                         }
                     }
                 }
-                Menu.KEY -> "stick ←/→ key · ↑/↓ oct · hold Key+click = random all"
-                Menu.SOUND -> "stick ←/→ sound · ↑ fx · ↓ env · hold Sound+click = rand sound"
-                Menu.MODE -> when (mode) {
-                    PlayMode.ARP -> "stick ←/→ mode · ↑/↓ rate · hold Mode+click = rand pattern"
-                    PlayMode.REPEAT -> "stick ←/→ mode · ↑/↓ div · hold Mode+click = rand pattern"
-                    PlayMode.SEQ -> "stick ←/→ mode · ↑ play · ↓ clear · hold Mode+click = rand"
-                    PlayMode.DRUMS -> "stick ←/→ mode · ↑/↓ kit · hold Mode+click = rand pattern"
-                    PlayMode.LOOPS -> "stick ←/→ mode · ↑/↓ genre · hold Mode+click = rand"
-                    else -> "stick ←/→ mode · hold Mode+click = rand pattern"
-                }
-                Menu.PRESET -> "stick ←/→ slot · ↑ save · ↓ load · click = close"
-            },
-            fontSize = 11.sp,
-            color = Ink.copy(alpha = 0.5f),
-        )
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = buildString {
+                        if (loopStateNow != LoopState.EMPTY || loopStatus != null) {
+                            append(loopLine)
+                            append(" · ")
+                        }
+                        append("←/→ track · ↑/↓ level · tap mute · hold clear · click closes")
+                    },
+                    fontSize = 11.sp,
+                    color = Ink.copy(alpha = 0.5f),
+                )
+            }
+        } else {
+            Text(
+                text = when (menu) {
+                    Menu.NONE -> {
+                        // Loop transport status wins the hint line while a take exists.
+                        if (loopStateNow != LoopState.EMPTY || loopStatus != null) {
+                            loopLine
+                        } else {
+                            when {
+                                mode == PlayMode.MIC -> "hold pad 1 = record (≤3s) · auto-tunes to C"
+                                mode == PlayMode.ARP -> "drag stick = quality · tap knob = reset · hold knob = arp order"
+                                else -> "drag stick = quality · knob tap = reset"
+                            }
+                        }
+                    }
+                    Menu.KEY -> "stick ←/→ key · ↑/↓ oct · hold Key+click = random all"
+                    Menu.SOUND -> "stick ←/→ sound · ↑ fx · ↓ env · hold Sound+click = rand sound"
+                    Menu.MODE -> when (mode) {
+                        PlayMode.ARP -> "stick ←/→ mode · ↑/↓ rate · hold Mode+click = rand pattern"
+                        PlayMode.REPEAT -> "stick ←/→ mode · ↑/↓ div · hold Mode+click = rand pattern"
+                        PlayMode.SEQ -> "stick ←/→ mode · ↑ play · ↓ clear · hold Mode+click = rand"
+                        PlayMode.DRUMS -> "stick ←/→ mode · ↑/↓ kit · hold Mode+click = rand pattern"
+                        PlayMode.LOOPS -> "stick ←/→ mode · ↑/↓ genre · hold Mode+click = rand"
+                        else -> "stick ←/→ mode · hold Mode+click = rand pattern"
+                    }
+                    Menu.PRESET -> "stick ←/→ slot · ↑ save · ↓ load · click = close"
+                },
+                fontSize = 11.sp,
+                color = Ink.copy(alpha = 0.5f),
+            )
+        }
 
         Spacer(modifier = Modifier.height(4.dp))
 

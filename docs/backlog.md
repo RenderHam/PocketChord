@@ -24,7 +24,7 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Drums~~ done (Phase 19: 7 procedural hits, kit via Mode ↑/↓)
 - ~~Drum Loops~~ done (Phase 20: 6 genres, 16th grid @ TAP BPM, Mode ↑/↓ genre)
 - ~~Auto-Drum~~ removed (Phase 21; user: unstable / redundant with Loops)
-- Mixer overlay + metronome — Phase 34b (looper core = 34a)
+- ~~Mixer overlay + metronome~~ done (Phase 34b: 7-cell overlay, mute/clear/gain, click on the bar clock)
 - ~~Vocoder~~ done (Phase 26: VOC chip, 12-band, gate, FX bypass)
 - ~~Sampler~~ done (Phase 27: MIC mode, hold pad 1 record ≤3 s, pitch→C → Lead)
 - Sample as a browsable sound (all modes, not just Lead)
@@ -43,9 +43,9 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Reverb, LPF~~ done (Phase 10)
 - ~~flanger, tremolo, drive~~ done (Phase 16)
 
-## Looper / mixer — Phase 34 (34a core done; 34b = mixer overlay + metronome)
-- ~~6 loop tracks + metronome; transport state machine~~ 34a: track 1 transport done; tracks 2–6 + metronome = 34b
-- Mute matrix; per-track gain via volume + track key (34b)
+## Looper / mixer — done (Phase 34: 34a core, 34b mixer + metronome)
+- ~~6 loop tracks + metronome; transport state machine~~ done (34a transport, 34b tracks 2–6 + click)
+- ~~Mute matrix; per-track gain via volume + track key~~ done (34b: overlay cells + stick ↑/↓; chord keys never gated, D4)
 
 ## Utilities
 - ~~Chromatic tuner (mic)~~ removed from plan (user: not needed)

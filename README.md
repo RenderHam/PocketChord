@@ -2,7 +2,7 @@
 
 Android software version of the [HiChord](https://hichord.shop/) chord synthesizer: press a pad, hear a perfect chord.
 
-**Status: v0.5.0 + Phase 34a (Looper core)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
+**Status: v0.5.0 + Phase 34 (Looper, mixer, metronome)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
 
 ## Install
 
@@ -51,7 +51,7 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 
 **MIDI IN** (Settings, default OFF): plug in a class-compliant controller and its notes play the current sound **with velocity** — any channel; in **Drums** mode the manual's map applies (36 kick · 38 snare · 42 CH · 46 OH · 56 bell). CC64 is the sustain pedal, CC120/123 panic, other CCs are ignored; the status flashes `MIDI IN ON` / `NO MIDI IN` / `MIDI IN LOST`.
 
-**LOOP** (chips row): the looper — tap on an empty track to arm (starts on the next bar; sets BPM 120 if you haven't tapped one), tap while recording to close at the next whole bar, tap while playing to toggle overdub, hold to clear. It records the live mix of whatever mode you're in (post-FX, never its own playback), takes survive restart, and it auto-closes at 8 bars / 32 s with a `CAPPED` flash. The status line shows `LOOP T1 ○ARM · ●REC · ▶ · OD`. Track mixer overlay + metronome = 34b.
+**LOOP** (chips row): the looper — tap to arm the selected track (starts on the next bar; sets BPM 120 if you haven't tapped one), tap while recording to close at the next whole bar, tap while playing to toggle overdub. **Hold** opens the mixer overlay: seven cells **T1–T6 + MET** — tap a cell to mute that track (MET toggles the metronome click), hold a cell to clear that track (hold MET wipes the whole loop session); stick **←/→** picks which track LOOP drives, stick **↑/↓** sets its level (MET = click level), stick click closes. Chords keep playing while the overlay is open. Takes record the live mix of whatever mode you're in (post-FX — never the looper's own playback and never the click), survive restart, and auto-close at 8 bars / 32 s with a `CAPPED` flash. The status line shows `LOOP T3 ○ARM · ●REC · ▶ · OD`.
 
 Settings persist across restarts. Portrait only.
 

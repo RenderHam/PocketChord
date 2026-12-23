@@ -1,12 +1,12 @@
 # PLAN.md — PocketChord (Android HiChord)
 
-Status: **v0.5.0 + Phase 34a (Looper core)** · Companion to `AGENTS.md`
+Status: **v0.5.0 + Phase 34 (Looper, mixer, metronome)** · Companion to `AGENTS.md`
 
 ## 1. What we're building
 
 A faithful **software HiChord** for Android: press a button, hear a perfect chord — no theory required. Modeled on the physical [HiChord](https://hichord.shop/) (Nashville-number chord buttons + quality joystick), not a full DAW.
 
-**v1 = the instrument core.** Everything else arrived as later phases; the looper landed as Phase 34 (34a core shipped, mixer overlay = 34b).
+**v1 = the instrument core.** Everything else arrived as later phases; the looper landed as Phase 34 (34a core + 34b mixer/metronome, shipped).
 
 ## 2. Product model (from the hardware)
 
@@ -129,7 +129,7 @@ Reference: [`docs/hichord_software_blueprint.md`](docs/hichord_software_blueprin
 22. ~~Mic Sample~~ done (Phase 27: MIC mode, hold pad 1 ≤3 s, trim + pitch→C, auto-Lead, sample playback, survives restart)
 23. ~~Chord Hiro~~ removed (user: not needed)
 24. ~~MIDI out~~ done (Phase 29: MIDI chip, first input-port device, note mirror incl. panic on pause/focus loss, NO MIDI / MIDI LOST status)
-25. ~~Looper~~ done (Phase 34a: LOOP chip, track 1 of 6, bar-quantized arm/record/close/overdub, snapshot grid freeze, min(8 bars, 32 s) cap, post-FX-only recording, persistence + factory-reset wipe; mixer overlay + metronome = 34b)
+25. ~~Looper~~ done (Phase 34: 34a = LOOP chip, bar-quantized transport, snapshot grid freeze, min(8 bars, 32 s) cap, post-FX-only recording, persistence + factory-reset wipe; 34b = 7-cell mixer overlay T1–T6+MET — mute/clear/gain with stick picker, chord keys never gated (D4) — plus metronome click on the shared bar clock, never recorded into takes)
 26. ~~Settings + accuracy pass~~ done (Phase 31: corner gear → settings screen (voice 8/4/2/1, glide levels, bass OFF/ROOT/SLASH, strum speed, envelope fine-tune, vocoder formant/Q/gate/attack/release, output level); manual ADSR table incl. KEYS; pentatonic/blues scales; MainActivity split into Components/Settings; bass under chords)
 27. ~~OSC View~~ done (Phase 32: OSC chip → live output oscilloscope on the OLED — post-FX ring buffer, ~30 fps trace, chord/mode overlay)
 28. ~~Vocoder noise + factory reset + ADSR wheels~~ done (Phase 33: NOISE slider → band-filtered consonant hiss (0–100 %, calibrated ~−17 dB under the carrier); gate learns the room via an adaptive noise floor on top of the GATE setting; rotary attack/release wheels 0.1–5000 ms (manual +wheel gesture, shape AUTO/CLR); two-tap FACTORY RESET clears prefs + mic sample; OSC scope skips MIC mode)

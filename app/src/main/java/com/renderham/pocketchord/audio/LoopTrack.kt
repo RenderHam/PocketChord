@@ -55,4 +55,10 @@ class LoopTrack {
     /** Audio-only mute: the playhead keeps running (D3 decision). */
     @Volatile
     var muted: Boolean = false
+
+    /** One-level undo: pre-overdub copy of the take (null = nothing to undo). */
+    var undoL: FloatArray? = null
+
+    /** Stereo partner of [undoL]; null for mono takes. */
+    var undoR: FloatArray? = null
 }

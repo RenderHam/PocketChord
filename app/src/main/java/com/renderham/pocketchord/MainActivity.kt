@@ -2552,19 +2552,31 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                             shape = RoundedCornerShape(8.dp),
                         )
                         .pointerInput(Unit) {
-                            detectTapGestures(onTap = {
-                                haptic()
-                                // Read live state: pointerInput(Unit) never
-                                // restarts, so composed vals would go stale.
-                                val looper = engine.looper
-                                when {
-                                    looper.anyActive() -> looper.stopAll()
-                                    looper.anyStopped() -> looper.startAll()
-                                    else -> loopStatus = "EMPTY"
-                                }
-                            })
+                            detectTapGestures(
+                                onTap = {
+                                    haptic()
+                                    // Read live state: pointerInput(Unit) never
+                                    // restarts, so composed vals would go stale.
+                                    val looper = engine.looper
+                                    when {
+                                        looper.anyActive() -> looper.stopAll()
+                                        looper.anyStopped() -> looper.startAll()
+                                        else -> loopStatus = "EMPTY"
+                                    }
+                                },
+                                onLongPress = {
+                                    haptic()
+                                    // One-level undo of the selected track's
+                                    // last overdub pass (blueprint §6A).
+                                    loopStatus =
+                                        if (engine.looper.undo(loopTrack)) "UNDID"
+                                        else "NO UNDO"
+                                },
+                            )
                         }
-                        .semantics { contentDescription = "Looper stop or start all" },
+                        .semantics {
+                            contentDescription = "Looper stop or start all, hold to undo selected track"
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(

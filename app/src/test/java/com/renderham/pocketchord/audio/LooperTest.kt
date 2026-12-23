@@ -354,4 +354,36 @@ class LooperTest {
         looper.stopAll()
         assertEquals(LoopState.RECORDING, looper.stateOf(Looper.UI_TRACK))
     }
+
+    @Test
+    fun undoRestoresTakeBeforeLastOverdub() {
+        playOneBar()
+        val tr = looper.tracks[Looper.UI_TRACK]
+        val before = tr.dataL!!.copyOf()
+
+        looper.setOverdub(Looper.UI_TRACK, true)
+        run(50, l = 0.9f) // dl[idx] += input — mutates the take
+        assertFalse("overdub must change the take", before.contentEquals(tr.dataL))
+
+        assertTrue(looper.undo(Looper.UI_TRACK))
+        assertArrayEquals(before, tr.dataL!!)
+        assertEquals(LoopState.PLAYING, tr.state)
+
+        assertFalse("snapshot is one-level", looper.undo(Looper.UI_TRACK))
+    }
+
+    @Test
+    fun undoFailsWithoutSnapshot() {
+        playOneBar()
+        assertFalse(looper.undo(Looper.UI_TRACK))
+    }
+
+    @Test
+    fun clearDropsUndoSnapshot() {
+        playOneBar()
+        looper.setOverdub(Looper.UI_TRACK, true)
+        looper.clear(Looper.UI_TRACK)
+        assertFalse(looper.undo(Looper.UI_TRACK))
+        assertEquals(LoopState.EMPTY, looper.stateOf(Looper.UI_TRACK))
+    }
 }

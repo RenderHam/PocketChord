@@ -116,11 +116,34 @@ class Looper(
         val tr = tracks[track]
         when {
             on && tr.state == PLAYING -> {
+                // One-level undo: keep the take as it sounds before this pass.
+                tr.undoL = tr.dataL?.copyOf()
+                tr.undoR = tr.dataR?.copyOf()
                 tr.muted = false
                 tr.state = OVERDUB
             }
             !on && tr.state == OVERDUB -> tr.state = PLAYING
         }
+    }
+
+    /**
+     * Blueprint §6A "Undo": restore the take to how it sounded before the
+     * most recent overdub pass (one level; the snapshot is consumed). The
+     * copy is in-place so the audio thread never sees torn buffer refs.
+     * True when a snapshot existed.
+     */
+    fun undo(track: Int): Boolean = synchronized(lock) {
+        val tr = tracks[track]
+        val snapL = tr.undoL ?: return false
+        val dl = tr.dataL ?: return false
+        if (snapL.size != dl.size) return false
+        snapL.copyInto(dl)
+        val snapR = tr.undoR
+        val dr = tr.dataR
+        if (snapR != null && dr != null && snapR.size == dr.size) snapR.copyInto(dr)
+        tr.undoL = null
+        tr.undoR = null
+        true
     }
 
     /** Blueprint "hold clears": drop the take from any state. */
@@ -132,6 +155,8 @@ class Looper(
         tr.dataR = null
         tr.length = 0
         tr.recPos = 0
+        tr.undoL = null
+        tr.undoR = null
     }
 
     /** True while any track is PLAYING or OVERDUB (STOP chip is live). */
@@ -181,6 +206,8 @@ class Looper(
             it.dataR = null
             it.length = 0
             it.recPos = 0
+            it.undoL = null
+            it.undoR = null
         }
         gen++
         cappedUntil = 0
@@ -217,6 +244,8 @@ class Looper(
             it.dataL = null
             it.dataR = null
             it.length = 0
+            it.undoL = null
+            it.undoR = null
         }
         session.tracks.forEachIndexed { i, stored ->
             if (stored == null) return@forEachIndexed

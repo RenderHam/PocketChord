@@ -1394,8 +1394,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     }
 
     // Settings STATUS BAR row: apply on launch and on every toggle.
+    val statusBarHost = LocalContext.current as? MainActivity
     LaunchedEffect(settings.hideStatusBar) {
-        (LocalContext.current as? MainActivity)?.applyStatusBar(settings.hideStatusBar)
+        statusBarHost?.applyStatusBar(settings.hideStatusBar)
     }
 
     // OSC view: feed the engine's output ring, sample it at ~30 fps.

@@ -72,6 +72,11 @@ class Looper(
 
     fun stateOf(track: Int): LoopState = tracks[track].state
 
+    /** Audio-only mute (D3): the playhead keeps running underneath. */
+    fun toggleMute(track: Int) {
+        tracks[track].muted = !tracks[track].muted
+    }
+
     /** Allocate on the UI thread, then publish ARMED to the audio thread. */
     fun requestArm(track: Int): ArmResult = synchronized(lock) {
         if (!storeReady) return ArmResult.NOT_READY

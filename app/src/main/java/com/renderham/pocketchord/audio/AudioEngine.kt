@@ -27,6 +27,9 @@ class AudioEngine(
 
     /** Six-track looper summed after FX, before the scope. */
     val looper = Looper(sampleRate, clock)
+
+    /** Click channel (blueprint track 7) — rendered after the record tap. */
+    val metro = Metronome(sampleRate)
     private var track: AudioTrack? = null
     private var renderThread: Thread? = null
     @Volatile private var running = false
@@ -122,6 +125,8 @@ class AudioEngine(
                 }
                 // Looper taps the post-FX mix, sums playback in, advances the clock.
                 looper.process(bufL, if (stereoOn) bufR else null)
+                // Click after the record tap so takes never contain it.
+                metro.render(bufL, if (stereoOn) bufR else null, clock)
                 if (scopeOn) scope.write(bufL)
                 var j = 0
                 for (i in bufL.indices) {

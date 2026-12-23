@@ -373,6 +373,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     /** Looper: 10 Hz state poll + transient status flash (LOADING/MEM). */
     var loopTick by remember { mutableIntStateOf(0) }
     var loopStatus by remember { mutableStateOf<String?>(null) }
+    /** Metronome (blueprint track 7): click on the shared bar clock. */
+    var metroOn by remember { mutableStateOf(prefs.getBoolean("metro", false)) }
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     var strumJob by remember { mutableStateOf<Job?>(null) }
@@ -422,6 +424,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .putInt("arpOrder", arpOrder.ordinal)
             .putString("repeatDiv", repeatDiv.name)
             .putInt("bpm", bpm)
+            .putBoolean("metro", metroOn)
             .putString("drumKit", drumKit.name)
             .putString("loopGenre", loopGenre.name)
             .apply()
@@ -1445,6 +1448,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             engine.looper.storeReady = true
         }
     }
+    LaunchedEffect(metroOn) { engine.metro.on = metroOn }
 
     // 10 Hz looper tick: refresh transport UI, save on closes, CAPPED flash.
     LaunchedEffect(Unit) {

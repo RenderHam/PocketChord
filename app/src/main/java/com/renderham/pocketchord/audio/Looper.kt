@@ -128,9 +128,10 @@ class Looper(
 
     /**
      * Blueprint §6A "Undo": restore the take to how it sounded before the
-     * most recent overdub pass (one level; the snapshot is consumed). The
-     * copy is in-place so the audio thread never sees torn buffer refs.
-     * True when a snapshot existed.
+     * most recent overdub pass (one level; the snapshot is consumed) and
+     * drop back to plain playback so fresh input can't immediately re-dirty
+     * it. The copy is in-place so the audio thread never sees torn buffer
+     * refs. True when a snapshot existed.
      */
     fun undo(track: Int): Boolean = synchronized(lock) {
         val tr = tracks[track]
@@ -143,6 +144,7 @@ class Looper(
         if (snapR != null && dr != null && snapR.size == dr.size) snapR.copyInto(dr)
         tr.undoL = null
         tr.undoR = null
+        if (tr.state == OVERDUB) tr.state = PLAYING
         true
     }
 

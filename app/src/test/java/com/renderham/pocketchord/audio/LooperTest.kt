@@ -366,7 +366,7 @@ class LooperTest {
         assertFalse("overdub must change the take", before.contentEquals(tr.dataL))
 
         assertTrue(looper.undo(Looper.UI_TRACK))
-        assertArrayEquals(before, tr.dataL!!)
+        assertArrayEquals(before, tr.dataL!!, 0f)
         assertEquals(LoopState.PLAYING, tr.state)
 
         assertFalse("snapshot is one-level", looper.undo(Looper.UI_TRACK))

@@ -168,6 +168,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Settings STATUS BAR row: hide/show the system status bar (top edge). */
+    fun applyStatusBar(hide: Boolean) {
+        val ctrl = window.insetsController ?: return
+        if (hide) {
+            ctrl.systemBarsBehavior =
+                android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            ctrl.hide(android.view.WindowInsets.Type.statusBars())
+        } else {
+            ctrl.show(android.view.WindowInsets.Type.statusBars())
+        }
+    }
+
     /**
      * Diagnostic: any uncaught crash copies its full stack trace to the clipboard
      * (and logcat) so it can be pasted out — the log buffer rotates too fast to
@@ -639,6 +651,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             LoopState.CLOSING -> Unit // close is quantized; taps land on the next take
             LoopState.PLAYING -> looper.setOverdub(loopTrack, true)
             LoopState.OVERDUB -> looper.setOverdub(loopTrack, false)
+            LoopState.STOPPED -> looper.startTrack(loopTrack)
         }
     }
 
@@ -656,6 +669,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         LoopState.CLOSING -> "●CLO"
         LoopState.PLAYING -> "▶"
         LoopState.OVERDUB -> "OD"
+        LoopState.STOPPED -> "■"
         LoopState.EMPTY -> "·"
     }
 
@@ -1377,6 +1391,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         if (bpm > 0) {
             engine.setDelayMs(TapTempo.quarterNoteMs(bpm))
         }
+    }
+
+    // Settings STATUS BAR row: apply on launch and on every toggle.
+    LaunchedEffect(settings.hideStatusBar) {
+        (LocalContext.current as? MainActivity)?.applyStatusBar(settings.hideStatusBar)
     }
 
     // OSC view: feed the engine's output ring, sample it at ~30 fps.
@@ -2319,6 +2338,42 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                             fontSize = 12.sp,
                             fontWeight = if (loopActive) FontWeight.Bold else FontWeight.Medium,
                             color = if (loopActive) Color.White else Ink,
+                        )
+                    }
+                    // Global transport: stop all playing tracks (rewind to
+                    // start) or start every stopped take together from 0.
+                    @Suppress("UNUSED_EXPRESSION") loopTick
+                    val loopAnyActive = engine.looper.anyActive()
+                    val loopAnyStopped = engine.looper.anyStopped()
+                    Box(
+                        modifier = Modifier
+                            .width(52.dp)
+                            .height(30.dp)
+                            .background(
+                                color = if (loopAnyActive || loopAnyStopped) Ink else Cream,
+                                shape = RoundedCornerShape(8.dp),
+                            )
+                            .pointerInput(Unit) {
+                                detectTapGestures(onTap = {
+                                    haptic()
+                                    // Read live state: pointerInput(Unit) never
+                                    // restarts, so composed vals would go stale.
+                                    val looper = engine.looper
+                                    when {
+                                        looper.anyActive() -> looper.stopAll()
+                                        looper.anyStopped() -> looper.startAll()
+                                        else -> loopStatus = "EMPTY"
+                                    }
+                                })
+                            }
+                            .semantics { contentDescription = "Looper stop or start all" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (loopAnyStopped) "PLAY" else "STOP",
+                            fontSize = 12.sp,
+                            fontWeight = if (loopAnyActive || loopAnyStopped) FontWeight.Bold else FontWeight.Medium,
+                            color = if (loopAnyActive || loopAnyStopped) Color.White else Ink,
                         )
                     }
                 }

@@ -293,4 +293,65 @@ class LooperTest {
             dir.delete()
         }
     }
+
+    /** Arm → record 1 bar → close, so the UI track sits in PLAYING. */
+    private fun playOneBar() {
+        armAndStartRecord()
+        run(64, l = 0.5f)
+        looper.requestClose(Looper.UI_TRACK)
+        run(1_936, l = 0.5f)
+        assertEquals(LoopState.PLAYING, looper.stateOf(Looper.UI_TRACK))
+    }
+
+    @Test
+    fun stopAllRewindsPlayingTracksAndKeepsTakes() {
+        playOneBar()
+        run(100) // move the playhead off the downbeat
+        val tr = looper.tracks[Looper.UI_TRACK]
+        assertTrue(tr.playhead > 0f)
+        assertTrue(looper.anyActive())
+
+        looper.stopAll()
+
+        assertEquals(LoopState.STOPPED, tr.state)
+        assertEquals(0f, tr.playhead, 0f)
+        assertEquals(1f, tr.rate, 0f)
+        assertTrue("take must survive the stop", tr.dataL != null)
+        assertFalse(looper.anyActive())
+        assertTrue(looper.anyStopped())
+    }
+
+    @Test
+    fun startAllRestartsStoppedTakesFromZero() {
+        playOneBar()
+        run(100)
+        looper.stopAll()
+        val tr = looper.tracks[Looper.UI_TRACK]
+        assertEquals(LoopState.STOPPED, tr.state)
+
+        looper.startAll()
+
+        assertEquals(LoopState.PLAYING, tr.state)
+        assertEquals(0f, tr.playhead, 0f)
+    }
+
+    @Test
+    fun startTrackPlaysOnlyTheAskedTrack() {
+        playOneBar()
+        looper.stopAll()
+
+        looper.startTrack(1) // EMPTY track: no-op
+
+        assertEquals(LoopState.EMPTY, looper.stateOf(1))
+        assertEquals(LoopState.STOPPED, looper.stateOf(Looper.UI_TRACK))
+        looper.startTrack(Looper.UI_TRACK)
+        assertEquals(LoopState.PLAYING, looper.stateOf(Looper.UI_TRACK))
+    }
+
+    @Test
+    fun stopAllLeavesRecordingAlone() {
+        armAndStartRecord() // capture in flight
+        looper.stopAll()
+        assertEquals(LoopState.RECORDING, looper.stateOf(Looper.UI_TRACK))
+    }
 }

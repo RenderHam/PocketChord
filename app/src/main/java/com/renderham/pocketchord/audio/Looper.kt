@@ -6,6 +6,7 @@ import com.renderham.pocketchord.audio.LoopState.EMPTY
 import com.renderham.pocketchord.audio.LoopState.OVERDUB
 import com.renderham.pocketchord.audio.LoopState.PLAYING
 import com.renderham.pocketchord.audio.LoopState.RECORDING
+import com.renderham.pocketchord.audio.LoopState.STOPPED
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
@@ -131,6 +132,45 @@ class Looper(
         tr.dataR = null
         tr.length = 0
         tr.recPos = 0
+    }
+
+    /** True while any track is PLAYING or OVERDUB (STOP chip is live). */
+    fun anyActive(): Boolean = tracks.any { it.state == PLAYING || it.state == OVERDUB }
+
+    /** True while any track holds a take at rest (STOP chip can start it). */
+    fun anyStopped(): Boolean = tracks.any { it.state == STOPPED }
+
+    /**
+     * Global transport stop (STOP chip): silence every playing track and
+     * rewind it to loop start — takes are kept, RECORDING/ARMED are untouched
+     * (a capture in flight is never killed by the transport).
+     */
+    fun stopAll(): Unit = synchronized(lock) {
+        tracks.forEach {
+            if (it.state == PLAYING || it.state == OVERDUB) {
+                it.state = STOPPED
+                it.playhead = 0f
+                it.rate = 1f
+            }
+        }
+    }
+
+    /** Global transport start: every stopped take begins together from 0. */
+    fun startAll(): Unit = synchronized(lock) {
+        tracks.forEach { startTrackLocked(it) }
+    }
+
+    /** Per-track start from the LOOP chip while stopped (playhead = 0). */
+    fun startTrack(track: Int): Unit = synchronized(lock) {
+        startTrackLocked(tracks[track])
+    }
+
+    private fun startTrackLocked(tr: LoopTrack) {
+        if (tr.state == STOPPED && tr.dataL != null && tr.length > 0) {
+            tr.playhead = 0f
+            tr.rate = 1f
+            tr.state = PLAYING
+        }
     }
 
     /** Factory reset: drop every take, invalidate pending saves, delete the file. */
@@ -261,7 +301,7 @@ class Looper(
                             tr.playhead = next
                         }
                     }
-                    EMPTY -> Unit
+                    EMPTY, STOPPED -> Unit
                 }
             }
             if (outL != 0f || outR != 0f) {

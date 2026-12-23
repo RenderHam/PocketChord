@@ -1,7 +1,7 @@
 package com.renderham.pocketchord.audio
 
-/** Transport state of one looper track (blueprint §6A state machine). */
-enum class LoopState { EMPTY, ARMED, RECORDING, CLOSING, PLAYING, OVERDUB }
+/** Transport state of one looper track (blueprint §6A state machine + global stop). */
+enum class LoopState { EMPTY, ARMED, RECORDING, CLOSING, PLAYING, OVERDUB, STOPPED }
 
 /** Result of a looper transport request (UI feedback). */
 enum class ArmResult { OK, NOT_READY, NO_MEM, BUSY }

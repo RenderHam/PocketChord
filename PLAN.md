@@ -1,6 +1,6 @@
 # PLAN.md — PocketChord (Android HiChord)
 
-Status: **v0.5.0 + Phase 34 (Looper, mixer, metronome)** · Companion to `AGENTS.md`
+Status: **v0.6.0 + Phase 35 (Landscape layout)** · Companion to `AGENTS.md`
 
 ## 1. What we're building
 
@@ -26,7 +26,7 @@ Chord math: button degree → root offset in key → quality → voicing (close,
 - **Build (zero local SDK):** all Gradle builds on **GitHub Actions**; local machine needs only `git` + `gh`.
 - **Audio:** `AudioTrack` on a dedicated thread; pure-Kotlin `SynthCore` (osc/ADSR/poly) — unit-tested.
 - **Music theory:** `theory/` — key, degrees, qualities, voicing (table-tested every degree × quality × key).
-- **State:** SharedPreferences (key, quality, preset, volume); portrait locked; no network.
+- **State:** SharedPreferences (key, quality, preset, volume); landscape locked; no network.
 
 ```
 audio/    Oscillator, AdsrEnvelope, SynthCore, Preset, AudioEngine
@@ -80,7 +80,7 @@ MainActivity.kt  HiChord face UI
 | 2 | Tap → correct chord sound | 1–2 | ✓ |
 | 3 | 2 min continuous play, no dropout | 1+ | ✓ |
 | 4 | Background/return, clean audio stop | 2+ | ✓ |
-| 5 | Rotation (portrait locked) | 3 | N/A — locked |
+| 5 | Rotation (landscape locked) | 3 | N/A — locked |
 | 6 | Audio focus loss → pause | 3+ | ✓ |
 | 7 | Upgrade install keeps presets | 3+ | ✓ |
 
@@ -135,3 +135,4 @@ Reference: [`docs/hichord_software_blueprint.md`](docs/hichord_software_blueprin
 28. ~~Vocoder noise + factory reset + ADSR wheels~~ done (Phase 33: NOISE slider → band-filtered consonant hiss (0–100 %, calibrated ~−17 dB under the carrier); gate learns the room via an adaptive noise floor on top of the GATE setting; rotary attack/release wheels 0.1–5000 ms (manual +wheel gesture, shape AUTO/CLR); two-tap FACTORY RESET clears prefs + mic sample; OSC scope skips MIC mode)
 29. ~~MIDI In~~ done (Phase 33: settings gate default OFF → first MIDI-sending device, any channel (hot-plug connects on arrival); notes play the current sound with velocity, Drums mode maps 36/38/42/46/56; CC64 sustain with re-strike safety, CC120/123 panic, other CCs ignored; `MIDI IN ON` / `NO MIDI IN` / `MIDI IN LOST` status)
 30. ~~Stereo spread~~ done (Phase 33: Settings STEREO ON/OFF, default OFF; always-stereo AudioTrack with interleaved output, right oscillators +0.3 % detune (left/mono untouched), twin FX for the right channel, mono sources centered, vocoder stays mono; tap tempo drives both delay channels)
+31. ~~Portrait-only layout~~ done (Phase 35: locked landscape, two-pane split — left = header/OLED/menus/chips/status, right = joystick/pads/volume; one manifest line + main-column restructure, audio untouched)

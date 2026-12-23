@@ -1595,310 +1595,162 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // —— Top bar: logo + speaker · OLED · Key/Sound/Mode · gear (hardware row) ——
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Left pane: readouts and mode UI.
+            // Left: logo over the speaker grill (hardware top-left).
             Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "HiChord",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.SansSerif,
+                    color = Ink,
+                )
+                SpeakerGrill(modifier = Modifier.size(44.dp))
+            }
+            // —— OLED ——
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight(),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .height(68.dp)
+                    .background(DisplayBg, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = {
+                                haptic()
+                                inversion = (inversion + 1) % 4
+                                persist()
+                                if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
+                            },
+                            onLongPress = {
+                                haptic()
+                                inversion = 0
+                                persist()
+                                if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
+                            },
+                        )
+                    },
+                contentAlignment = Alignment.CenterStart,
             ) {
-                // —— Header: logo + speaker + settings gear ——
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "HiChord",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Black,
-                        fontFamily = FontFamily.SansSerif,
-                        color = Ink,
-                    )
+                // Play modes only — mic modes keep their own screens (manual).
+                val showScope = oscView && menu == Menu.NONE && randomFlash == null &&
+                    mode != PlayMode.MIC
+                if (showScope) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        // Read the ~30 fps capture counter so this draw redraws with it.
+                        @Suppress("UNUSED_VARIABLE")
+                        val frame = scopeTick
+                        val midY = size.height / 2f
+                        val amp = size.height * 0.40f
+                        drawLine(
+                            color = DisplayFg.copy(alpha = 0.22f),
+                            start = Offset(0f, midY),
+                            end = Offset(size.width, midY),
+                            strokeWidth = 1.dp.toPx(),
+                        )
+                        val path = Path()
+                        val last = scopeSamples.lastIndex
+                        for (i in scopeSamples.indices) {
+                            val x = size.width * i / last
+                            val y = midY - scopeSamples[i].coerceIn(-1f, 1f) * amp
+                            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                        }
+                        drawPath(path, color = DisplayFg, style = Stroke(width = 1.5.dp.toPx()))
+                    }
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.TopStart),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "${ChordTheory.keyName(keyIndex)}  " + when {
+                                heldDegrees.size >= 2 -> {
+                                    val bass = chordLabel(keyIndex, heldDegrees.first(), Quality.DEFAULT, scale)
+                                    val upper = chordLabel(keyIndex, heldDegrees.last(), quality, scale)
+                                    "$upper/$bass"
+                                }
+                                heldDegrees.size == 1 ->
+                                    chordLabel(keyIndex, heldDegrees.first(), quality, scale)
+                                else -> "press a chord"
+                            },
+                            color = DisplayFg,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                        Text(
+                            text = "OSC · ${mode.label.uppercase()}",
+                            color = DisplayFg.copy(alpha = 0.75f),
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        SpeakerGrill(modifier = Modifier.size(44.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .background(Ink, RoundedCornerShape(50))
-                                .clickable {
-                                    haptic()
-                                    settingsOpen = true
-                                }
-                                .semantics { contentDescription = "Settings" },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Settings,
-                                contentDescription = null,
-                                tint = Cream,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // —— OLED ——
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(68.dp)
-                        .background(DisplayBg, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onTap = {
-                                    haptic()
-                                    inversion = (inversion + 1) % 4
-                                    persist()
-                                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
-                                },
-                                onLongPress = {
-                                    haptic()
-                                    inversion = 0
-                                    persist()
-                                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
-                                },
-                            )
-                        },
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    // Play modes only — mic modes keep their own screens (manual).
-                    val showScope = oscView && menu == Menu.NONE && randomFlash == null &&
-                        mode != PlayMode.MIC
-                    if (showScope) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            // Read the ~30 fps capture counter so this draw redraws with it.
-                            @Suppress("UNUSED_VARIABLE")
-                            val frame = scopeTick
-                            val midY = size.height / 2f
-                            val amp = size.height * 0.40f
-                            drawLine(
-                                color = DisplayFg.copy(alpha = 0.22f),
-                                start = Offset(0f, midY),
-                                end = Offset(size.width, midY),
-                                strokeWidth = 1.dp.toPx(),
-                            )
-                            val path = Path()
-                            val last = scopeSamples.lastIndex
-                            for (i in scopeSamples.indices) {
-                                val x = size.width * i / last
-                                val y = midY - scopeSamples[i].coerceIn(-1f, 1f) * amp
-                                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                            }
-                            drawPath(path, color = DisplayFg, style = Stroke(width = 1.5.dp.toPx()))
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .align(Alignment.TopStart),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = "${ChordTheory.keyName(keyIndex)}  " + when {
-                                    heldDegrees.size >= 2 -> {
-                                        val bass = chordLabel(keyIndex, heldDegrees.first(), Quality.DEFAULT, scale)
-                                        val upper = chordLabel(keyIndex, heldDegrees.last(), quality, scale)
-                                        "$upper/$bass"
-                                    }
-                                    heldDegrees.size == 1 ->
-                                        chordLabel(keyIndex, heldDegrees.first(), quality, scale)
-                                    else -> "press a chord"
-                                },
-                                color = DisplayFg,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
-                            )
-                            Text(
-                                text = "OSC · ${mode.label.uppercase()}",
-                                color = DisplayFg.copy(alpha = 0.75f),
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                            )
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column {
-                                val flash = randomFlash
-                                if (flash != null) {
+                        Column {
+                            val flash = randomFlash
+                            if (flash != null) {
+                                Text(
+                                    text = flash,
+                                    color = DisplayFg,
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                                Text(
+                                    text = "hold menu + click stick = roll again",
+                                    color = DisplayFg.copy(alpha = 0.75f),
+                                    fontSize = 12.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                            } else when (menu) {
+                                Menu.KEY -> {
                                     Text(
-                                        text = flash,
+                                        text = "KEY ${ChordTheory.keyName(keyIndex)}",
                                         color = DisplayFg,
-                                        fontSize = 22.sp,
+                                        fontSize = 24.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = FontFamily.Monospace,
                                     )
                                     Text(
-                                        text = "hold menu + click stick = roll again",
+                                        text = "L/R key · U/D oct ${if (octave >= 0) "+" else ""}$octave",
                                         color = DisplayFg.copy(alpha = 0.75f),
                                         fontSize = 12.sp,
                                         fontFamily = FontFamily.Monospace,
                                     )
-                                } else when (menu) {
-                                    Menu.KEY -> {
-                                        Text(
-                                            text = "KEY ${ChordTheory.keyName(keyIndex)}",
-                                            color = DisplayFg,
-                                            fontSize = 24.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = FontFamily.Monospace,
-                                        )
-                                        Text(
-                                            text = "L/R key · U/D oct ${if (octave >= 0) "+" else ""}$octave",
-                                            color = DisplayFg.copy(alpha = 0.75f),
-                                            fontSize = 12.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                        )
-                                    }
-                                    Menu.SOUND -> {
-                                        Text(
-                                            text = preset.name.uppercase(),
-                                            color = DisplayFg,
-                                            fontSize = 24.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = FontFamily.Monospace,
-                                        )
-                                        Text(
-                                            text = "L/R sound · U fx (${fxType.label}) · D env · C exit",
-                                            color = DisplayFg.copy(alpha = 0.75f),
-                                            fontSize = 12.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                        )
-                                    }
-                                    Menu.MODE -> {
-                                        Text(
-                                            text = buildString {
-                                                append(mode.label.uppercase())
-                                                when (mode) {
-                                                    PlayMode.ARP -> {
-                                                        append(" ")
-                                                        append(arpOrder.label)
-                                                        append(" ")
-                                                        append(arpRateMs)
-                                                        append("ms")
-                                                    }
-                                                    PlayMode.REPEAT -> {
-                                                        append(" ")
-                                                        append(repeatDiv.label)
-                                                    }
-                                                    PlayMode.SEQ -> {
-                                                        @Suppress("UNUSED_EXPRESSION") seqTick
-                                                        append(" ")
-                                                        if (sequencer.playing) append("▶ ")
-                                                        append(sequencer.patternLabel())
-                                                    }
-                                                    PlayMode.DRUMS -> {
-                                                        append(" ")
-                                                        append(drumKit.label)
-                                                    }
-                                                    PlayMode.LOOPS -> {
-                                                        append(" ")
-                                                        append(loopGenre.label)
-                                                    }
-                                                    else -> Unit
-                                                }
-                                            },
-                                            color = DisplayFg,
-                                            fontSize = 24.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = FontFamily.Monospace,
-                                        )
-                                        Text(
-                                            text = when (mode) {
-                                                PlayMode.ARP -> "L/R mode · U/D rate · C exit"
-                                                PlayMode.REPEAT -> "L/R mode · U/D div · C exit"
-                                                PlayMode.SEQ -> "L/R mode · U play · D clear · C exit"
-                                                PlayMode.DRUMS -> "L/R mode · U/D kit · C exit"
-                                                PlayMode.LOOPS -> "L/R mode · U/D genre · C exit"
-                                                else -> "L/R mode · C exit"
-                                            },
-                                            color = DisplayFg.copy(alpha = 0.75f),
-                                            fontSize = 12.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                        )
-                                    }
-                                    Menu.PRESET -> {
-                                        Text(
-                                            text = (0..3).joinToString("  ") { i ->
-                                                (if (i == presetSel) ">" else "") +
-                                                    "P${i + 1}" +
-                                                    (if (slotData[i] != null) "*" else "")
-                                            },
-                                            color = DisplayFg,
-                                            fontSize = 24.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = FontFamily.Monospace,
-                                        )
-                                        Text(
-                                            text = when {
-                                                presetConfirm == PresetConfirm.SAVE ->
-                                                    "SAVE P${presetSel + 1}? · up = yes · down = no"
-                                                presetConfirm == PresetConfirm.LOAD ->
-                                                    "LOAD P${presetSel + 1}? · up = yes · down = no"
-                                                else ->
-                                                    presetStatus ?: "L/R slot · up save · down load"
-                                            },
-                                            color = DisplayFg.copy(alpha = 0.75f),
-                                            fontSize = 12.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                        )
-                                    }
-                                    Menu.NONE -> {
-                                        Text(
-                                            text = ChordTheory.keyName(keyIndex),
-                                            color = DisplayFg,
-                                            fontSize = 28.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = FontFamily.Monospace,
-                                        )
-                                        Text(
-                                            text = when {
-                                                heldDegrees.size >= 2 -> {
-                                                    val bass = chordLabel(keyIndex, heldDegrees.first(), Quality.DEFAULT, scale)
-                                                    val upper = chordLabel(keyIndex, heldDegrees.last(), quality, scale)
-                                                    "$upper/$bass"
-                                                }
-                                                heldDegrees.size == 1 -> {
-                                                    val d = heldDegrees.first()
-                                                    chordLabel(keyIndex, d, quality, scale)
-                                                }
-                                                else -> "press a chord"
-                                            },
-                                            color = DisplayFg.copy(alpha = 0.75f),
-                                            fontSize = 13.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                        )
-                                    }
                                 }
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                if (menu == Menu.NONE) {
+                                Menu.SOUND -> {
                                     Text(
-                                        text = "${quality.name} · ${scale.label}",
+                                        text = preset.name.uppercase(),
                                         color = DisplayFg,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 24.sp,
+                                        fontWeight = FontWeight.Bold,
                                         fontFamily = FontFamily.Monospace,
                                     )
                                     Text(
+                                        text = "L/R sound · U fx (${fxType.label}) · D env · C exit",
+                                        color = DisplayFg.copy(alpha = 0.75f),
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                    )
+                                }
+                                Menu.MODE -> {
+                                    Text(
                                         text = buildString {
-                                            append(mode.label)
+                                            append(mode.label.uppercase())
                                             when (mode) {
                                                 PlayMode.ARP -> {
                                                     append(" ")
@@ -1914,7 +1766,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                                 PlayMode.SEQ -> {
                                                     @Suppress("UNUSED_EXPRESSION") seqTick
                                                     append(" ")
-                                                    if (sequencer.playing) append("▶")
+                                                    if (sequencer.playing) append("▶ ")
                                                     append(sequencer.patternLabel())
                                                 }
                                                 PlayMode.DRUMS -> {
@@ -1925,542 +1777,336 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                                     append(" ")
                                                     append(loopGenre.label)
                                                 }
-                                                PlayMode.MIC -> {
-                                                    append(" ")
-                                                    if (recording) {
-                                                        append("REC ")
-                                                        append(recTick / 10)
-                                                        append(".")
-                                                        append(recTick % 10)
-                                                    } else {
-                                                        append("hold1 rec")
-                                                    }
-                                                }
                                                 else -> Unit
                                             }
-                                            if (micStatus != null) {
-                                                append(" ")
-                                                append(micStatus)
-                                            }
-                                            if (midiStatus != null) {
-                                                append(" ")
-                                                append(midiStatus)
-                                            }
-                                            if (fxStatus != null) {
-                                                append(" ")
-                                                append(fxStatus)
-                                            }
-                                            append(" · ")
-                                            append(ChordTheory.inversionName(inversion))
-                                            if (fxType != FxType.OFF) {
-                                                append(" · ")
-                                                append(fxType.label)
-                                            }
-                                            if (bpm > 0) {
-                                                append(" · ")
-                                                append(bpm)
-                                                append("bpm")
-                                            }
-                                            if (vocoderOn) {
-                                                append(" · VOC")
-                                            }
+                                        },
+                                        color = DisplayFg,
+                                        fontSize = 24.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace,
+                                    )
+                                    Text(
+                                        text = when (mode) {
+                                            PlayMode.ARP -> "L/R mode · U/D rate · C exit"
+                                            PlayMode.REPEAT -> "L/R mode · U/D div · C exit"
+                                            PlayMode.SEQ -> "L/R mode · U play · D clear · C exit"
+                                            PlayMode.DRUMS -> "L/R mode · U/D kit · C exit"
+                                            PlayMode.LOOPS -> "L/R mode · U/D genre · C exit"
+                                            else -> "L/R mode · C exit"
                                         },
                                         color = DisplayFg.copy(alpha = 0.75f),
                                         fontSize = 12.sp,
                                         fontFamily = FontFamily.Monospace,
                                     )
-                                } else {
+                                }
+                                Menu.PRESET -> {
                                     Text(
-                                        text = scale.label,
-                                        color = DisplayFg.copy(alpha = 0.6f),
+                                        text = (0..3).joinToString("  ") { i ->
+                                            (if (i == presetSel) ">" else "") +
+                                                "P${i + 1}" +
+                                                (if (slotData[i] != null) "*" else "")
+                                        },
+                                        color = DisplayFg,
+                                        fontSize = 24.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace,
+                                    )
+                                    Text(
+                                        text = when {
+                                            presetConfirm == PresetConfirm.SAVE ->
+                                                "SAVE P${presetSel + 1}? · up = yes · down = no"
+                                            presetConfirm == PresetConfirm.LOAD ->
+                                                "LOAD P${presetSel + 1}? · up = yes · down = no"
+                                            else ->
+                                                presetStatus ?: "L/R slot · up save · down load"
+                                        },
+                                        color = DisplayFg.copy(alpha = 0.75f),
                                         fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                    )
+                                }
+                                Menu.NONE -> {
+                                    Text(
+                                        text = ChordTheory.keyName(keyIndex),
+                                        color = DisplayFg,
+                                        fontSize = 28.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace,
+                                    )
+                                    Text(
+                                        text = when {
+                                            heldDegrees.size >= 2 -> {
+                                                val bass = chordLabel(keyIndex, heldDegrees.first(), Quality.DEFAULT, scale)
+                                                val upper = chordLabel(keyIndex, heldDegrees.last(), quality, scale)
+                                                "$upper/$bass"
+                                            }
+                                            heldDegrees.size == 1 -> {
+                                                val d = heldDegrees.first()
+                                                chordLabel(keyIndex, d, quality, scale)
+                                            }
+                                            else -> "press a chord"
+                                        },
+                                        color = DisplayFg.copy(alpha = 0.75f),
+                                        fontSize = 13.sp,
                                         fontFamily = FontFamily.Monospace,
                                     )
                                 }
                             }
                         }
+                        Column(horizontalAlignment = Alignment.End) {
+                            if (menu == Menu.NONE) {
+                                Text(
+                                    text = "${quality.name} · ${scale.label}",
+                                    color = DisplayFg,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                                Text(
+                                    text = buildString {
+                                        append(mode.label)
+                                        when (mode) {
+                                            PlayMode.ARP -> {
+                                                append(" ")
+                                                append(arpOrder.label)
+                                                append(" ")
+                                                append(arpRateMs)
+                                                append("ms")
+                                            }
+                                            PlayMode.REPEAT -> {
+                                                append(" ")
+                                                append(repeatDiv.label)
+                                            }
+                                            PlayMode.SEQ -> {
+                                                @Suppress("UNUSED_EXPRESSION") seqTick
+                                                append(" ")
+                                                if (sequencer.playing) append("▶")
+                                                append(sequencer.patternLabel())
+                                            }
+                                            PlayMode.DRUMS -> {
+                                                append(" ")
+                                                append(drumKit.label)
+                                            }
+                                            PlayMode.LOOPS -> {
+                                                append(" ")
+                                                append(loopGenre.label)
+                                            }
+                                            PlayMode.MIC -> {
+                                                append(" ")
+                                                if (recording) {
+                                                    append("REC ")
+                                                    append(recTick / 10)
+                                                    append(".")
+                                                    append(recTick % 10)
+                                                } else {
+                                                    append("hold1 rec")
+                                                }
+                                            }
+                                            else -> Unit
+                                        }
+                                        if (micStatus != null) {
+                                            append(" ")
+                                            append(micStatus)
+                                        }
+                                        if (midiStatus != null) {
+                                            append(" ")
+                                            append(midiStatus)
+                                        }
+                                        if (fxStatus != null) {
+                                            append(" ")
+                                            append(fxStatus)
+                                        }
+                                        append(" · ")
+                                        append(ChordTheory.inversionName(inversion))
+                                        if (fxType != FxType.OFF) {
+                                            append(" · ")
+                                            append(fxType.label)
+                                        }
+                                        if (bpm > 0) {
+                                            append(" · ")
+                                            append(bpm)
+                                            append("bpm")
+                                        }
+                                        if (vocoderOn) {
+                                            append(" · VOC")
+                                        }
+                                    },
+                                    color = DisplayFg.copy(alpha = 0.75f),
+                                    fontSize = 12.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                            } else {
+                                Text(
+                                    text = scale.label,
+                                    color = DisplayFg.copy(alpha = 0.6f),
+                                    fontSize = 12.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                            }
+                        }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // —— 3 hardware menu buttons: Key · Sound · Mode ——
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FnKey(
-                        label = "Key",
-                        value = ChordTheory.keyName(keyIndex),
-                        color = GreyBtn,
-                        textColor = Ink,
-                        active = menu == Menu.KEY,
-                        modifier = Modifier.weight(1f),
-                        onTap = {
+            }
+            // —— 3 hardware menu buttons: Key · Sound · Mode ——
+            Row(
+                modifier = Modifier.weight(1.2f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FnKey(
+                    label = "Key",
+                    value = ChordTheory.keyName(keyIndex),
+                    color = GreyBtn,
+                    textColor = Ink,
+                    active = menu == Menu.KEY,
+                    modifier = Modifier.weight(1f),
+                    onTap = {
+                        haptic()
+                        menu = Menu.NONE
+                        applyKey((keyIndex + 1) % 12)
+                        persist()
+                        if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
+                    },
+                    onLongPress = { toggleMenu(Menu.KEY) },
+                    onDown = { keyHeld = true },
+                    onUp = { keyHeld = false },
+                )
+                FnKey(
+                    label = "Sound",
+                    value = preset.name,
+                    color = YellowBtn,
+                    textColor = Ink,
+                    active = menu == Menu.SOUND,
+                    modifier = Modifier.weight(1f),
+                    onTap = {
+                        if (!comboGuard) {
                             haptic()
                             menu = Menu.NONE
-                            applyKey((keyIndex + 1) % 12)
+                            presetIndex = (presetIndex + 1) % Preset.FACTORY.size
                             persist()
-                            if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
-                        },
-                        onLongPress = { toggleMenu(Menu.KEY) },
-                        onDown = { keyHeld = true },
-                        onUp = { keyHeld = false },
-                    )
-                    FnKey(
-                        label = "Sound",
-                        value = preset.name,
-                        color = YellowBtn,
-                        textColor = Ink,
-                        active = menu == Menu.SOUND,
-                        modifier = Modifier.weight(1f),
-                        onTap = {
-                            if (!comboGuard) {
-                                haptic()
-                                menu = Menu.NONE
-                                presetIndex = (presetIndex + 1) % Preset.FACTORY.size
-                                persist()
-                            }
-                        },
-                        onLongPress = { toggleMenu(Menu.SOUND) },
-                        onDown = {
-                            soundHeld = true
-                            if (modeHeld) openPresetMenu()
-                        },
-                        onUp = { soundHeld = false },
-                    )
-                    FnKey(
-                        label = "Mode",
-                        value = mode.label,
-                        color = RedBtn,
-                        textColor = Color.White,
-                        active = menu == Menu.MODE,
-                        modifier = Modifier.weight(1f),
-                        onTap = {
-                            if (!comboGuard) {
-                                haptic()
-                                menu = Menu.NONE
-                                stopAllAudio()
-                                val vals = PlayMode.entries
-                                mode = vals[(mode.ordinal + 1) % vals.size]
-                                persist()
-                            }
-                        },
-                        onLongPress = { toggleMenu(Menu.MODE) },
-                        onDown = {
-                            modeHeld = true
-                            if (soundHeld) openPresetMenu()
-                        },
-                        onUp = { modeHeld = false },
-                    )
+                        }
+                    },
+                    onLongPress = { toggleMenu(Menu.SOUND) },
+                    onDown = {
+                        soundHeld = true
+                        if (modeHeld) openPresetMenu()
+                    },
+                    onUp = { soundHeld = false },
+                )
+                FnKey(
+                    label = "Mode",
+                    value = mode.label,
+                    color = RedBtn,
+                    textColor = Color.White,
+                    active = menu == Menu.MODE,
+                    modifier = Modifier.weight(1f),
+                    onTap = {
+                        if (!comboGuard) {
+                            haptic()
+                            menu = Menu.NONE
+                            stopAllAudio()
+                            val vals = PlayMode.entries
+                            mode = vals[(mode.ordinal + 1) % vals.size]
+                            persist()
+                        }
+                    },
+                    onLongPress = { toggleMenu(Menu.MODE) },
+                    onDown = {
+                        modeHeld = true
+                        if (soundHeld) openPresetMenu()
+                    },
+                    onUp = { modeHeld = false },
+                )
+            }
+            // Settings gear (app-only; not on the hardware).
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .background(Ink, RoundedCornerShape(50))
+                    .clickable {
+                        haptic()
+                        settingsOpen = true
+                    }
+                    .semantics { contentDescription = "Settings" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Settings,
+                    contentDescription = null,
+                    tint = Cream,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // —— Main: big pads left, knob + volume column right ——
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // —— Pads: hardware order 2·4·6 / 1·3·5·7 ——
+            val padLabel: (Int) -> String = { d ->
+                when {
+                    mode == PlayMode.DRUMS || mode == PlayMode.LOOPS -> DrumSynth.voiceForDegree(d).label
+                    mode == PlayMode.MIC && d == 1 -> if (recording) "STOP" else "REC"
+                    else -> chordLabel(keyIndex, d, quality, scale)
                 }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // —— Scale chips (scroll) + V.LEAD + Bank + Glide ——
+            }
+            val padHeld: (Int) -> Boolean = { d ->
+                if (mode == PlayMode.MIC) recording && d == 1 else d in heldDegrees
+            }
+            Column(
+                modifier = Modifier
+                    .weight(2f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Scale.entries.forEach { s ->
-                        val selected = scale == s
-                        Box(
-                            modifier = Modifier
-                                .width(52.dp)
-                                .height(30.dp)
-                                .background(
-                                    color = if (selected) Ink else Cream,
-                                    shape = RoundedCornerShape(8.dp),
-                                )
-                                .pointerInput(s) {
-                                    detectTapGestures(onTap = {
-                                        haptic()
-                                        stopAllAudio()
-                                        scale = s
-                                        persist()
-                                    })
-                                }
-                                .semantics { contentDescription = "Scale ${s.label}" },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = s.label,
-                                fontSize = 12.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) Color.White else Ink,
-                            )
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .width(64.dp)
-                            .height(30.dp)
-                            .background(
-                                color = if (voiceLead) Ink else Cream,
-                                shape = RoundedCornerShape(8.dp),
-                            )
-                            .pointerInput(Unit) {
-                                detectTapGestures(onTap = {
-                                    haptic()
-                                    voiceLead = !voiceLead
-                                    persist()
-                                })
-                            }
-                            .semantics { contentDescription = "Voice leading toggle" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "V.Lead",
-                            fontSize = 12.sp,
-                            fontWeight = if (voiceLead) FontWeight.Bold else FontWeight.Medium,
-                            color = if (voiceLead) Color.White else Ink,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .width(56.dp)
-                            .height(30.dp)
-                            .background(
-                                color = if (settings.glide != GlideLevel.OFF) Ink else Cream,
-                                shape = RoundedCornerShape(8.dp),
-                            )
-                            .pointerInput(Unit) {
-                                detectTapGestures(onTap = {
-                                    haptic()
-                                    val entries = GlideLevel.entries
-                                    settings = settings.copy(
-                                        glide = entries[(settings.glide.ordinal + 1) % entries.size],
-                                    )
-                                    settings.save(prefs)
-                                })
-                            }
-                            .semantics { contentDescription = "Glide level ${settings.glide.label}, tap to cycle" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = if (settings.glide == GlideLevel.OFF) "Glide" else settings.glide.label,
-                            fontSize = 12.sp,
-                            fontWeight = if (settings.glide != GlideLevel.OFF) FontWeight.Bold else FontWeight.Medium,
-                            color = if (settings.glide != GlideLevel.OFF) Color.White else Ink,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .width(48.dp)
-                            .height(30.dp)
-                            .background(
-                                color = if (vocoderOn) Ink else Cream,
-                                shape = RoundedCornerShape(8.dp),
-                            )
-                            .pointerInput(Unit) {
-                                detectTapGestures(onTap = { toggleVocoder() })
-                            }
-                            .semantics { contentDescription = "Vocoder toggle" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "VOC",
-                            fontSize = 12.sp,
-                            fontWeight = if (vocoderOn) FontWeight.Bold else FontWeight.Medium,
-                            color = if (vocoderOn) Color.White else Ink,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .width(48.dp)
-                            .height(30.dp)
-                            .background(
-                                color = if (oscView) Ink else Cream,
-                                shape = RoundedCornerShape(8.dp),
-                            )
-                            .pointerInput(Unit) {
-                                detectTapGestures(onTap = {
-                                    haptic()
-                                    oscView = !oscView
-                                    persist()
-                                })
-                            }
-                            .semantics { contentDescription = "Oscilloscope view toggle" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "OSC",
-                            fontSize = 12.sp,
-                            fontWeight = if (oscView) FontWeight.Bold else FontWeight.Medium,
-                            color = if (oscView) Color.White else Ink,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .width(52.dp)
-                            .height(30.dp)
-                            .background(
-                                color = if (midiOn) Ink else Cream,
-                                shape = RoundedCornerShape(8.dp),
-                            )
-                            .pointerInput(Unit) {
-                                detectTapGestures(onTap = { toggleMidi() })
-                            }
-                            .semantics { contentDescription = "MIDI output toggle" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "MIDI",
-                            fontSize = 12.sp,
-                            fontWeight = if (midiOn) FontWeight.Bold else FontWeight.Medium,
-                            color = if (midiOn) Color.White else Ink,
-                        )
-                    }
-                    // Looper transport (blueprint §6A): tap cycles the state machine
-                    // on the selected track, hold opens the mixer overlay.
-                    @Suppress("UNUSED_EXPRESSION") loopTick
-                    val loopActive = engine.looper.stateOf(loopTrack) != LoopState.EMPTY || mixerOpen
-                    Box(
-                        modifier = Modifier
-                            .width(52.dp)
-                            .height(30.dp)
-                            .background(
-                                color = if (loopActive) Ink else Cream,
-                                shape = RoundedCornerShape(8.dp),
-                            )
-                            .pointerInput(Unit) {
-                                detectTapGestures(
-                                    onTap = { onLoopTap() },
-                                    onLongPress = { onLoopHold() },
-                                )
-                            }
-                            .semantics { contentDescription = "Looper transport" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "LOOP",
-                            fontSize = 12.sp,
-                            fontWeight = if (loopActive) FontWeight.Bold else FontWeight.Medium,
-                            color = if (loopActive) Color.White else Ink,
+                    for (d in listOf(2, 4, 6)) {
+                        PadButton(
+                            degree = d,
+                            chord = padLabel(d),
+                            held = padHeld(d),
+                            modifier = Modifier.weight(1f),
+                            onPress = { pressDegree(d) },
+                            onRelease = { releaseDegree(d) },
                         )
                     }
                 }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                @Suppress("UNUSED_EXPRESSION") loopTick
-                val loopStateNow = engine.looper.stateOf(loopTrack)
-                val cappedNow = System.currentTimeMillis() < engine.looper.cappedUntil
-                val loopLine = buildString {
-                    append("LOOP T${loopTrack + 1} ")
-                    append(loopStateLabel(loopTrack))
-                    if (cappedNow) append(" CAPPED")
-                    loopStatus?.let { append(" · $it") }
-                }
-                if (mixerOpen && menu == Menu.NONE) {
-                    // Mixer overlay (blueprint §6B): 7 cells; stick picks + levels.
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            for (i in 0..6) {
-                                val isMetro = i == 6
-                                val sel = mixerSel == i
-                                val tr = if (isMetro) null else engine.looper.tracks[i]
-                                val empty = isMetro || tr?.state == LoopState.EMPTY
-                                val label = if (isMetro) "MET" else "T${i + 1}"
-                                val dim = if (isMetro) !metroOn else tr?.muted == true
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(30.dp)
-                                        .background(
-                                            color = if (sel) Ink else Cream,
-                                            shape = RoundedCornerShape(8.dp),
-                                        )
-                                        .pointerInput(i) {
-                                            detectTapGestures(
-                                                onTap = {
-                                                    haptic()
-                                                    if (isMetro) {
-                                                        metroOn = !metroOn
-                                                        persist()
-                                                    } else {
-                                                        engine.looper.toggleMute(i)
-                                                    }
-                                                },
-                                                onLongPress = {
-                                                    haptic()
-                                                    if (isMetro) {
-                                                        engine.looper.wipe(activity.filesDir)
-                                                    } else {
-                                                        engine.looper.clear(i)
-                                                        engine.looper.saveTo(activity.filesDir)
-                                                    }
-                                                },
-                                            )
-                                        }
-                                        .semantics {
-                                            contentDescription =
-                                                if (isMetro) "Metronome" else "Loop track ${i + 1}"
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = when {
-                                            isMetro && metroOn -> "●MET"
-                                            !empty -> "▶$label"
-                                            else -> label
-                                        },
-                                        fontSize = 11.sp,
-                                        fontWeight = if (sel || !empty) FontWeight.Bold else FontWeight.Medium,
-                                        color = when {
-                                            sel -> Color.White
-                                            dim -> Ink.copy(alpha = 0.35f)
-                                            else -> Ink
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = buildString {
-                                if (loopStateNow != LoopState.EMPTY || loopStatus != null) {
-                                    append(loopLine)
-                                    append(" · ")
-                                }
-                                append("←/→ track · ↑/↓ level · tap mute · hold clear · click closes")
-                            },
-                            fontSize = 11.sp,
-                            color = Ink.copy(alpha = 0.5f),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1.25f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (d in listOf(1, 3, 5, 7)) {
+                        PadButton(
+                            degree = d,
+                            chord = padLabel(d),
+                            held = padHeld(d),
+                            modifier = Modifier.weight(1f),
+                            onPress = { pressDegree(d) },
+                            onRelease = { releaseDegree(d) },
                         )
                     }
-                } else {
-                    Text(
-                        text = when (menu) {
-                            Menu.NONE -> {
-                                // Loop transport status wins the hint line while a take exists.
-                                if (loopStateNow != LoopState.EMPTY || loopStatus != null) {
-                                    loopLine
-                                } else {
-                                    when {
-                                        mode == PlayMode.MIC -> "hold pad 1 = record (≤3s) · auto-tunes to C"
-                                        mode == PlayMode.ARP -> "drag stick = quality · tap knob = reset · hold knob = arp order"
-                                        else -> "drag stick = quality · knob tap = reset"
-                                    }
-                                }
-                            }
-                            Menu.KEY -> "stick ←/→ key · ↑/↓ oct · hold Key+click = random all"
-                            Menu.SOUND -> "stick ←/→ sound · ↑ fx · ↓ env · hold Sound+click = rand sound"
-                            Menu.MODE -> when (mode) {
-                                PlayMode.ARP -> "stick ←/→ mode · ↑/↓ rate · hold Mode+click = rand pattern"
-                                PlayMode.REPEAT -> "stick ←/→ mode · ↑/↓ div · hold Mode+click = rand pattern"
-                                PlayMode.SEQ -> "stick ←/→ mode · ↑ play · ↓ clear · hold Mode+click = rand"
-                                PlayMode.DRUMS -> "stick ←/→ mode · ↑/↓ kit · hold Mode+click = rand pattern"
-                                PlayMode.LOOPS -> "stick ←/→ mode · ↑/↓ genre · hold Mode+click = rand"
-                                else -> "stick ←/→ mode · hold Mode+click = rand pattern"
-                            }
-                            Menu.PRESET -> "stick ←/→ slot · ↑ save · ↓ load · click = close"
-                        },
-                        fontSize = 11.sp,
-                        color = Ink.copy(alpha = 0.5f),
-                    )
                 }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
             }
-            // Right pane: the performance controls.
+            // Right: volume + tap on top, knob at the bottom (hardware knob corner).
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight(),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Bottom,
             ) {
-                // —— Real drag joystick ——
-                Joystick(
-                    onDir = { onJoy(it) },
-                    highlight = when (menu) {
-                        Menu.NONE -> when (quality) {
-                            Quality.DEFAULT -> null
-                            Quality.MAJOR, Quality.MINOR -> JoyDir.N
-                            Quality.DOM7 -> JoyDir.NE
-                            Quality.MAJ7 -> JoyDir.E
-                            Quality.NINE -> JoyDir.SE
-                            Quality.SUS4 -> JoyDir.S
-                            Quality.SIXTH -> JoyDir.SW
-                            Quality.DIM -> JoyDir.W
-                            Quality.AUG -> JoyDir.NW
-                        }
-                        else -> null
-                    },
-                    onKnobHold = {
-                        if (menu == Menu.NONE && mode == PlayMode.ARP) {
-                            haptic()
-                            val vals = ArpOrder.entries
-                            arpOrder = vals[(arpOrder.ordinal + 1) % vals.size]
-                            persist()
-                            refreshHeldChord()
-                        }
-                    },
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // —— Pads: hardware order 2·4·6 / 1·3·5·7 ——
-                val padLabel: (Int) -> String = { d ->
-                    when {
-                        mode == PlayMode.DRUMS || mode == PlayMode.LOOPS -> DrumSynth.voiceForDegree(d).label
-                        mode == PlayMode.MIC && d == 1 -> if (recording) "STOP" else "REC"
-                        else -> chordLabel(keyIndex, d, quality, scale)
-                    }
-                }
-                val padHeld: (Int) -> Boolean = { d ->
-                    if (mode == PlayMode.MIC) recording && d == 1 else d in heldDegrees
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        for (d in listOf(2, 4, 6)) {
-                            PadButton(
-                                degree = d,
-                                chord = padLabel(d),
-                                held = padHeld(d),
-                                modifier = Modifier.weight(1f),
-                                onPress = { pressDegree(d) },
-                                onRelease = { releaseDegree(d) },
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1.25f),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        for (d in listOf(1, 3, 5, 7)) {
-                            PadButton(
-                                degree = d,
-                                chord = padLabel(d),
-                                held = padHeld(d),
-                                modifier = Modifier.weight(1f),
-                                onPress = { pressDegree(d) },
-                                onRelease = { releaseDegree(d) },
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
                 // —— Volume + tap tempo ——
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2513,6 +2159,346 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                             color = if (bpm > 0) Color.White else Ink,
                         )
                     }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                // —— Real drag joystick ——
+                Joystick(
+                    onDir = { onJoy(it) },
+                    highlight = when (menu) {
+                        Menu.NONE -> when (quality) {
+                            Quality.DEFAULT -> null
+                            Quality.MAJOR, Quality.MINOR -> JoyDir.N
+                            Quality.DOM7 -> JoyDir.NE
+                            Quality.MAJ7 -> JoyDir.E
+                            Quality.NINE -> JoyDir.SE
+                            Quality.SUS4 -> JoyDir.S
+                            Quality.SIXTH -> JoyDir.SW
+                            Quality.DIM -> JoyDir.W
+                            Quality.AUG -> JoyDir.NW
+                        }
+                        else -> null
+                    },
+                    onKnobHold = {
+                        if (menu == Menu.NONE && mode == PlayMode.ARP) {
+                            haptic()
+                            val vals = ArpOrder.entries
+                            arpOrder = vals[(arpOrder.ordinal + 1) % vals.size]
+                            persist()
+                            refreshHeldChord()
+                        }
+                    },
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // —— Bottom: status/mixer line above the scrolling chips ——
+        Column(modifier = Modifier.fillMaxWidth()) {
+            @Suppress("UNUSED_EXPRESSION") loopTick
+            val loopStateNow = engine.looper.stateOf(loopTrack)
+            val cappedNow = System.currentTimeMillis() < engine.looper.cappedUntil
+            val loopLine = buildString {
+                append("LOOP T${loopTrack + 1} ")
+                append(loopStateLabel(loopTrack))
+                if (cappedNow) append(" CAPPED")
+                loopStatus?.let { append(" · $it") }
+            }
+            if (mixerOpen && menu == Menu.NONE) {
+                // Mixer overlay (blueprint §6B): 7 cells; stick picks + levels.
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        for (i in 0..6) {
+                            val isMetro = i == 6
+                            val sel = mixerSel == i
+                            val tr = if (isMetro) null else engine.looper.tracks[i]
+                            val empty = isMetro || tr?.state == LoopState.EMPTY
+                            val label = if (isMetro) "MET" else "T${i + 1}"
+                            val dim = if (isMetro) !metroOn else tr?.muted == true
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(30.dp)
+                                    .background(
+                                        color = if (sel) Ink else Cream,
+                                        shape = RoundedCornerShape(8.dp),
+                                    )
+                                    .pointerInput(i) {
+                                        detectTapGestures(
+                                            onTap = {
+                                                haptic()
+                                                if (isMetro) {
+                                                    metroOn = !metroOn
+                                                    persist()
+                                                } else {
+                                                    engine.looper.toggleMute(i)
+                                                }
+                                            },
+                                            onLongPress = {
+                                                haptic()
+                                                if (isMetro) {
+                                                    engine.looper.wipe(activity.filesDir)
+                                                } else {
+                                                    engine.looper.clear(i)
+                                                    engine.looper.saveTo(activity.filesDir)
+                                                }
+                                            },
+                                        )
+                                    }
+                                    .semantics {
+                                        contentDescription =
+                                            if (isMetro) "Metronome" else "Loop track ${i + 1}"
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = when {
+                                        isMetro && metroOn -> "●MET"
+                                        !empty -> "▶$label"
+                                        else -> label
+                                    },
+                                    fontSize = 11.sp,
+                                    fontWeight = if (sel || !empty) FontWeight.Bold else FontWeight.Medium,
+                                    color = when {
+                                        sel -> Color.White
+                                        dim -> Ink.copy(alpha = 0.35f)
+                                        else -> Ink
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = buildString {
+                            if (loopStateNow != LoopState.EMPTY || loopStatus != null) {
+                                append(loopLine)
+                                append(" · ")
+                            }
+                            append("←/→ track · ↑/↓ level · tap mute · hold clear · click closes")
+                        },
+                        fontSize = 11.sp,
+                        color = Ink.copy(alpha = 0.5f),
+                    )
+                }
+            } else {
+                Text(
+                    text = when (menu) {
+                        Menu.NONE -> {
+                            // Loop transport status wins the hint line while a take exists.
+                            if (loopStateNow != LoopState.EMPTY || loopStatus != null) {
+                                loopLine
+                            } else {
+                                when {
+                                    mode == PlayMode.MIC -> "hold pad 1 = record (≤3s) · auto-tunes to C"
+                                    mode == PlayMode.ARP -> "drag stick = quality · tap knob = reset · hold knob = arp order"
+                                    else -> "drag stick = quality · knob tap = reset"
+                                }
+                            }
+                        }
+                        Menu.KEY -> "stick ←/→ key · ↑/↓ oct · hold Key+click = random all"
+                        Menu.SOUND -> "stick ←/→ sound · ↑ fx · ↓ env · hold Sound+click = rand sound"
+                        Menu.MODE -> when (mode) {
+                            PlayMode.ARP -> "stick ←/→ mode · ↑/↓ rate · hold Mode+click = rand pattern"
+                            PlayMode.REPEAT -> "stick ←/→ mode · ↑/↓ div · hold Mode+click = rand pattern"
+                            PlayMode.SEQ -> "stick ←/→ mode · ↑ play · ↓ clear · hold Mode+click = rand"
+                            PlayMode.DRUMS -> "stick ←/→ mode · ↑/↓ kit · hold Mode+click = rand pattern"
+                            PlayMode.LOOPS -> "stick ←/→ mode · ↑/↓ genre · hold Mode+click = rand"
+                            else -> "stick ←/→ mode · hold Mode+click = rand pattern"
+                        }
+                        Menu.PRESET -> "stick ←/→ slot · ↑ save · ↓ load · click = close"
+                    },
+                    fontSize = 11.sp,
+                    color = Ink.copy(alpha = 0.5f),
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            // —— Scale chips (scroll) + V.LEAD + Bank + Glide ——
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Scale.entries.forEach { s ->
+                    val selected = scale == s
+                    Box(
+                        modifier = Modifier
+                            .width(52.dp)
+                            .height(30.dp)
+                            .background(
+                                color = if (selected) Ink else Cream,
+                                shape = RoundedCornerShape(8.dp),
+                            )
+                            .pointerInput(s) {
+                                detectTapGestures(onTap = {
+                                    haptic()
+                                    stopAllAudio()
+                                    scale = s
+                                    persist()
+                                })
+                            }
+                            .semantics { contentDescription = "Scale ${s.label}" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = s.label,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) Color.White else Ink,
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .width(64.dp)
+                        .height(30.dp)
+                        .background(
+                            color = if (voiceLead) Ink else Cream,
+                            shape = RoundedCornerShape(8.dp),
+                        )
+                        .pointerInput(Unit) {
+                            detectTapGestures(onTap = {
+                                haptic()
+                                voiceLead = !voiceLead
+                                persist()
+                            })
+                        }
+                        .semantics { contentDescription = "Voice leading toggle" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "V.Lead",
+                        fontSize = 12.sp,
+                        fontWeight = if (voiceLead) FontWeight.Bold else FontWeight.Medium,
+                        color = if (voiceLead) Color.White else Ink,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .width(56.dp)
+                        .height(30.dp)
+                        .background(
+                            color = if (settings.glide != GlideLevel.OFF) Ink else Cream,
+                            shape = RoundedCornerShape(8.dp),
+                        )
+                        .pointerInput(Unit) {
+                            detectTapGestures(onTap = {
+                                haptic()
+                                val entries = GlideLevel.entries
+                                settings = settings.copy(
+                                    glide = entries[(settings.glide.ordinal + 1) % entries.size],
+                                )
+                                settings.save(prefs)
+                            })
+                        }
+                        .semantics { contentDescription = "Glide level ${settings.glide.label}, tap to cycle" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (settings.glide == GlideLevel.OFF) "Glide" else settings.glide.label,
+                        fontSize = 12.sp,
+                        fontWeight = if (settings.glide != GlideLevel.OFF) FontWeight.Bold else FontWeight.Medium,
+                        color = if (settings.glide != GlideLevel.OFF) Color.White else Ink,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .width(48.dp)
+                        .height(30.dp)
+                        .background(
+                            color = if (vocoderOn) Ink else Cream,
+                            shape = RoundedCornerShape(8.dp),
+                        )
+                        .pointerInput(Unit) {
+                            detectTapGestures(onTap = { toggleVocoder() })
+                        }
+                        .semantics { contentDescription = "Vocoder toggle" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "VOC",
+                        fontSize = 12.sp,
+                        fontWeight = if (vocoderOn) FontWeight.Bold else FontWeight.Medium,
+                        color = if (vocoderOn) Color.White else Ink,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .width(48.dp)
+                        .height(30.dp)
+                        .background(
+                            color = if (oscView) Ink else Cream,
+                            shape = RoundedCornerShape(8.dp),
+                        )
+                        .pointerInput(Unit) {
+                            detectTapGestures(onTap = {
+                                haptic()
+                                oscView = !oscView
+                                persist()
+                            })
+                        }
+                        .semantics { contentDescription = "Oscilloscope view toggle" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "OSC",
+                        fontSize = 12.sp,
+                        fontWeight = if (oscView) FontWeight.Bold else FontWeight.Medium,
+                        color = if (oscView) Color.White else Ink,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .width(52.dp)
+                        .height(30.dp)
+                        .background(
+                            color = if (midiOn) Ink else Cream,
+                            shape = RoundedCornerShape(8.dp),
+                        )
+                        .pointerInput(Unit) {
+                            detectTapGestures(onTap = { toggleMidi() })
+                        }
+                        .semantics { contentDescription = "MIDI output toggle" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "MIDI",
+                        fontSize = 12.sp,
+                        fontWeight = if (midiOn) FontWeight.Bold else FontWeight.Medium,
+                        color = if (midiOn) Color.White else Ink,
+                    )
+                }
+                // Looper transport (blueprint §6A): tap cycles the state machine
+                // on the selected track, hold opens the mixer overlay.
+                @Suppress("UNUSED_EXPRESSION") loopTick
+                val loopActive = engine.looper.stateOf(loopTrack) != LoopState.EMPTY || mixerOpen
+                Box(
+                    modifier = Modifier
+                        .width(52.dp)
+                        .height(30.dp)
+                        .background(
+                            color = if (loopActive) Ink else Cream,
+                            shape = RoundedCornerShape(8.dp),
+                        )
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onTap = { onLoopTap() },
+                                onLongPress = { onLoopHold() },
+                            )
+                        }
+                        .semantics { contentDescription = "Looper transport" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "LOOP",
+                        fontSize = 12.sp,
+                        fontWeight = if (loopActive) FontWeight.Bold else FontWeight.Medium,
+                        color = if (loopActive) Color.White else Ink,
+                    )
                 }
             }
         }

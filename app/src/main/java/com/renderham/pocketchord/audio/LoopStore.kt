@@ -46,20 +46,30 @@ object LoopStore {
         Thread(r, "loop-store").apply { isDaemon = true }
     }
 
+    /**
+     * Serializes writes against deletes: a save that passed its generation
+     * check can still be in flight when [delete] runs (factory reset) — the
+     * lock guarantees the delete always lands last, so a wipe can never be
+     * resurrected by a pending write.
+     */
+    private val fileLock = Any()
+
     fun saveAsync(dir: File, session: LoopSession, gen: Int, stillValid: () -> Boolean) {
         io.execute {
-            if (!stillValid()) return@execute
-            if (session.isEmpty()) {
-                File(dir, FILE_NAME).delete()
-            } else {
-                runCatching { write(dir, session) }
+            synchronized(fileLock) {
+                if (!stillValid()) return@synchronized
+                if (session.isEmpty()) {
+                    File(dir, FILE_NAME).delete()
+                } else {
+                    runCatching { write(dir, session) }
+                }
             }
         }
     }
 
     /** Synchronous delete (factory reset path). */
     fun delete(dir: File) {
-        File(dir, FILE_NAME).delete()
+        synchronized(fileLock) { File(dir, FILE_NAME).delete() }
     }
 
     /** Null when missing or corrupt — callers treat that as "no session". */

@@ -170,13 +170,13 @@ class MainActivity : ComponentActivity() {
 
     /** Settings STATUS BAR row: hide/show the system status bar (top edge). */
     fun applyStatusBar(hide: Boolean) {
-        val ctrl = window.insetsController ?: return
+        val ctrl = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
         if (hide) {
             ctrl.systemBarsBehavior =
-                android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            ctrl.hide(android.view.WindowInsets.Type.statusBars())
+                androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            ctrl.hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
         } else {
-            ctrl.show(android.view.WindowInsets.Type.statusBars())
+            ctrl.show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
         }
     }
 

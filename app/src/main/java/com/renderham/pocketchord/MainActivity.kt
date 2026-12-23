@@ -2236,7 +2236,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     append(' ')
                     append(secs(loopTr.playhead / engine.sampleRate))
                     append('/')
-                    append(secs(loopTr.length / engine.sampleRate))
+                    append(secs(loopTr.length / engine.sampleRate.toFloat()))
                     append('s')
                 }
                 if (cappedNow) append(" CAPPED")

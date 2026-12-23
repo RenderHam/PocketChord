@@ -2,7 +2,7 @@
 
 Android software version of the [HiChord](https://hichord.shop/) chord synthesizer: press a pad, hear a perfect chord.
 
-**Status: v0.6.7 + Phase 38 (MIDI clock out)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
+**Status: v0.6.8 + Phase 38b (MIDI send ANR fix)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
 
 ## Install
 

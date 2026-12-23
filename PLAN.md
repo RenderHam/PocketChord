@@ -1,6 +1,6 @@
 # PLAN.md — PocketChord (Android HiChord)
 
-Status: **v0.6.7 + Phase 38 (MIDI clock out)** · Companion to `AGENTS.md`
+Status: **v0.6.8 + Phase 38b (MIDI send ANR fix)** · Companion to `AGENTS.md`
 
 ## 1. What we're building
 
@@ -140,6 +140,7 @@ Reference: [`docs/hichord_software_blueprint.md`](docs/hichord_software_blueprin
 33. ~~Looper position display~~ done (Phase 36b: status line shows take position `▶ 2.4/8.0s` for PLAYING/OVERDUB/STOPPED, driven by the existing 10 Hz loop tick, 44.1 kHz sample math)
 34. ~~Looper undo~~ done (Phase 37: one-level restore — snapshot the take when OVERDUB starts, hold **STOP** chip = undo the selected track, in-place copy so the audio thread never sees torn refs, snapshot dropped on clear/wipe/import; blueprint §6A "Undo / Clear")
 35. ~~MIDI clock out~~ done (Phase 38: Start/Stop + `0xF8` at 24/ppq from a dedicated nanoTime-paced thread while MIDI is on, tempo follows TAP BPM, pause/resume send Stop/Start — §1C "clock sync")
+35b. ~~MIDI send ANR~~ done (Phase 38b hotfix: user hit "app not responding" on chord press with MIDI on — `MidiInputPort.send` can block forever on a stalled sink and ran on the UI thread; all output now goes through a bounded queue drained by one sender thread, UI producers never block; plus mic-take restore moved off the main thread)
 36. **Filter LFO** (Phase 39, queued) — periodic cutoff sweeps riding the existing per-preset LFO rate/depth (§3B)
 37. **Sample as browsable sound** (Phase 40, queued) — mic take as a regular Sound-menu entry, playable as a chord instrument in every mode (§3A + backlog)
 38. **Arp step grids** (Phase 41, queued) — 16-step gate/accent mask over arp output; prerequisite for companion-app grid editing (§2B + backlog)

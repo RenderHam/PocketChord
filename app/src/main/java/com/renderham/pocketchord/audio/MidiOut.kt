@@ -21,6 +21,11 @@ fun tickIntervalNanos(bpm: Int): Long =
  * Mirrors note events to the first connected MIDI device (channel 1).
  * Safe no-op when there is no device, the port dies, or the cable is yanked —
  * [onDeviceLost] fires on the main thread so the UI can switch itself off.
+ *
+ * All output goes through a bounded queue drained by one sender thread:
+ * [MidiInputPort.send] can block forever on a stalled sink, and it must never
+ * run on the UI thread (that was an ANR waiting to happen once the clock
+ * started streaming 48 ticks/s).
  */
 class MidiOut(midiManager: MidiManager?) {
     var connected = false
@@ -34,6 +39,12 @@ class MidiOut(midiManager: MidiManager?) {
     private var port: MidiInputPort? = null
     private var info: MidiDeviceInfo? = null
     private var registered = false
+
+    private val queue = MidiEventQueue()
+
+    @Volatile
+    private var senderRunning = false
+    private var senderThread: Thread? = null
 
     private val callback = object : MidiManager.DeviceCallback() {
         override fun onDeviceRemoved(deviceInfo: MidiDeviceInfo) {
@@ -72,6 +83,7 @@ class MidiOut(midiManager: MidiManager?) {
                 port = p
                 info = target
                 connected = true
+                startSender()
                 onResult(true)
             } else {
                 dev?.close()
@@ -82,6 +94,10 @@ class MidiOut(midiManager: MidiManager?) {
 
     fun close() {
         stopClock()
+        // Flush pending Stop/panic while the port is still open (bounded:
+        // a stalled sink must not hang the caller — it is usually the UI).
+        queue.awaitEmpty(150)
+        stopSender()
         port?.runCatching { close() }
         device?.runCatching { close() }
         port = null
@@ -110,14 +126,16 @@ class MidiOut(midiManager: MidiManager?) {
     fun startClock() {
         if (clockRunning || !connected) return
         clockRunning = true
-        sendBytes(byteArrayOf(0xFA.toByte()))
+        enqueue(byteArrayOf(0xFA.toByte()))
         clockThread = Thread({
             var next = System.nanoTime()
             while (clockRunning) {
-                val interval = tickIntervalNanos(bpmProvider?.invoke() ?: 0)
+                val interval = tickIntervalNanos(
+                    runCatching { bpmProvider?.invoke() ?: 0 }.getOrDefault(0),
+                )
                 if (interval > 0) {
                     next += interval
-                    sendBytes(byteArrayOf(0xF8.toByte()))
+                    enqueue(byteArrayOf(0xF8.toByte()))
                     var wait = next - System.nanoTime()
                     while (wait > 0 && clockRunning) {
                         // Chunked so stopClock's join never waits out a slow tempo.
@@ -140,7 +158,7 @@ class MidiOut(midiManager: MidiManager?) {
     fun stopClock() {
         if (!clockRunning && clockThread == null) return
         clockRunning = false
-        sendBytes(byteArrayOf(0xFC.toByte()))
+        enqueue(byteArrayOf(0xFC.toByte()))
         clockThread?.join(200)
         clockThread = null
     }
@@ -153,20 +171,51 @@ class MidiOut(midiManager: MidiManager?) {
         val note = ChordTheory.freqToMidi(freq)
         val status = if (on) 0x90 else 0x80
         val vel = if (on) 100 else 0
-        sendBytes(byteArrayOf(status.toByte(), note.toByte(), vel.toByte()))
+        enqueue(byteArrayOf(status.toByte(), note.toByte(), vel.toByte()))
     }
 
     /** All Notes Off on channel 1 so external synths release everything. */
     fun panic() {
-        sendBytes(byteArrayOf(0xB0.toByte(), 123, 0))
+        enqueue(byteArrayOf(0xB0.toByte(), 123, 0))
     }
 
-    private fun sendBytes(msg: ByteArray) {
-        val p = port ?: return
-        try {
-            p.send(msg, 0, msg.size)
-        } catch (_: Exception) {
-            // dead port — the DeviceCallback cleans up
+    /** Producers hand events over here; only the sender thread writes to the port. */
+    private fun enqueue(msg: ByteArray) {
+        queue.offer(msg)
+    }
+
+    private fun startSender() {
+        if (senderRunning) return
+        senderRunning = true
+        senderThread = Thread({
+            while (senderRunning) {
+                val event = try {
+                    queue.poll(SENDER_POLL_MS)
+                } catch (_: InterruptedException) {
+                    break
+                } ?: continue
+                val p = port ?: continue
+                try {
+                    p.send(event, 0, event.size)
+                } catch (_: Exception) {
+                    // dead port — the DeviceCallback cleans up; event consumed
+                }
+            }
+        }, "pocket-chord-midi-out").apply {
+            isDaemon = true
+            start()
         }
+    }
+
+    private fun stopSender() {
+        if (!senderRunning && senderThread == null) return
+        senderRunning = false
+        senderThread?.join(500)
+        senderThread = null
+    }
+
+    private companion object {
+        /** Safety-net wake-up so shutdown never waits on a missed notify. */
+        const val SENDER_POLL_MS = 50L
     }
 }

@@ -1500,10 +1500,12 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         }
     }
 
-    // Restore the last mic take (survives power-off).
+    // Restore the last mic take (survives power-off) off the main thread.
     LaunchedEffect(Unit) {
-        val saved = SampleStore.load(activity.filesDir)
-        if (saved != null) engine.sampler.load(saved.first, saved.second)
+        launch(Dispatchers.IO) {
+            val saved = SampleStore.load(activity.filesDir)
+            if (saved != null) engine.sampler.load(saved.first, saved.second)
+        }
         if (midiWanted) toggleMidi()
     }
 

@@ -541,6 +541,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         haptic()
         if (midiOn) {
             midiOn = false
+            midiOut.stopClock()
             midiOut.panic()
             midiOut.close()
             midiStatus = "MIDI OFF"
@@ -550,6 +551,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 if (ok) {
                     midiOn = true
                     midiStatus = "MIDI ON"
+                    midiOut.startClock()
                     persist()
                 } else {
                     midiStatus = "NO MIDI"
@@ -1557,6 +1559,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     DisposableEffect(engine) {
         engine.onFocusLoss = { stopAllAudio() }
         engine.noteMirror = { f, on -> if (midiOn) midiOut.send(f, on) }
+        midiOut.bpmProvider = { bpm }
         midiOut.onDeviceLost = {
             midiOn = false
             midiStatus = "MIDI LOST"
@@ -1565,6 +1568,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         activity.onPauseHook = {
             if (recording) stopMicRecording(commit = false)
             engine.setVocoder(false)
+            if (midiOn) midiOut.stopClock() // Stop (0xFC): gear must not run on
             engine.looper.saveTo(activity.filesDir)
         }
         activity.onResumeHook = {
@@ -1572,12 +1576,14 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 vocoderOn = false
                 persist()
             }
+            if (midiOn) midiOut.startClock() // Start (0xFA) + fresh ticks
         }
         onDispose {
             engine.onFocusLoss = null
             engine.noteMirror = null
             midiOut.onDeviceLost = null
-            midiOut.close()
+            midiOut.close() // close() stops the clock first
+            midiOut.bpmProvider = null
             activity.onPauseHook = null
             activity.onResumeHook = null
         }

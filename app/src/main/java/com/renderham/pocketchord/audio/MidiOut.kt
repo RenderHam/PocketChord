@@ -7,6 +7,15 @@ import android.media.midi.MidiManager
 import android.os.Handler
 import android.os.Looper
 import com.renderham.pocketchord.theory.ChordTheory
+import java.util.concurrent.locks.LockSupport
+
+/**
+ * Nanoseconds between MIDI clock ticks (24 per quarter note) at [bpm], or
+ * -1 when the tempo is not usable yet. Top-level so unit tests can load it
+ * without touching [MidiOut]'s android.media.midi references.
+ */
+fun tickIntervalNanos(bpm: Int): Long =
+    if (bpm <= 0) -1L else 60_000_000_000L / (bpm * 24L)
 
 /**
  * Mirrors note events to the first connected MIDI device (channel 1).
@@ -72,6 +81,7 @@ class MidiOut(midiManager: MidiManager?) {
     }
 
     fun close() {
+        stopClock()
         port?.runCatching { close() }
         device?.runCatching { close() }
         port = null
@@ -84,30 +94,79 @@ class MidiOut(midiManager: MidiManager?) {
         }
     }
 
+    /** Live tempo read by the clock thread (main-thread Compose state). */
+    var bpmProvider: (() -> Int)? = null
+
+    @Volatile
+    private var clockRunning = false
+    private var clockThread: Thread? = null
+
+    /**
+     * Stream `0xF8` at 24/ppq paced to [bpmProvider], preceded by Start
+     * (`0xFA`). Ticks pause while the tempo reads 0. Audio-clock quality
+     * comes from a dedicated thread on absolute nanoTime — the 50 ms render
+     * block would bunch ticks into visible bursts.
+     */
+    fun startClock() {
+        if (clockRunning || !connected) return
+        clockRunning = true
+        sendBytes(byteArrayOf(0xFA.toByte()))
+        clockThread = Thread({
+            var next = System.nanoTime()
+            while (clockRunning) {
+                val interval = tickIntervalNanos(bpmProvider?.invoke() ?: 0)
+                if (interval > 0) {
+                    next += interval
+                    sendBytes(byteArrayOf(0xF8.toByte()))
+                    var wait = next - System.nanoTime()
+                    while (wait > 0 && clockRunning) {
+                        // Chunked so stopClock's join never waits out a slow tempo.
+                        LockSupport.parkNanos(wait.coerceAtMost(20_000_000L))
+                        wait = next - System.nanoTime()
+                    }
+                    if (wait <= 0 && clockRunning) next = System.nanoTime() // stalled: resync
+                } else {
+                    next = System.nanoTime()
+                    LockSupport.parkNanos(10_000_000L)
+                }
+            }
+        }, "pocket-chord-midi-clock").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    /** Stop with Stop (`0xFC`) and join the clock thread. */
+    fun stopClock() {
+        if (!clockRunning && clockThread == null) return
+        clockRunning = false
+        sendBytes(byteArrayOf(0xFC.toByte()))
+        clockThread?.join(200)
+        clockThread = null
+    }
+
     fun send(freq: Float, on: Boolean) {
         if (!on && freq <= 0f) {
             panic()
             return
         }
-        val p = port ?: return
-        try {
-            val note = ChordTheory.freqToMidi(freq)
-            val status = if (on) 0x90 else 0x80
-            val vel = if (on) 100 else 0
-            val msg = byteArrayOf(status.toByte(), note.toByte(), vel.toByte())
-            p.send(msg, 0, msg.size)
-        } catch (_: Exception) {
-            // dead port — the DeviceCallback cleans up
-        }
+        val note = ChordTheory.freqToMidi(freq)
+        val status = if (on) 0x90 else 0x80
+        val vel = if (on) 100 else 0
+        sendBytes(byteArrayOf(status.toByte(), note.toByte(), vel.toByte()))
     }
 
     /** All Notes Off on channel 1 so external synths release everything. */
     fun panic() {
+        sendBytes(byteArrayOf(0xB0.toByte(), 123, 0))
+    }
+
+    private fun sendBytes(msg: ByteArray) {
         val p = port ?: return
         try {
-            val msg = byteArrayOf(0xB0.toByte(), 123, 0)
             p.send(msg, 0, msg.size)
         } catch (_: Exception) {
+            // dead port — the DeviceCallback cleans up
         }
     }
 }

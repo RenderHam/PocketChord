@@ -2,7 +2,7 @@
 
 Android software version of the [HiChord](https://hichord.shop/) chord synthesizer: press a pad, hear a perfect chord.
 
-**Status: v0.6.6 + Phase 37 (Looper undo)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
+**Status: v0.6.7 + Phase 38 (MIDI clock out)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
 
 ## Install
 
@@ -47,7 +47,7 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 
 **MIC** (Mic Sample mode): hold pad 1 to record up to 3 s from the mic (permission needed). The take is trimmed, peak-normalized and pitch-detected; when a pitch is found it's tuned to C, saved to app storage (survives restart) and the mode jumps to **Lead** — pads then play your sample at different pitches. No clear pitch shows `NO PITCH` and you stay in MIC to retry.
 
-**MIDI** (chip): mirrors what you play to the first connected MIDI device — class-compliant USB interfaces work with no extra app. Tap = connect and switch on, tap again = off (All Notes Off first); with nothing plugged the status flashes `NO MIDI`, and unplugging mid-song shows `MIDI LOST` and switches off. The internal synth keeps sounding either way.
+**MIDI** (chip): mirrors what you play to the first connected MIDI device — class-compliant USB interfaces work with no extra app. Tap = connect and switch on, tap again = off (All Notes Off first); with nothing plugged the status flashes `NO MIDI`, and unplugging mid-song shows `MIDI LOST` and switches off. The internal synth keeps sounding either way. While MIDI is on the app also streams **MIDI clock** — Start/Stop plus `0xF8` ticks at 24/ppq paced to the TAP BPM — so external sequencers and drum machines slave to PocketChord (backgrounding sends Stop, returning sends Start).
 
 **MIDI IN** (Settings, default OFF): plug in a class-compliant controller and its notes play the current sound **with velocity** — any channel; in **Drums** mode the manual's map applies (36 kick · 38 snare · 42 CH · 46 OH · 56 bell). CC64 is the sustain pedal, CC120/123 panic, other CCs are ignored; the status flashes `MIDI IN ON` / `NO MIDI IN` / `MIDI IN LOST`.
 

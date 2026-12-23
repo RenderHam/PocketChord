@@ -2040,66 +2040,14 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // —— Main: big pads left, knob + volume column right ——
+        // —— Main: controls left, big pads right (hardware photo) ——
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // —— Pads: hardware order 2·4·6 / 1·3·5·7 ——
-            val padLabel: (Int) -> String = { d ->
-                when {
-                    mode == PlayMode.DRUMS || mode == PlayMode.LOOPS -> DrumSynth.voiceForDegree(d).label
-                    mode == PlayMode.MIC && d == 1 -> if (recording) "STOP" else "REC"
-                    else -> chordLabel(keyIndex, d, quality, scale)
-                }
-            }
-            val padHeld: (Int) -> Boolean = { d ->
-                if (mode == PlayMode.MIC) recording && d == 1 else d in heldDegrees
-            }
-            Column(
-                modifier = Modifier
-                    .weight(2f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    for (d in listOf(2, 4, 6)) {
-                        PadButton(
-                            degree = d,
-                            chord = padLabel(d),
-                            held = padHeld(d),
-                            modifier = Modifier.weight(1f),
-                            onPress = { pressDegree(d) },
-                            onRelease = { releaseDegree(d) },
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1.25f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    for (d in listOf(1, 3, 5, 7)) {
-                        PadButton(
-                            degree = d,
-                            chord = padLabel(d),
-                            held = padHeld(d),
-                            modifier = Modifier.weight(1f),
-                            onPress = { pressDegree(d) },
-                            onRelease = { releaseDegree(d) },
-                        )
-                    }
-                }
-            }
-            // Right: volume + tap on top, knob at the bottom (hardware knob corner).
+            // Left: volume + tap, knob, then chips at the bottom (hardware photo).
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -2188,12 +2136,250 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                         }
                     },
                 )
+                Spacer(modifier = Modifier.height(6.dp))
+                // —— Scale chips (scroll) + V.LEAD + Bank + Glide ——
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Scale.entries.forEach { s ->
+                        val selected = scale == s
+                        Box(
+                            modifier = Modifier
+                                .width(52.dp)
+                                .height(30.dp)
+                                .background(
+                                    color = if (selected) Ink else Cream,
+                                    shape = RoundedCornerShape(8.dp),
+                                )
+                                .pointerInput(s) {
+                                    detectTapGestures(onTap = {
+                                        haptic()
+                                        stopAllAudio()
+                                        scale = s
+                                        persist()
+                                    })
+                                }
+                                .semantics { contentDescription = "Scale ${s.label}" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = s.label,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) Color.White else Ink,
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(64.dp)
+                            .height(30.dp)
+                            .background(
+                                color = if (voiceLead) Ink else Cream,
+                                shape = RoundedCornerShape(8.dp),
+                            )
+                            .pointerInput(Unit) {
+                                detectTapGestures(onTap = {
+                                    haptic()
+                                    voiceLead = !voiceLead
+                                    persist()
+                                })
+                            }
+                            .semantics { contentDescription = "Voice leading toggle" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "V.Lead",
+                            fontSize = 12.sp,
+                            fontWeight = if (voiceLead) FontWeight.Bold else FontWeight.Medium,
+                            color = if (voiceLead) Color.White else Ink,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(56.dp)
+                            .height(30.dp)
+                            .background(
+                                color = if (settings.glide != GlideLevel.OFF) Ink else Cream,
+                                shape = RoundedCornerShape(8.dp),
+                            )
+                            .pointerInput(Unit) {
+                                detectTapGestures(onTap = {
+                                    haptic()
+                                    val entries = GlideLevel.entries
+                                    settings = settings.copy(
+                                        glide = entries[(settings.glide.ordinal + 1) % entries.size],
+                                    )
+                                    settings.save(prefs)
+                                })
+                            }
+                            .semantics { contentDescription = "Glide level ${settings.glide.label}, tap to cycle" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (settings.glide == GlideLevel.OFF) "Glide" else settings.glide.label,
+                            fontSize = 12.sp,
+                            fontWeight = if (settings.glide != GlideLevel.OFF) FontWeight.Bold else FontWeight.Medium,
+                            color = if (settings.glide != GlideLevel.OFF) Color.White else Ink,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(48.dp)
+                            .height(30.dp)
+                            .background(
+                                color = if (vocoderOn) Ink else Cream,
+                                shape = RoundedCornerShape(8.dp),
+                            )
+                            .pointerInput(Unit) {
+                                detectTapGestures(onTap = { toggleVocoder() })
+                            }
+                            .semantics { contentDescription = "Vocoder toggle" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "VOC",
+                            fontSize = 12.sp,
+                            fontWeight = if (vocoderOn) FontWeight.Bold else FontWeight.Medium,
+                            color = if (vocoderOn) Color.White else Ink,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(48.dp)
+                            .height(30.dp)
+                            .background(
+                                color = if (oscView) Ink else Cream,
+                                shape = RoundedCornerShape(8.dp),
+                            )
+                            .pointerInput(Unit) {
+                                detectTapGestures(onTap = {
+                                    haptic()
+                                    oscView = !oscView
+                                    persist()
+                                })
+                            }
+                            .semantics { contentDescription = "Oscilloscope view toggle" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "OSC",
+                            fontSize = 12.sp,
+                            fontWeight = if (oscView) FontWeight.Bold else FontWeight.Medium,
+                            color = if (oscView) Color.White else Ink,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(52.dp)
+                            .height(30.dp)
+                            .background(
+                                color = if (midiOn) Ink else Cream,
+                                shape = RoundedCornerShape(8.dp),
+                            )
+                            .pointerInput(Unit) {
+                                detectTapGestures(onTap = { toggleMidi() })
+                            }
+                            .semantics { contentDescription = "MIDI output toggle" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "MIDI",
+                            fontSize = 12.sp,
+                            fontWeight = if (midiOn) FontWeight.Bold else FontWeight.Medium,
+                            color = if (midiOn) Color.White else Ink,
+                        )
+                    }
+                    // Looper transport (blueprint §6A): tap cycles the state machine
+                    // on the selected track, hold opens the mixer overlay.
+                    @Suppress("UNUSED_EXPRESSION") loopTick
+                    val loopActive = engine.looper.stateOf(loopTrack) != LoopState.EMPTY || mixerOpen
+                    Box(
+                        modifier = Modifier
+                            .width(52.dp)
+                            .height(30.dp)
+                            .background(
+                                color = if (loopActive) Ink else Cream,
+                                shape = RoundedCornerShape(8.dp),
+                            )
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onTap = { onLoopTap() },
+                                    onLongPress = { onLoopHold() },
+                                )
+                            }
+                            .semantics { contentDescription = "Looper transport" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "LOOP",
+                            fontSize = 12.sp,
+                            fontWeight = if (loopActive) FontWeight.Bold else FontWeight.Medium,
+                            color = if (loopActive) Color.White else Ink,
+                        )
+                    }
+                }
+            }
+            // —— Pads: hardware order 2·4·6 / 1·3·5·7 ——
+            val padLabel: (Int) -> String = { d ->
+                when {
+                    mode == PlayMode.DRUMS || mode == PlayMode.LOOPS -> DrumSynth.voiceForDegree(d).label
+                    mode == PlayMode.MIC && d == 1 -> if (recording) "STOP" else "REC"
+                    else -> chordLabel(keyIndex, d, quality, scale)
+                }
+            }
+            val padHeld: (Int) -> Boolean = { d ->
+                if (mode == PlayMode.MIC) recording && d == 1 else d in heldDegrees
+            }
+            Column(
+                modifier = Modifier
+                    .weight(2f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (d in listOf(2, 4, 6)) {
+                        PadButton(
+                            degree = d,
+                            chord = padLabel(d),
+                            held = padHeld(d),
+                            modifier = Modifier.weight(1f),
+                            onPress = { pressDegree(d) },
+                            onRelease = { releaseDegree(d) },
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1.25f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (d in listOf(1, 3, 5, 7)) {
+                        PadButton(
+                            degree = d,
+                            chord = padLabel(d),
+                            held = padHeld(d),
+                            modifier = Modifier.weight(1f),
+                            onPress = { pressDegree(d) },
+                            onRelease = { releaseDegree(d) },
+                        )
+                    }
+                }
             }
         }
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // —— Bottom: status/mixer line above the scrolling chips ——
+        // —— Bottom: status + mixer line ——
         Column(modifier = Modifier.fillMaxWidth()) {
             @Suppress("UNUSED_EXPRESSION") loopTick
             val loopStateNow = engine.looper.stateOf(loopTrack)
@@ -2314,192 +2500,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     fontSize = 11.sp,
                     color = Ink.copy(alpha = 0.5f),
                 )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            // —— Scale chips (scroll) + V.LEAD + Bank + Glide ——
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Scale.entries.forEach { s ->
-                    val selected = scale == s
-                    Box(
-                        modifier = Modifier
-                            .width(52.dp)
-                            .height(30.dp)
-                            .background(
-                                color = if (selected) Ink else Cream,
-                                shape = RoundedCornerShape(8.dp),
-                            )
-                            .pointerInput(s) {
-                                detectTapGestures(onTap = {
-                                    haptic()
-                                    stopAllAudio()
-                                    scale = s
-                                    persist()
-                                })
-                            }
-                            .semantics { contentDescription = "Scale ${s.label}" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = s.label,
-                            fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) Color.White else Ink,
-                        )
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .width(64.dp)
-                        .height(30.dp)
-                        .background(
-                            color = if (voiceLead) Ink else Cream,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = {
-                                haptic()
-                                voiceLead = !voiceLead
-                                persist()
-                            })
-                        }
-                        .semantics { contentDescription = "Voice leading toggle" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "V.Lead",
-                        fontSize = 12.sp,
-                        fontWeight = if (voiceLead) FontWeight.Bold else FontWeight.Medium,
-                        color = if (voiceLead) Color.White else Ink,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .width(56.dp)
-                        .height(30.dp)
-                        .background(
-                            color = if (settings.glide != GlideLevel.OFF) Ink else Cream,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = {
-                                haptic()
-                                val entries = GlideLevel.entries
-                                settings = settings.copy(
-                                    glide = entries[(settings.glide.ordinal + 1) % entries.size],
-                                )
-                                settings.save(prefs)
-                            })
-                        }
-                        .semantics { contentDescription = "Glide level ${settings.glide.label}, tap to cycle" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = if (settings.glide == GlideLevel.OFF) "Glide" else settings.glide.label,
-                        fontSize = 12.sp,
-                        fontWeight = if (settings.glide != GlideLevel.OFF) FontWeight.Bold else FontWeight.Medium,
-                        color = if (settings.glide != GlideLevel.OFF) Color.White else Ink,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .width(48.dp)
-                        .height(30.dp)
-                        .background(
-                            color = if (vocoderOn) Ink else Cream,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = { toggleVocoder() })
-                        }
-                        .semantics { contentDescription = "Vocoder toggle" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "VOC",
-                        fontSize = 12.sp,
-                        fontWeight = if (vocoderOn) FontWeight.Bold else FontWeight.Medium,
-                        color = if (vocoderOn) Color.White else Ink,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .width(48.dp)
-                        .height(30.dp)
-                        .background(
-                            color = if (oscView) Ink else Cream,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = {
-                                haptic()
-                                oscView = !oscView
-                                persist()
-                            })
-                        }
-                        .semantics { contentDescription = "Oscilloscope view toggle" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "OSC",
-                        fontSize = 12.sp,
-                        fontWeight = if (oscView) FontWeight.Bold else FontWeight.Medium,
-                        color = if (oscView) Color.White else Ink,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .width(52.dp)
-                        .height(30.dp)
-                        .background(
-                            color = if (midiOn) Ink else Cream,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = { toggleMidi() })
-                        }
-                        .semantics { contentDescription = "MIDI output toggle" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "MIDI",
-                        fontSize = 12.sp,
-                        fontWeight = if (midiOn) FontWeight.Bold else FontWeight.Medium,
-                        color = if (midiOn) Color.White else Ink,
-                    )
-                }
-                // Looper transport (blueprint §6A): tap cycles the state machine
-                // on the selected track, hold opens the mixer overlay.
-                @Suppress("UNUSED_EXPRESSION") loopTick
-                val loopActive = engine.looper.stateOf(loopTrack) != LoopState.EMPTY || mixerOpen
-                Box(
-                    modifier = Modifier
-                        .width(52.dp)
-                        .height(30.dp)
-                        .background(
-                            color = if (loopActive) Ink else Cream,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onTap = { onLoopTap() },
-                                onLongPress = { onLoopHold() },
-                            )
-                        }
-                        .semantics { contentDescription = "Looper transport" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "LOOP",
-                        fontSize = 12.sp,
-                        fontWeight = if (loopActive) FontWeight.Bold else FontWeight.Medium,
-                        color = if (loopActive) Color.White else Ink,
-                    )
-                }
             }
         }
     }

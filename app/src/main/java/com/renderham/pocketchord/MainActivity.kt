@@ -281,7 +281,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 .getOrDefault(Quality.DEFAULT),
         )
     }
-    val hasSampleFile = remember { File(activity.filesDir, SampleStore.FILE_NAME).exists() }
+    val hasSampleFile = remember {
+        File(LocalContext.current.filesDir, SampleStore.FILE_NAME).exists()
+    }
     var hasSample by remember { mutableStateOf(hasSampleFile) }
     var presetIndex by remember {
         mutableIntStateOf(
@@ -886,7 +888,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         val target = buildTarget()
         val toStop = heldFreqs.filter { f -> target.none { it == f } }
         val toStart = target.filter { f -> heldFreqs.none { it == f } }
-        toStop.forEach { engine.noteOff(f) }
+        toStop.forEach { engine.noteOff(it) }
         heldFreqs = target
 
         when {

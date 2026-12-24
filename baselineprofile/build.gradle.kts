@@ -28,7 +28,7 @@ android {
 
     testOptions {
         managedDevices {
-            devices {
+            localDevices {
                 create<com.android.build.api.dsl.ManagedVirtualDevice>("pixel6Api34") {
                     device = "Pixel 6"
                     apiLevel = 34

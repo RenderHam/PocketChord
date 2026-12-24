@@ -124,12 +124,12 @@ The app now logs two lines every 5 s under the logcat tag **`PerfProbe`** (low v
 | `lat n=.. p50=.. p90=.. max=.. ms underrun=.. late=..` | Finger-down → AudioTrack handoff, percentiles over the window; `underrun` = AudioTrack underruns since last line; `late` = render blocks that took >1.5× their 50 ms budget | p50 ≤ 40 ms (aim ≤ 20); underrun 0; late 0 |
 | `jank frames=.. janky=.. avg=..ms max=..ms` | JankStats UI frames in the window; `janky` = frames over the 16.7 ms budget | janky / frames < 5 % |
 
-**Pull them from the phone** (no adb needed — logdr socket):
+**Pull them from the phone** — PocketChord serves the lines on a **loopback socket** (`127.0.0.1:47821`, backlog ~20 min + live stream). Discovery while building this: Android only lets an app read *its own* logcat entries — the logdr reader (kept as `--logdr`) sees cl0udly's lines but never PocketChord's, and the container has no shared-storage mount, hence the socket. Loopback only; the app stays offline.
 
 ```sh
-python3 tools/perf_log.py            # collect ~8 s, print PerfProbe lines
+python3 tools/perf_log.py            # backlog + ~8 s live, print PerfProbe lines
 python3 tools/perf_log.py --follow   # stream live while playing
-python3 tools/perf_log.py --all      # every log line, not just PerfProbe
+python3 tools/perf_log.py --all      # every line, not just PerfProbe
 ```
 
 Workflow per wave: field-test the APK → read the baseline numbers → apply the wave's fix → compare after.

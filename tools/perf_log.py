@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Read PocketChord PerfProbe lines from the phone's logdr socket.
+"""Read PocketChord PerfProbe lines from the phone.
 
-The app logs one aggregate line every 5 s under the tag "PerfProbe":
+Channel (default): loopback TCP — PocketChord's PerfProbeServer on
+127.0.0.1:47821 serves a backlog of recent lines on connect, then streams
+live lines. Android only lets an app read its own logcat entries, so the
+logdr socket (kept as --logdr) cannot see another app's lines.
+
+Lines arrive every 5 s under the PerfProbe tag:
     lat n=.. p50=.. p90=.. max=.. ms underrun=.. late=..
     jank frames=.. janky=.. avg=..ms max=..ms
 
 Usage:
-    python3 tools/perf_log.py               # collect ~8 s of backlog, print matches
-    python3 tools/perf_log.py --follow      # keep streaming until Ctrl-C
-    python3 tools/perf_log.py --all         # print every decoded line, not just PerfProbe
-
-Wire format (Android logdr, SEQPACKET): each packet is
-    u16 len | u16 hdr_size | i32 pid | i32 tid | u32 sec | u32 nsec | u32 lid | u32 uid | msg[len]
-The msg interior framing varies by buffer; we extract printable ASCII runs,
-which recovers tag+message reliably for our own lines.
+    python3 tools/perf_log.py               # backlog + ~8 s live, print matches
+    python3 tools/perf_log.py --follow      # stream until Ctrl-C
+    python3 tools/perf_log.py --all         # every line, not just PerfProbe
 """
 import argparse
 import re
@@ -21,30 +21,61 @@ import socket
 import sys
 import time
 
-SOCKET = "/dev/socket/logdr"
+TCP_HOST = "127.0.0.1"
+TCP_PORT = 47821
+LOGDR = "/dev/socket/logdr"
 PRINTABLE = re.compile(rb"[\x20-\x7e]{6,}")
 
 
-def read_packet(sock):
-    try:
-        return sock.recv(65536)
-    except socket.timeout:
-        return None
-
-
-def decode(packet):
+def decode_logdr(packet):
     if len(packet) < 28:
         return None
-    (length, hdr_size) = packet[0:2], packet[2:4]
-    length = int.from_bytes(length, "little")
-    hdr_size = int.from_bytes(hdr_size, "little")
+    length = int.from_bytes(packet[0:2], "little")
+    hdr_size = int.from_bytes(packet[2:4], "little")
     if hdr_size < 20 or hdr_size > 64:
         return None
-    sec = int.from_bytes(packet[12:16], "little")
-    nsec = int.from_bytes(packet[16:20], "little")
     msg = packet[hdr_size:hdr_size + length]
     text = " ".join(m.decode("ascii", "replace") for m in PRINTABLE.findall(msg))
-    return sec + nsec / 1e9, text
+    return text
+
+
+def lines_tcp(host, port, deadline, follow):
+    sock = socket.create_connection((host, port), timeout=3)
+    sock.settimeout(1.0)
+    buf = b""
+    try:
+        while follow or time.time() < deadline:
+            try:
+                chunk = sock.recv(65536)
+            except socket.timeout:
+                continue
+            if not chunk:
+                break
+            buf += chunk
+            while b"\n" in buf:
+                raw, buf = buf.split(b"\n", 1)
+                if raw:
+                    yield raw.decode("utf-8", "replace")
+    finally:
+        sock.close()
+
+
+def lines_logdr(deadline, follow):
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    sock.settimeout(1.0)
+    sock.connect(LOGDR)
+    sock.send(b"tail -d")
+    try:
+        while follow or time.time() < deadline:
+            try:
+                packet = sock.recv(65536)
+            except socket.timeout:
+                continue
+            text = decode_logdr(packet)
+            if text:
+                yield text
+    finally:
+        sock.close()
 
 
 def main():
@@ -52,33 +83,30 @@ def main():
     ap.add_argument("--follow", action="store_true", help="stream until Ctrl-C")
     ap.add_argument("--all", action="store_true", help="print every line, not just PerfProbe")
     ap.add_argument("--seconds", type=float, default=8.0, help="collection window without --follow")
+    ap.add_argument("--logdr", action="store_true", help="read logdr instead of the TCP channel")
+    ap.add_argument("--host", default=TCP_HOST)
+    ap.add_argument("--port", type=int, default=TCP_PORT)
     args = ap.parse_args()
 
-    sock = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
-    sock.settimeout(1.0)
-    sock.connect(SOCKET)
-    sock.send(b"tail -d")
     deadline = time.time() + args.seconds
-    shown = 0
     try:
-        while args.follow or time.time() < deadline:
-            packet = read_packet(sock)
-            if packet is None:
-                continue
-            decoded = decode(packet)
-            if decoded is None:
-                continue
-            ts, text = decoded
+        source = (
+            lines_logdr(deadline, args.follow)
+            if args.logdr
+            else lines_tcp(args.host, args.port, deadline, args.follow)
+        )
+        shown = 0
+        for text in source:
             if args.all or "PerfProbe" in text:
-                stamp = time.strftime("%H:%M:%S", time.localtime(ts))
-                print(f"[{stamp}] {text}")
+                print(text)
                 shown += 1
     except KeyboardInterrupt:
-        pass
-    finally:
-        sock.close()
+        return 0
+    except (ConnectionRefusedError, OSError) as e:
+        print(f"cannot reach PocketChord stats socket ({e}) — is the app open?")
+        return 2
     if shown == 0:
-        print("no matching lines in window — is the app running and playing?")
+        print("no matching lines in window — is the app open and playing?")
         return 1
     return 0
 

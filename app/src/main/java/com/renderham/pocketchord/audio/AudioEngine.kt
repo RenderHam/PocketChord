@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Process
 import android.util.Log
+import com.renderham.pocketchord.PerfProbeServer
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
@@ -181,7 +182,9 @@ class AudioEngine(
             "lat n=${lat.size} p50=${r1(pct(0.50))} p90=${r1(pct(0.90))} max=${r1(lat.last())} ms"
         }
         val underrun = runCatching { track?.underrunCount ?: -1 }.getOrDefault(-1)
-        Log.i("PerfProbe", "$latPart underrun=$underrun late=${lateBlocks.getAndSet(0)}")
+        val line = "$latPart underrun=$underrun late=${lateBlocks.getAndSet(0)}"
+        Log.i("PerfProbe", line)
+        PerfProbeServer.push(line)
     }
 
     fun stop() {

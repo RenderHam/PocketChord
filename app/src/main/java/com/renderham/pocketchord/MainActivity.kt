@@ -163,6 +163,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         armCrashClipboard()
         super.onCreate(savedInstanceState)
+        PerfProbeServer.ensureStarted() // S0b: loopback stats channel for tools/perf_log.py
         engine = AudioEngine().also { it.start() }
         requestAudioFocus()
         val prefs = getSharedPreferences("pocketchord", Context.MODE_PRIVATE)
@@ -193,7 +194,9 @@ class MainActivity : ComponentActivity() {
                     fun r1(v: Double) = (v * 10).toLong() / 10.0
                     val avg = r1(sum / 1e6 / frames)
                     val worst = r1(max / 1e6)
-                    Log.i("PerfProbe", "jank frames=$frames janky=$janky avg=${avg}ms max=${worst}ms")
+                    val line = "jank frames=$frames janky=$janky avg=${avg}ms max=${worst}ms"
+                    Log.i("PerfProbe", line)
+                    PerfProbeServer.push(line)
                 }
                 reporter.postDelayed(this, 5_000)
             }

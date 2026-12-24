@@ -89,6 +89,45 @@ class FxTest {
     }
 
     @Test
+    fun lpfLfoSweepsCutoffOpenAndShut() {
+        val lpf = LpfFx(44_100)
+        lpf.cutoff = 0.35f
+        lpf.lfoRateHz = 1f // period = 44 100 samples: open near i=11 025, shut near 33 075
+        lpf.lfoDepth = 1f
+        var open = 0f
+        var shut = 0f
+        repeat(44_100) { i ->
+            val x = if (i % 2 == 0) 1f else -1f
+            val y = lpf.process(x)
+            when {
+                i in 5_000..14_000 -> open += y * y
+                i in 33_000..42_000 -> shut += y * y
+            }
+        }
+        assertTrue("lpf lfo open=$open shut=$shut", open > shut * 4f)
+    }
+
+    @Test
+    fun lpfLfoDisabledByZeroDepthOrRate() {
+        val plain = LpfFx()
+        plain.cutoff = 0.35f
+        val depthZero = LpfFx()
+        depthZero.cutoff = 0.35f
+        depthZero.lfoRateHz = 5.5f
+        depthZero.lfoDepth = 0f
+        val rateZero = LpfFx()
+        rateZero.cutoff = 0.35f
+        rateZero.lfoRateHz = 0f
+        rateZero.lfoDepth = 1f
+        repeat(1_000) { i ->
+            val x = kotlin.math.sin(i * 0.1f).toFloat()
+            val a = plain.process(x)
+            assertEquals(a, depthZero.process(x), 0f)
+            assertEquals(a, rateZero.process(x), 0f)
+        }
+    }
+
+    @Test
     fun allFxTypesProcessCleanly() {
         for (t in FxType.entries) {
             val fx = FxProcessor(44_100)

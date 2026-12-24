@@ -33,7 +33,7 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 ## Synth
 - 2 oscillators per voice (Phase 14 done); sub-bass removed by user request
 - ~~ADSR presets: TOUCH, PLUCK, SWELL, LONG, SHORT, SUSTAIN~~ done (Phase 16: Sound ↓)
-- ~~LFO pitch/filter~~ done (Phase 14: pitch LFO via preset; filter LFO still open)
+- ~~LFO pitch/filter~~ done (Phase 14 pitch LFO; Phase 39 filter LFO: preset LFO sweeps the LPF cutoff)
 - ~~glide (portamento)~~ done (Phase 16: Glide chip)
 - ~~Voicing spread / stereo unison~~ done (Phase 33: STEREO setting, right-channel detune)
 - FM (Wurli/Piano), sample playback, hybrid engine

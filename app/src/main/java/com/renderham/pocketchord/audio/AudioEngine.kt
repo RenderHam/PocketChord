@@ -195,6 +195,13 @@ class AudioEngine(
 
     fun setPreset(preset: Preset) {
         synth.preset = preset
+        // Filter LFO (Phase 39): the preset's LFO rate/depth sweep the LPF
+        // cutoff while the LPF effect runs (depth 0 = static, as before).
+        val depth = (preset.lfoDepthCents / 24f).coerceIn(0f, 1f)
+        fx.lpf.lfoRateHz = preset.lfoRateHz
+        fx.lpf.lfoDepth = depth
+        fxR.lpf.lfoRateHz = preset.lfoRateHz
+        fxR.lpf.lfoDepth = depth
     }
 
     fun setFx(type: FxType) {

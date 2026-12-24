@@ -147,19 +147,32 @@ class ReverbFx(private val sampleRate: Int) {
 }
 
 /** One-pole low-pass filter (softens highs — hardware LPF). */
-class LpfFx {
+class LpfFx(private val sampleRate: Int = 44_100) {
     /** 0..1 — higher = brighter (more open). */
     var cutoff = 0.35f
+    /** Filter LFO (blueprint §3B): sweep rate in Hz; 0 = static cutoff. */
+    var lfoRateHz = 0f
+    /** Filter LFO depth 0..1 — how far the sweep opens [cutoff] toward fully open. */
+    var lfoDepth = 0f
     private var y = 0f
+    private var phase = 0.0
 
     fun process(x: Float): Float {
-        val c = cutoff.coerceIn(0.01f, 1f)
+        var c = cutoff
+        if (lfoDepth > 0f && lfoRateHz > 0f) {
+            phase += 2.0 * Math.PI * lfoRateHz / sampleRate
+            if (phase > 2.0 * Math.PI) phase -= 2.0 * Math.PI
+            val lfo = (0.5 + 0.5 * kotlin.math.sin(phase)).toFloat()
+            c += (1f - c) * lfoDepth * lfo
+        }
+        c = c.coerceIn(0.01f, 1f)
         y += c * (x - y)
         return y
     }
 
     fun reset() {
         y = 0f
+        phase = 0.0
     }
 }
 
@@ -232,7 +245,7 @@ class FxProcessor(sampleRate: Int) {
     val delay = DelayFx(sampleRate)
     val chorus = ChorusFx(sampleRate)
     val reverb = ReverbFx(sampleRate)
-    val lpf = LpfFx()
+    val lpf = LpfFx(sampleRate)
     val flanger = FlangerFx(sampleRate)
     val tremolo = TremoloFx(sampleRate)
     val drive = DriveFx()

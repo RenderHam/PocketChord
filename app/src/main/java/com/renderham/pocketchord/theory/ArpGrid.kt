@@ -33,7 +33,11 @@ object ArpGrid {
         val parts = raw.split(",")
         if (parts.size != STEPS) return DEFAULT.copyOf()
         return IntArray(STEPS) { i ->
-            parts[i].trim().toIntOrNull()?.coerceIn(REST, ACCENT) ?: GATE
+            when (parts[i].trim().toIntOrNull()) {
+                REST -> REST
+                ACCENT -> ACCENT
+                else -> GATE
+            }
         }
     }
 }

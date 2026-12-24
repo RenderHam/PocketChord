@@ -1,6 +1,6 @@
 # PLAN.md — PocketChord (Android HiChord)
 
-Status: **v0.6.15 — FOCUS SHIFT: stability / performance / architecture** — S0 measurement shipped, S1 latency rework field-confirmed instant by user; S0b loopback stats channel added (logdr is uid-filtered — apps can't read each other's logs); next S2 UI jank (audit + plan: [`docs/stability-plan.md`](docs/stability-plan.md); feature backlog deferred, see [`docs/backlog.md`](docs/backlog.md)) · Companion to `AGENTS.md`
+Status: **v0.6.16 — FOCUS SHIFT: stability / performance / architecture** — S0 measurement + S1 latency rework both **field-confirmed: p50 ≈ 15 ms handoff (+~20 ms queue), 0 underruns, jank 0.7 %** (session 2026-12-24); S0b loopback channel hardened after field failure; next S2 UI jank detail work (audit + plan: [`docs/stability-plan.md`](docs/stability-plan.md); feature backlog deferred, see [`docs/backlog.md`](docs/backlog.md)) · Companion to `AGENTS.md`
 
 ## 1. What we're building
 

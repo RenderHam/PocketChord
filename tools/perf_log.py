@@ -97,7 +97,8 @@ def main():
         )
         shown = 0
         for text in source:
-            if args.all or "PerfProbe" in text:
+            # TCP lines all come from PerfProbeServer; logdr needs the tag filter.
+            if args.all or args.logdr is False or "PerfProbe" in text:
                 print(text)
                 shown += 1
     except KeyboardInterrupt:

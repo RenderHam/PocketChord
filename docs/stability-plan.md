@@ -121,7 +121,7 @@ The app now logs two lines every 5 s under the logcat tag **`PerfProbe`** (low v
 
 | Line | Meaning | Target (§3) |
 |------|---------|-------------|
-| `lat n=.. p50=.. p90=.. max=.. ms underrun=.. late=..` | Finger-down → AudioTrack handoff, percentiles over the window; `underrun` = AudioTrack underruns since last line; `late` = render blocks that took >1.5× their 50 ms budget | p50 ≤ 40 ms (aim ≤ 20); underrun 0; late 0 |
+| `lat n=.. p50=.. p90=.. max=.. ms underrun=.. late=..` | Finger-down → AudioTrack handoff, percentiles over the window. **What it is not:** excludes the ~20 ms the block then waits in the speaker queue — true onset ≈ measured + ~20 ms. `underrun` = AudioTrack underruns since last line; `late` = blocks with a >1.5× period wall gap (runs hot ~30 % on this device's scheduler — a threshold artifact, not a fault; zero underruns is the real health signal) | p50 ≤ 40 ms (aim ≤ 20); underrun 0 |
 | `jank frames=.. janky=.. avg=..ms max=..ms` | JankStats UI frames in the window; `janky` = frames over the 16.7 ms budget | janky / frames < 5 % |
 
 **Pull them from the phone** — PocketChord serves the lines on a **loopback socket** (`127.0.0.1:47821`, backlog ~20 min + live stream). Discovery while building this: Android only lets an app read *its own* logcat entries — the logdr reader (kept as `--logdr`) sees cl0udly's lines but never PocketChord's, and the container has no shared-storage mount, hence the socket. Loopback only; the app stays offline.

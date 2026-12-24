@@ -27,7 +27,7 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Mixer overlay + metronome~~ done (Phase 34b: 7-cell overlay, mute/clear/gain, click on the bar clock)
 - ~~Vocoder~~ done (Phase 26: VOC chip, 12-band, gate, FX bypass)
 - ~~Sampler~~ done (Phase 27: MIC mode, hold pad 1 record ≤3 s, pitch→C → Lead)
-- Sample as a browsable sound (all modes, not just Lead)
+- ~~Sample as a browsable sound~~ done (Phase 40: **Sample** Sound-menu entry + polyphonic chords in every mode)
 - ~~Ear trainer~~ removed (user: not needed)
 
 ## Synth

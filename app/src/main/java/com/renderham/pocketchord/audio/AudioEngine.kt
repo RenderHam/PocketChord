@@ -22,6 +22,10 @@ class AudioEngine(
     val mic = MicCapture(sampleRate)
     val sampler = Sampler(sampleRate)
 
+    /** True while the Sample sound is selected: chords route to the sampler. */
+    @Volatile
+    private var sampleSound = false
+
     /** Shared bar clock (looper quantization + drum/seq phase-offset starts). */
     val clock = BarClock(sampleRate)
 
@@ -177,15 +181,16 @@ class AudioEngine(
     }
 
     fun noteOn(frequency: Float, velocity: Float = 1f) {
-        synth.noteOn(frequency, velocity)
+        if (sampleSound) sampler.noteOn(frequency, velocity) else synth.noteOn(frequency, velocity)
     }
 
     fun noteOff(frequency: Float) {
-        synth.noteOff(frequency)
+        if (sampleSound) sampler.noteOff(frequency) else synth.noteOff(frequency)
     }
 
     fun allNotesOff() {
         synth.allNotesOff()
+        sampler.noteOff()
         drums.reset()
     }
 
@@ -194,6 +199,12 @@ class AudioEngine(
     }
 
     fun setPreset(preset: Preset) {
+        if (preset.isSample != sampleSound) {
+            // Instrument switch: release both engines so no chord hangs mid-switch.
+            synth.allNotesOff()
+            sampler.noteOff()
+        }
+        sampleSound = preset.isSample
         synth.preset = preset
         // Filter LFO (Phase 39): the preset's LFO rate/depth sweep the LPF
         // cutoff while the LPF effect runs (depth 0 = static, as before).

@@ -96,6 +96,7 @@ import com.renderham.pocketchord.theory.Randomizer
 import com.renderham.pocketchord.theory.Scale
 import com.renderham.pocketchord.theory.StepSequencer
 import com.renderham.pocketchord.theory.VoiceLead
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -280,8 +281,12 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 .getOrDefault(Quality.DEFAULT),
         )
     }
+    val hasSampleFile = remember { File(activity.filesDir, SampleStore.FILE_NAME).exists() }
+    var hasSample by remember { mutableStateOf(hasSampleFile) }
     var presetIndex by remember {
-        mutableIntStateOf(prefs.getInt("preset", 0).coerceIn(0, Preset.FACTORY.lastIndex))
+        mutableIntStateOf(
+            prefs.getInt("preset", 0).coerceIn(0, Preset.FACTORY.lastIndex + (if (hasSampleFile) 1 else 0)),
+        )
     }
     var mode by remember {
         mutableStateOf(
@@ -392,7 +397,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     var slotData by remember {
         mutableStateOf(List(4) { i -> prefs.getString("userPreset${i + 1}", null) })
     }
-    val preset = Preset.FACTORY[presetIndex]
+    val soundCount = Preset.FACTORY.size + if (hasSample) 1 else 0
+    val preset = if (presetIndex >= Preset.FACTORY.size) Preset.SAMPLE else Preset.FACTORY[presetIndex]
 
     fun haptic() {
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -501,6 +507,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         engine.sampler.load(data, f0)
         SampleStore.save(activity.filesDir, data, f0)
         micStatus = "SAVED"
+        hasSample = true
+        presetIndex = Preset.FACTORY.size // the take becomes the selected sound
         mode = PlayMode.LEAD
         persist()
     }
@@ -878,10 +886,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         val target = buildTarget()
         val toStop = heldFreqs.filter { f -> target.none { it == f } }
         val toStart = target.filter { f -> heldFreqs.none { it == f } }
-        val useSample = mode == PlayMode.LEAD && engine.sampler.loaded
-        toStop.forEach { f ->
-            if (useSample) engine.sampler.noteOff() else engine.noteOff(f)
-        }
+        toStop.forEach { engine.noteOff(f) }
         heldFreqs = target
 
         when {
@@ -896,7 +901,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     }
                 }
             }
-            useSample -> toStart.forEach { engine.sampler.noteOn(it) }
             else -> toStart.forEach { engine.noteOn(it) }
         }
     }
@@ -1023,7 +1027,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         octave = s.octave.coerceIn(-1, 1)
         runCatching { scale = Scale.valueOf(s.scale) }
         inversion = s.inversion.coerceIn(0, 3)
-        presetIndex = s.preset.coerceIn(0, Preset.FACTORY.size - 1)
+        presetIndex = s.preset.coerceIn(0, soundCount - 1)
         runCatching { setFxLimited(FxType.valueOf(s.fx), flash = false) }
         runCatching { envPreset = EnvelopePreset.valueOf(s.env) }
         // Named ADSR shape from the preset: clears the fine-tune (manual).
@@ -1108,11 +1112,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             }
             Menu.SOUND -> when (dir) {
                 JoyDir.W -> {
-                    presetIndex = (presetIndex + Preset.FACTORY.size - 1) % Preset.FACTORY.size
+                    presetIndex = (presetIndex + soundCount - 1) % soundCount
                     persist()
                 }
                 JoyDir.E -> {
-                    presetIndex = (presetIndex + 1) % Preset.FACTORY.size
+                    presetIndex = (presetIndex + 1) % soundCount
                     persist()
                 }
                 JoyDir.N -> {
@@ -1903,7 +1907,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                         if (!comboGuard) {
                             haptic()
                             menu = Menu.NONE
-                            presetIndex = (presetIndex + 1) % Preset.FACTORY.size
+                            presetIndex = (presetIndex + 1) % soundCount
                             persist()
                         }
                     },

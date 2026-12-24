@@ -2,7 +2,7 @@
 
 Android software version of the [HiChord](https://hichord.shop/) chord synthesizer: press a pad, hear a perfect chord.
 
-**Status: v0.6.10 (Phase 39 — Filter LFO)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
+**Status: v0.6.11 (Phase 40 — Sample sound)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
 
 ## Install
 
@@ -26,7 +26,7 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 | **Pads 1–7** | Hold to play diatonic chords — layout is hardware **2·4·6 / 1·3·5·7** |
 | **Joystick** | **Drag** for voicing: ↑maj/min ↗dom7 →maj7 ↘9 ↓sus4 ↙6 ←dim ↖aug · **tap knob = reset** · **hold knob = arp order** (Arp mode: UP/DOWN/UPDN/RAND) |
 | **Key** (grey) | **Tap** = next key · **hold** = key menu (stick ←/→ key, ↑/↓ octave) · **hold + stick click** = random all |
-| **Sound** (yellow) | **Tap** = next preset · **hold** = sound menu (stick ←/→ sound, **↑ = fx** Off/Delay/Chorus/Reverb/LPF/Dly+Cho/Flang/Trem/Drive, **↓ = envelope** TOUCH/PLUCK/SWELL/LONG/SHORT/SUSTAIN/KEYS — picking a shape clears any fine-tune) · **hold + stick click** = random sound |
+| **Sound** (yellow) | **Tap** = next preset (**Sample** appears once a take exists) · **hold** = sound menu (stick ←/→ sound, **↑ = fx** Off/Delay/Chorus/Reverb/LPF/Dly+Cho/Flang/Trem/Drive, **↓ = envelope** TOUCH/PLUCK/SWELL/LONG/SHORT/SUSTAIN/KEYS — picking a shape clears any fine-tune) · **hold + stick click** = random sound |
 | **Mode** (red) | **Tap** = Play → Strum → Lead → Arp → Drone → Repeat → Seq → Drums → Loops → MIC · **hold** = mode menu (Arp ↑/↓ rate · Repeat ↑/↓ div · Seq ↑ play / ↓ clear · Drums ↑/↓ kit · Loops ↑/↓ genre) · **hold + stick click** = random pattern |
 | **Display** | Key, chord, quality, mode, fx, bpm · **tap = cycle inv** · **hold = reset inv** · **OSC chip = live scope** |
 | **Scale chips** | Maj · Min · Dor · Mix · Harm · Mel · Phr · Lyd · Loc · MPent · mPent · Blues (scroll) · **V.Lead** · **Glide** (cycles OFF/SHORT/MEDIUM/LONG) · **VOC** · **OSC** · **LOOP** · **STOP** (scroll) |
@@ -45,7 +45,7 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 
 **OSC** (chips row) turns the display into a live oscilloscope of the final output — synth, drums, FX and vocoder as you hear them, ~30 fps, with the chord name and mode overlaid. Menus and status flashes take over the screen as usual; tap the chip again for the normal display.
 
-**MIC** (Mic Sample mode): hold pad 1 to record up to 3 s from the mic (permission needed). The take is trimmed, peak-normalized and pitch-detected; when a pitch is found it's tuned to C, saved to app storage (survives restart) and the mode jumps to **Lead** — pads then play your sample at different pitches. No clear pitch shows `NO PITCH` and you stay in MIC to retry.
+**MIC** (Mic Sample mode): hold pad 1 to record up to 3 s from the mic (permission needed). The take is trimmed, peak-normalized and pitch-detected; when a pitch is found it's tuned to C, saved to app storage (survives restart) and becomes a **Sample** entry in the Sound menu — the mode jumps to **Lead** and pads play your sample at different pitches, and picking **Sample** there plays it as the chord instrument in any mode. No clear pitch shows `NO PITCH` and you stay in MIC to retry.
 
 **LOOP** (chips row): the looper — tap to arm the selected track (starts on the next bar; sets BPM 120 if you haven't tapped one), tap while recording to close at the next whole bar, tap while playing to toggle overdub. **Hold** opens the mixer overlay: seven cells **T1–T6 + MET** — tap a cell to mute that track (MET toggles the metronome click), hold a cell to clear that track (hold MET wipes the whole loop session); stick **←/→** picks which track LOOP drives, stick **↑/↓** sets its level (MET = click level), stick click closes. Chords keep playing while the overlay is open. Takes record the live mix of whatever mode you're in (post-FX — never the looper's own playback and never the click), survive restart, and auto-close at 8 bars / 32 s with a `CAPPED` flash. The status line shows `LOOP T3 ○ARM · ●REC · ▶ · OD · ■` — and while a take is playing, overdubbing or stopped it also shows position as `▶ 2.4/8.0s` (current / take length, refreshed 10× a second).
 

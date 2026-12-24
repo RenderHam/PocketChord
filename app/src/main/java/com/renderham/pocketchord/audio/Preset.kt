@@ -15,6 +15,8 @@ data class Preset(
     val osc2DetuneCents: Float = 7f,
     val lfoRateHz: Float = 5.5f,
     val lfoDepthCents: Float = 0f,
+    /** True for the sentinel "Sample" sound — played by the Sampler, not the synth. */
+    val isSample: Boolean = false,
 ) {
     companion object {
         val FACTORY = listOf(
@@ -27,5 +29,8 @@ data class Preset(
             Preset("Saw2", Waveform.SAW, 0.02f, 0.15f, 0.70f, 0.20f, osc2Mix = 0.7f, osc2DetuneCents = 14f),
             Preset("Vibra", Waveform.SINE, 0.03f, 0.10f, 0.75f, 0.25f, osc2Mix = 0.25f, osc2DetuneCents = 3f, lfoDepthCents = 18f, lfoRateHz = 5.5f),
         )
+
+        /** Sound-menu entry for the mic take; ADSR/waveform unused (the Sampler plays it). */
+        val SAMPLE = Preset("Sample", Waveform.SINE, 0.02f, 0.10f, 0.75f, 0.20f, isSample = true)
     }
 }

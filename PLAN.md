@@ -1,6 +1,6 @@
 # PLAN.md — PocketChord (Android HiChord)
 
-Status: **v0.6.10 (Phase 39 — Filter LFO)** · Companion to `AGENTS.md`
+Status: **v0.6.11 (Phase 40 — Sample sound)** · Companion to `AGENTS.md`
 
 ## 1. What we're building
 
@@ -143,5 +143,5 @@ Reference: [`docs/hichord_software_blueprint.md`](docs/hichord_software_blueprin
 35b. ~~MIDI send ANR~~ done (Phase 38b hotfix: user hit "app not responding" on chord press with MIDI on — `MidiInputPort.send` can block forever on a stalled sink and ran on the UI thread; all output now goes through a bounded queue drained by one sender thread, UI producers never block; plus mic-take restore moved off the main thread)
 35c. **MIDI (chip out + clock + MIDI In gate)** — parked (2026-12-24, user decision): whole feature removed from the build after a turn-off crash with nothing plugged and repeated complexity; resume only when the user says so
 36. ~~Filter LFO~~ done (Phase 39: while the LPF effect runs, the preset's existing LFO rate/depth sweep the cutoff open↔shut — depth 0 keeps the static cutoff, Pad breathes gently, Vibra wide; blueprint §3B pitch/filter modulation)
-37. **Sample as browsable sound** (Phase 40, queued) — mic take as a regular Sound-menu entry, playable as a chord instrument in every mode (§3A + backlog)
+37. ~~Sample as browsable sound~~ done (Phase 40: mic take is a **Sample** Sound-menu entry once recorded; sampler is now polyphonic (8 voices, oldest stolen) so chords play the take in every mode; recording auto-selects it and still jumps to Lead; synth mutes while Sample is selected)
 38. **Arp step grids** (Phase 41, queued) — 16-step gate/accent mask over arp output; prerequisite for companion-app grid editing (§2B + backlog)

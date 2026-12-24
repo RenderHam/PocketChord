@@ -88,4 +88,48 @@ class SamplerTest {
         s.render(buf)
         assertTrue("energy=${energy(buf)}", energy(buf) > 1f)
     }
+
+    @Test
+    fun chordVoicesSoundTogether() {
+        fun energyAfter(vararg freqs: Float): Float {
+            val s = Sampler(sr)
+            s.load(sine(440f), 440f)
+            freqs.forEach { s.noteOn(it) }
+            s.render(FloatArray(4096)) // settle the attack ramp
+            val buf = FloatArray(8192)
+            s.render(buf)
+            return energy(buf)
+        }
+        val single = energyAfter(440f)
+        val chord = energyAfter(440f, 660f)
+        assertTrue("single=$single chord=$chord", chord > single * 1.5f)
+    }
+
+    @Test
+    fun noteOffOneVoiceKeepsOthers() {
+        val s = Sampler(sr)
+        s.load(sine(440f), 440f)
+        s.noteOn(440f)
+        s.noteOn(880f)
+        s.render(FloatArray(4096))
+        s.noteOff(440f)
+        val buf = FloatArray(8192)
+        s.render(buf)
+        val z = zcr(buf)
+        // 880 Hz alone ≈ 325 crossings in 8192 samples; 440+880 would be ≈ 486.
+        assertTrue("zcr=$z", z in 250..400)
+        assertTrue("energy=${energy(buf)}", energy(buf) > 1f)
+    }
+
+    @Test
+    fun voiceStealCapsAtEight() {
+        val s = Sampler(sr)
+        s.load(sine(440f), 440f)
+        val freqs = floatArrayOf(440f, 554f, 659f, 740f, 880f, 988f, 1109f, 1245f, 1319f)
+        freqs.forEach { s.noteOn(it) }
+        assertEquals(Sampler.VOICES, s.activeVoices)
+        val buf = FloatArray(4096)
+        s.render(buf)
+        assertTrue(buf.all { !it.isNaN() })
+    }
 }

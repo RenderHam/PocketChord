@@ -91,20 +91,4 @@ class ChordTheoryTest {
         assertEquals(3, ChordTheory.degreeRoot(6, 6))
         assertEquals(11, ChordTheory.degreeRoot(6, 4))
     }
-
-    @Test
-    fun freqToMidi_roundTripsEveryNote() {
-        for (m in 12..108) {
-            assertEquals("midi=$m", m, ChordTheory.freqToMidi(ChordTheory.midiToFreq(m)))
-        }
-    }
-
-    @Test
-    fun freqToMidi_knownNotesAndClamps() {
-        assertEquals(69, ChordTheory.freqToMidi(440f)) // A4
-        assertEquals(60, ChordTheory.freqToMidi(261.63f)) // C4
-        assertEquals(81, ChordTheory.freqToMidi(880f)) // A5
-        assertTrue(ChordTheory.freqToMidi(1f) >= 0)
-        assertTrue(ChordTheory.freqToMidi(100_000f) <= 127)
-    }
 }

@@ -56,6 +56,7 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~OSC View~~ done (Phase 32: OSC chip, live output scope on the OLED)
 - ~~Stereo spread / stereo unison~~ done (Phase 33: STEREO setting, detuned right channel)
 - ~~MIDI In (controller → chords)~~ done (Phase 33: settings gate, velocity, sustain, drum map)
+- **MIDI subsystem (chip out + clock + In gate)** — parked (2026-12-24, user): removed from the build after a turn-off crash with nothing plugged; resume only on user request
 - ~~Vocoder noise floor parameter~~ done (Phase 33: NOISE slider + adaptive room gate)
 - ~~Factory reset (clear all prefs)~~ done (Phase 33: two-tap erase in Settings)
 - ~~Settings: ADSR wheel gesture~~ done (Phase 33: rotary attack/release wheels)

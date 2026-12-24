@@ -76,7 +76,6 @@ data class AppSettings(
     val glide: GlideLevel = GlideLevel.OFF,
     val bass: BassMode = BassMode.OFF,
     val outLine: Boolean = false,
-    val midiIn: Boolean = false,
     val stereo: Boolean = false,
     val hideStatusBar: Boolean = false,
     val strumMs: Int = 45,
@@ -95,7 +94,6 @@ data class AppSettings(
             .putString("set_glide", glide.name)
             .putString("set_bass", bass.name)
             .putBoolean("set_out", outLine)
-            .putBoolean("set_midiin", midiIn)
             .putBoolean("set_stereo", stereo)
             .putBoolean("set_hidesb", hideStatusBar)
             .putInt("set_strum", strumMs)
@@ -128,7 +126,6 @@ data class AppSettings(
                 bass = runCatching { BassMode.valueOf(prefs.getString("set_bass", "OFF")!!) }
                     .getOrDefault(BassMode.OFF),
                 outLine = prefs.getBoolean("set_out", false),
-                midiIn = prefs.getBoolean("set_midiin", false),
                 stereo = prefs.getBoolean("set_stereo", false),
                 hideStatusBar = prefs.getBoolean("set_hidesb", false),
                 strumMs = prefs.getInt("set_strum", 45).coerceIn(15, 150),
@@ -211,9 +208,6 @@ internal fun SettingsScreen(
         }
         CycleRow("OUT LVL", if (settings.outLine) "LINE" else "HOT") {
             onChange(settings.copy(outLine = !settings.outLine))
-        }
-        CycleRow("MIDI IN", if (settings.midiIn) "ON" else "OFF") {
-            onChange(settings.copy(midiIn = !settings.midiIn))
         }
         CycleRow("STEREO", if (settings.stereo) "ON" else "OFF") {
             onChange(settings.copy(stereo = !settings.stereo))

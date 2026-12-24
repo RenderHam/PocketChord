@@ -8,8 +8,8 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.media.midi.MidiManager
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
@@ -84,9 +84,6 @@ import com.renderham.pocketchord.audio.FxType
 import com.renderham.pocketchord.audio.LoopGenre
 import com.renderham.pocketchord.audio.LoopState
 import com.renderham.pocketchord.audio.LoopStore
-import com.renderham.pocketchord.audio.MidiIn
-import com.renderham.pocketchord.audio.MidiInParser
-import com.renderham.pocketchord.audio.MidiOut
 import com.renderham.pocketchord.audio.PitchDetector
 import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.audio.SampleStore
@@ -148,10 +145,6 @@ class MainActivity : ComponentActivity() {
     private var focusRequest: AudioFocusRequest? = null
     var onPauseHook: (() -> Unit)? = null
     var onResumeHook: (() -> Unit)? = null
-
-    /** True between onResume and onPause — gates background MIDI note-ons. */
-    @Volatile
-    var isForeground = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         armCrashClipboard()
@@ -226,7 +219,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        isForeground = false
         onPauseHook?.invoke()
         engine?.allNotesOff()
         super.onPause()
@@ -234,7 +226,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        isForeground = true
         onResumeHook?.invoke()
     }
 
@@ -244,16 +235,6 @@ class MainActivity : ComponentActivity() {
         engine = null
         super.onDestroy()
     }
-}
-
-/** Manual's MIDI-in drum map: note → hit (36 kick · 38 snare · 42 CH · 46 OH · 56 bell). */
-private fun drumVoiceForMidiNote(note: Int): DrumVoice? = when (note) {
-    36 -> DrumVoice.KICK
-    38 -> DrumVoice.SNARE
-    42 -> DrumVoice.HAT_CH
-    46 -> DrumVoice.HAT_OH
-    56 -> DrumVoice.PERC
-    else -> null
 }
 
 private fun chordLabel(key: Int, degree: Int, quality: Quality, scale: Scale): String {
@@ -338,15 +319,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     var settings by remember { mutableStateOf(AppSettings.load(prefs)) }
     var settingsOpen by remember { mutableStateOf(false) }
     var vocoderOn by remember { mutableStateOf(prefs.getBoolean("voc", false)) }
-    /** MIDI out: chip state, flash status, and whether the user wanted it at boot. */
-    var midiOn by remember { mutableStateOf(false) }
-    var midiStatus by remember { mutableStateOf<String?>(null) }
     /** OSC view: live output scope on the OLED (chip toggle + ring buffer). */
     var oscView by remember { mutableStateOf(prefs.getBoolean("osc", false)) }
     val scopeSamples = remember { FloatArray(SCOPE_POINTS) }
     var scopeTick by remember { mutableIntStateOf(0) }
     var fxStatus by remember { mutableStateOf<String?>(null) }
-    val midiWanted = remember { prefs.getBoolean("midi", false) }
     /** Mic Sample recording state (MIC mode, hold pad 1). */
     var recording by remember { mutableStateOf(false) }
     var recTick by remember { mutableIntStateOf(0) }
@@ -435,7 +412,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .putString("env", envPreset.name)
             .putBoolean("voc", vocoderOn)
             .putBoolean("osc", oscView)
-            .putBoolean("midi", midiOn)
             .putInt("arpRate", arpRateMs)
             .putInt("arpOrder", arpOrder.ordinal)
             .putString("repeatDiv", repeatDiv.name)
@@ -497,65 +473,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 vocoderOn = engine.setVocoder(true)
                 if (vocoderOn) applyVocoderFxPolicy()
                 persist()
-            }
-        }
-    }
-
-    val midiOut = remember {
-        MidiOut(activity.getSystemService(Context.MIDI_SERVICE) as? MidiManager)
-    }
-
-    // MIDI In (settings gate): notes play the current sound with velocity;
-    // Drums mode uses the manual's note map. Callbacks run on the main thread.
-    val midiInParser = remember {
-        MidiInParser(
-            onNote = { note, vel ->
-                // Ignore keys pressed while backgrounded (notes stop on pause).
-                if (activity.isForeground) {
-                    if (mode == PlayMode.DRUMS) {
-                        drumVoiceForMidiNote(note)?.let { engine.drumHit(it, drumKit, vel / 127f) }
-                    } else {
-                        engine.noteOn(ChordTheory.midiToFreq(note), vel / 127f)
-                    }
-                }
-            },
-            onNoteEnd = { note -> engine.noteOff(ChordTheory.midiToFreq(note)) },
-            onPanic = { engine.allNotesOff() },
-        )
-    }
-    val midiIn = remember {
-        MidiIn(activity.getSystemService(Context.MIDI_SERVICE) as? MidiManager, midiInParser).also {
-            it.onDeviceLost = { midiStatus = "MIDI IN LOST" }
-        }
-    }
-    DisposableEffect(settings.midiIn) {
-        if (settings.midiIn) {
-            midiIn.open { ok -> midiStatus = if (ok) "MIDI IN ON" else "NO MIDI IN" }
-        } else {
-            midiIn.close()
-        }
-        onDispose { midiIn.close() }
-    }
-
-    fun toggleMidi() {
-        haptic()
-        if (midiOn) {
-            midiOn = false
-            midiOut.stopClock()
-            midiOut.panic()
-            midiOut.close()
-            midiStatus = "MIDI OFF"
-            persist()
-        } else {
-            midiOut.open { ok ->
-                if (ok) {
-                    midiOn = true
-                    midiStatus = "MIDI ON"
-                    midiOut.startClock()
-                    persist()
-                } else {
-                    midiStatus = "NO MIDI"
-                }
             }
         }
     }
@@ -1506,7 +1423,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             val saved = SampleStore.load(activity.filesDir)
             if (saved != null) engine.sampler.load(saved.first, saved.second)
         }
-        if (midiWanted) toggleMidi()
     }
 
     // Restore the looper session off the main thread; arm taps wait on storeReady.
@@ -1547,11 +1463,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         delay(2_000)
         if (micStatus == status) micStatus = null
     }
-    LaunchedEffect(midiStatus) {
-        val status = midiStatus ?: return@LaunchedEffect
-        delay(2_000)
-        if (midiStatus == status) midiStatus = null
-    }
     LaunchedEffect(fxStatus) {
         val status = fxStatus ?: return@LaunchedEffect
         delay(2_000)
@@ -1560,17 +1471,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
     DisposableEffect(engine) {
         engine.onFocusLoss = { stopAllAudio() }
-        engine.noteMirror = { f, on -> if (midiOn) midiOut.send(f, on) }
-        midiOut.bpmProvider = { bpm }
-        midiOut.onDeviceLost = {
-            midiOn = false
-            midiStatus = "MIDI LOST"
-            persist()
-        }
         activity.onPauseHook = {
             if (recording) stopMicRecording(commit = false)
             engine.setVocoder(false)
-            if (midiOn) midiOut.stopClock() // Stop (0xFC): gear must not run on
             engine.looper.saveTo(activity.filesDir)
         }
         activity.onResumeHook = {
@@ -1578,14 +1481,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 vocoderOn = false
                 persist()
             }
-            if (midiOn) midiOut.startClock() // Start (0xFA) + fresh ticks
         }
         onDispose {
             engine.onFocusLoss = null
-            engine.noteMirror = null
-            midiOut.onDeviceLost = null
-            midiOut.close() // close() stops the clock first
-            midiOut.bpmProvider = null
             activity.onPauseHook = null
             activity.onResumeHook = null
         }
@@ -1935,10 +1833,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                                         if (micStatus != null) {
                                             append(" ")
                                             append(micStatus)
-                                        }
-                                        if (midiStatus != null) {
-                                            append(" ")
-                                            append(midiStatus)
                                         }
                                         if (fxStatus != null) {
                                             append(" ")
@@ -2495,27 +2389,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                         fontSize = 12.sp,
                         fontWeight = if (oscView) FontWeight.Bold else FontWeight.Medium,
                         color = if (oscView) Color.White else Ink,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .width(52.dp)
-                        .height(30.dp)
-                        .background(
-                            color = if (midiOn) Ink else Cream,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = { toggleMidi() })
-                        }
-                        .semantics { contentDescription = "MIDI output toggle" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "MIDI",
-                        fontSize = 12.sp,
-                        fontWeight = if (midiOn) FontWeight.Bold else FontWeight.Medium,
-                        color = if (midiOn) Color.White else Ink,
                     )
                 }
                 // Looper transport (blueprint §6A): tap cycles the state machine

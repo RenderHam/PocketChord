@@ -95,7 +95,7 @@ Nothing here is from-scratch. The DSP engine, Compose UI, and single-module layo
 **Wave 0 — Measure (S0, S–M). ✅ shipped in v0.6.13.** Latency probe (`audio/PerfProbe.kt`: pad press → AudioTrack handoff, stamped in `MainActivity.pressDegree` and the render loop), JankStats hookup (`JankStats.createAndTrack` in `onCreate`), underrun + late-block counters, `tools/perf_log.py` reading the `PerfProbe` logcat tag through logdr. *Nothing gets fixed before we can prove it fixed.* See §6.
 
 **Wave 1 — Fix the reported pain.**
-- **S1 — Audio latency quick wins (M):** F1–F4 (buffer floor, low-latency mode, chunk size, thread priority). Gate on S0 targets.
+- **S1 — Audio latency quick wins (M): ✅ shipped in v0.6.14.** F1–F4 replaced the buffering model: `PERFORMANCE_MODE_LOW_LATENCY`, buffer floor `max(minBuf, 3×10ms blocks)` (was ≥200 ms), 10 ms blocks (was 50 ms), render thread at `THREAD_PRIORITY_URGENT_AUDIO`. Write-pacing is unchanged (`WRITE_BLOCKING` against the small buffer keeps the queue ≈ buffer size). Gate on S0 targets — pending field numbers.
 - **S2 — UI jank (M):** F6 first — stop the unconditional 10 Hz global recomposition (scope the ticker to a tiny status composable; only run while the looper is active), then isolate status/chips/pads into small recomposition scopes.
 
 **Wave 2 — Harden.**

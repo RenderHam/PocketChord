@@ -3,6 +3,7 @@ package com.renderham.pocketchord.audio
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.os.Process
 import android.util.Log
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
@@ -75,6 +76,12 @@ class AudioEngine(
             AudioFormat.CHANNEL_OUT_STEREO,
             AudioFormat.ENCODING_PCM_FLOAT,
         )
+        // S1 (docs/stability-plan.md F1-F4): low-latency path. 10 ms blocks and a
+        // buffer of just ~3 blocks replaces the old ≥200 ms safety floor that made
+        // touch→sound ~250 ms. WRITE_BLOCKING paces writes to the playhead, so the
+        // queue never grows past the buffer.
+        val blockFrames = sampleRate / 100 // 10 ms
+        val blockBytes = blockFrames * 8 // float32 × stereo
         val t = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -89,7 +96,8 @@ class AudioEngine(
                     .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
                     .build(),
             )
-            .setBufferSizeInBytes((minBuf * 2).coerceAtLeast(sampleRate / 5 * 8))
+            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            .setBufferSizeInBytes(maxOf(minBuf, blockBytes * 3))
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
         track = t
@@ -97,7 +105,9 @@ class AudioEngine(
         applyVolume()
         t.play()
         renderThread = thread(name = "pocket-chord-audio") {
-            val bufL = FloatArray(sampleRate / 20) // 50 ms
+            // F4: render at urgent-audio priority so the UI/GC can't steal block time.
+            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+            val bufL = FloatArray(blockFrames) // 10 ms
             val bufR = FloatArray(bufL.size)
             val tmp = FloatArray(bufL.size) // mono sources (sampler/drums)
             val inter = FloatArray(bufL.size * 2)

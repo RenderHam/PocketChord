@@ -51,6 +51,7 @@ baselineProfile {
 dependencies {
     implementation("androidx.test.ext:junit:1.3.0")
     implementation("androidx.test.uiautomator:uiautomator:2.4.1")
+    // BaselineProfileRule ships inside benchmark-macro-junit4 since 1.4.x;
+    // androidx.baselineprofile:baselineprofile-junit4 no longer exists.
     implementation("androidx.benchmark:benchmark-macro-junit4:1.5.0")
-    implementation("androidx.baselineprofile:baselineprofile-junit4:1.5.0")
 }

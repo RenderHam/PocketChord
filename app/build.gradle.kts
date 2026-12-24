@@ -74,6 +74,6 @@ dependencies {
     implementation("androidx.metrics:metrics-performance:1.0.0")
     // S3c: install Baseline Profiles recorded by :baselineprofile (F18).
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
-    baselineprofile(project(":baselineprofile"))
+    baselineProfile(project(":baselineprofile"))
     testImplementation("junit:junit:4.13.2")
 }

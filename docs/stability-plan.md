@@ -99,7 +99,7 @@ Nothing here is from-scratch. The DSP engine, Compose UI, and single-module layo
 - **S2 — UI jank (M): ✅ shipped v0.6.17 (S2a) + v0.6.18 (S2b).** F6 closed — `loopTick` reads only inside local `LooperStatus()` / `LoopChip()` / `StopChip()` scopes, the ticker now skips idle frames (runs only while playing, mixer open, session loading or cap flash; save-drain untouched), the 12 scrolling scale chips became one fixed 60dp tap-cycles chip, and the pad grid moved into its own `RowScope.Pads()` scope. Left: F9 (`buildString` per recomposition) is minor — folded into S7.
 
 **Wave 2 — Harden.**
-- **S3 — Toolchain (M):** R8 on, dependency bumps, Baseline Profile + Macrobenchmark module (F16–F18).
+- **S3 — Toolchain (M): S3a ✅ shipped in v0.6.19 — R8 + resource shrinking on for release (F16), stack-trace keep rules only (no reflection in the codebase).** Remaining: S3b dependency bumps (AGP/Kotlin/Compose BOM/lifecycle, F17), S3c Baseline Profile + Macrobenchmark module (F18).
 - **S4 — ViewModel migration (M–L):** move state out of composition, delete `activity.recreate()` (F8).
 - **S5 — Engine command queue (M):** all UI→engine writes go through the queue; closes F13; generalizes the MidiEventQueue pattern.
 - **S6 — DSP hotspots (S–M):** only what S0 profiling shows — hoist F10, wavetable sine F11, control-rate updates F12.

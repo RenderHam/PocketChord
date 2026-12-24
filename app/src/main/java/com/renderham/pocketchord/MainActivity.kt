@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -1500,10 +1501,20 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     }
     LaunchedEffect(metroOn) { engine.metro.on = metroOn }
 
-    // 10 Hz looper tick: refresh transport UI, save on closes, CAPPED flash.
+    // 10 Hz looper tick (S2b): refresh transport UI only while the looper
+    // needs it — playing, mixer open, session loading, cap flash. Idle
+    // frames skip loopTick so the screen stops redrawing 10×/s; the
+    // close-event save drain runs every frame either way (no UI state).
     LaunchedEffect(Unit) {
+        var wasActive = true
         while (true) {
-            loopTick++
+            val active =
+                engine.looper.anyActive() ||
+                    mixerOpen ||
+                    !engine.looper.storeReady ||
+                    System.currentTimeMillis() < engine.looper.cappedUntil
+            if (active || wasActive) loopTick++
+            wasActive = active
             if (engine.looper.closeEvents.getAndSet(0) > 0) {
                 engine.looper.saveTo(activity.filesDir)
             }
@@ -2027,6 +2038,61 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
 
         Spacer(modifier = Modifier.height(6.dp))
 
+        // —— Pads: hardware order 2·4·6 / 1·3·5·7 (own scope, S2b) ——
+        @Composable
+        fun RowScope.Pads() {
+            val padLabel: (Int) -> String = { d ->
+                when {
+                    mode == PlayMode.DRUMS || mode == PlayMode.LOOPS -> DrumSynth.voiceForDegree(d).label
+                    mode == PlayMode.MIC && d == 1 -> if (recording) "STOP" else "REC"
+                    else -> chordLabel(keyIndex, d, quality, scale)
+                }
+            }
+            val padHeld: (Int) -> Boolean = { d ->
+                if (mode == PlayMode.MIC) recording && d == 1 else d in heldDegrees
+            }
+            Column(
+                modifier = Modifier
+                    .weight(2f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (d in listOf(2, 4, 6)) {
+                        PadButton(
+                            degree = d,
+                            chord = padLabel(d),
+                            held = padHeld(d),
+                            modifier = Modifier.weight(1f),
+                            onPress = { pressDegree(d) },
+                            onRelease = { releaseDegree(d) },
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1.25f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (d in listOf(1, 3, 5, 7)) {
+                        PadButton(
+                            degree = d,
+                            chord = padLabel(d),
+                            held = padHeld(d),
+                            modifier = Modifier.weight(1f),
+                            onPress = { pressDegree(d) },
+                            onRelease = { releaseDegree(d) },
+                        )
+                    }
+                }
+            }
+        }
         // —— Main: controls left, big pads right (hardware photo) ——
         Row(
             modifier = Modifier
@@ -2124,58 +2190,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                     },
                 )
             }
-            // —— Pads: hardware order 2·4·6 / 1·3·5·7 ——
-            val padLabel: (Int) -> String = { d ->
-                when {
-                    mode == PlayMode.DRUMS || mode == PlayMode.LOOPS -> DrumSynth.voiceForDegree(d).label
-                    mode == PlayMode.MIC && d == 1 -> if (recording) "STOP" else "REC"
-                    else -> chordLabel(keyIndex, d, quality, scale)
-                }
-            }
-            val padHeld: (Int) -> Boolean = { d ->
-                if (mode == PlayMode.MIC) recording && d == 1 else d in heldDegrees
-            }
-            Column(
-                modifier = Modifier
-                    .weight(2f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    for (d in listOf(2, 4, 6)) {
-                        PadButton(
-                            degree = d,
-                            chord = padLabel(d),
-                            held = padHeld(d),
-                            modifier = Modifier.weight(1f),
-                            onPress = { pressDegree(d) },
-                            onRelease = { releaseDegree(d) },
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1.25f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    for (d in listOf(1, 3, 5, 7)) {
-                        PadButton(
-                            degree = d,
-                            chord = padLabel(d),
-                            held = padHeld(d),
-                            modifier = Modifier.weight(1f),
-                            onPress = { pressDegree(d) },
-                            onRelease = { releaseDegree(d) },
-                        )
-                    }
-                }
-            }
+            Pads()
         }
 
         Spacer(modifier = Modifier.height(6.dp))

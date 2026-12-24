@@ -1,6 +1,6 @@
 # PLAN.md — PocketChord (Android HiChord)
 
-Status: **v0.6.17 — FOCUS SHIFT: stability / performance / architecture** — S0 measurement + S1 latency rework **field-confirmed: p50 ≈ 15 ms handoff (+~20 ms queue), 0 underruns, jank 0.7 %**; S0b loopback stats channel hardened; **S2a shipped: fixed tap-cycle scale chip + 10 Hz tick scoped to looper status/transport chips only**; next S2b (ticker only while looper active) then rest of UI-jank plan ([`docs/stability-plan.md`](docs/stability-plan.md); feature backlog deferred, see [`docs/backlog.md`](docs/backlog.md)) · Companion to `AGENTS.md`
+Status: **v0.6.18 — FOCUS SHIFT: stability / performance / architecture** — S0 measurement + S1 latency rework **field-confirmed: p50 ≈ 15 ms handoff (+~20 ms queue), 0 underruns, jank 0.7 %**; S0b loopback stats channel hardened; **S2 UI jank shipped (S2a + S2b): fixed tap-cycle scale chip, 10 Hz tick scoped + gated to active looper, pads in own scope**; next S3 toolchain (R8, deps, Baseline Profile) per [`docs/stability-plan.md`](docs/stability-plan.md); feature backlog deferred, see [`docs/backlog.md`](docs/backlog.md) · Companion to `AGENTS.md`
 
 ## 1. What we're building
 

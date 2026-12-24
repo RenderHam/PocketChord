@@ -1,0 +1,124 @@
+# Stability & Performance Plan
+
+**Status: PLANNED — audit only, no code changes yet.** · 2026-12-24
+**Trigger:** field test of v0.6.12 — touch→sound lag on pads is very noticeable, chip-row scrolling stutters slightly, and the Oboe risk tripwire (PLAN §7: latency > 20 ms) has fired.
+**Focus:** stability, functionality, performance. All feature backlog is deferred and stays documented in [`backlog.md`](backlog.md).
+
+---
+
+## 1. Audit findings
+
+Each finding cites evidence in the current tree (v0.6.12, commit `1549a04`).
+
+### A. Audio path — the pad lag
+
+| # | Finding | Evidence | Impact |
+|---|---------|----------|--------|
+| F1 | AudioTrack buffer floor is **≥ 200 ms** of stereo float (`sampleRate / 5 * 8` bytes) | `AudioEngine.kt:86` | Largest single latency contributor; track can queue a fifth of a second before starving |
+| F2 | No `PERFORMANCE_MODE_LOW_LATENCY`, no `PROPERTY_OUTPUT_FRAMES_PER_BUFFER` sizing | `AudioEngine.kt:80-87` | Stays on the safe/legacy path; never requests the fast path the hardware offers |
+| F3 | Render loop feeds **50 ms chunks** | `AudioEngine.kt:94` | A note-on waits up to 50 ms just to reach the callback |
+| F4 | Audio thread runs at default priority (plain `thread {}`) | `AudioEngine.kt:93` | Competes with UI/GC → underruns (clicks) and added delay under load |
+| F5 | No Oboe/AAudio low-latency layer | whole `audio/` package | Standard AudioTrack stream is the highest-latency supported route |
+
+### B. UI path — the chip-scroll lag and touch delay
+
+| # | Finding | Evidence | Impact |
+|---|---------|----------|--------|
+| F6 | A **10 Hz ticker runs forever** (`loopTick++` every 100 ms, unconditionally) and is read during composition | `MainActivity.kt:1460`, reads at `2140/2416/2444` | The entire 2 494-line screen **recomposes 10×/s at idle** — UI thread permanently busy → scroll hitches and delayed touch handling |
+| F7 | `MainActivity.kt` is a **2 494-line monolith** — UI, state, transport, persistence, recording in one composable | `MainActivity.kt` (whole file) | Giant recomposition scopes; every state change re-evaluates huge subtrees; every edit risks the whole screen |
+| F8 | No ViewModel; all state lives in `remember`; factory reset fakes a restart with `activity.recreate()` | `MainActivity.kt` state block; factory-reset handler | State churn on recreation, fragile lifecycle, harder to move work off the UI thread |
+| F9 | Status line rebuilds its string with `append` chains on every recomposition | status `buildString` block | Minor, but adds to per-frame cost of F6/F7 |
+
+### C. DSP — CPU load (underruns, heat, battery)
+
+| # | Finding | Evidence | Impact |
+|---|---------|----------|--------|
+| F10 | Detune `2f.pow(...)` recomputed **per voice per sample** although it is a constant for the preset | `SynthCore.kt:229` (vs the correct hoisted use at `:120`) | Pure waste inside the hottest loop; `pow` is expensive |
+| F11 | Sine oscillators call `sin()` **per sample** (up to 4 osc × 8 voices) | `Oscillator.kt:23` | ~1.4 M `sin` calls/s for sine-heavy chords; wavetable lookup is the standard fix |
+| F12 | Pitch LFO does `sin` + `2f.pow` per sample; when depth > 0, four frequencies are rewritten per voice per sample | `SynthCore.kt:195-234` | Extra inner-loop work that only needs control-rate updates |
+| — | *Good:* linear ADSR (no per-sample `exp`), cheap saw/tri/square, slew-limited master | `AdsrEnvelope.kt`, `Oscillator.kt` | Keep — these are already lean |
+
+### D. Threading & structure — stability
+
+| # | Finding | Evidence | Impact |
+|---|---------|----------|--------|
+| F13 | The UI thread writes engine state (preset fields, voices, FX params, sampler voices) that the audio thread reads with **no synchronization** | `MainActivity` → `AudioEngine`/`SynthCore` call sites; no locks/atomics in `audio/` | Races → clicks, torn parameter updates, the bug class that produced the MIDI ANR/crash era |
+| F14 | **One thread runs everything**: synth + sampler + drums + vocoder (12-band SVF) + FX + looper + metronome + scope | `AudioEngine.kt:93-135` | Any heavy block (vocoder, reverb) risks a buffer underrun = audible crackle |
+| F15 | Transport (arp/repeat/seq) is loose `scope.launch` jobs inside the composition | `MainActivity` `startArp`/`startRepeat`/`startSeq` | Lifecycles tied to composition; hard to reason about, easy to leak or double-start |
+
+### E. Build & tooling
+
+| # | Finding | Evidence | Impact |
+|---|---------|----------|--------|
+| F16 | Release builds have **R8/minify and resource-shrinking OFF** | `app/build.gradle.kts` `isMinifyEnabled = false` | Bigger APK, slower startup, no code shrinking/optimization pass |
+| F17 | Dependencies ~1–2 years behind current stable (AGP 8.7.3, Kotlin 2.0.21, Compose BOM 2024.10.01, lifecycle 2.8.7) | root + app Gradle files | Missed runtime/compiler perf fixes and Compose recomposition optimizations |
+| F18 | **No performance measurement anywhere**: no Baseline Profile, no Macrobenchmark, no jank metrics, no latency probe, no underrun logging | repo has no `baselineprofile`/`macrobenchmark` modules | We are performance-blind; every fix would be unverifiable |
+
+---
+
+## 2. Modernization targets — existing, tested resources only
+
+Nothing here is from-scratch. The DSP engine, Compose UI, and single-module layout **stay**.
+
+| Problem | Adopt | Why this resource |
+|---------|-------|-------------------|
+| Pad latency (quick) | `AudioTrack.PERFORMANCE_MODE_LOW_LATENCY` + `PROPERTY_OUTPUT_FRAMES_PER_BUFFER` + 5–10 ms chunks + `THREAD_PRIORITY_URGENT_AUDIO` | Standard Android APIs (API 26+, our minSdk) — no new dependency, biggest expected win per line of code |
+| Pad latency (escalation) | **Oboe** (Google's supported C++ audio I/O) | The industry-standard low-latency layer; only the I/O shim moves to C++/NDK — all DSP, logic and tests stay Kotlin. Decide only if the quick wins miss the target |
+| State & lifecycle | **Jetpack ViewModel + StateFlow** | The standard Android architecture component; survives recreation (kills the `recreate()` hack), scopes background work correctly |
+| UI↔audio races | **Engine command queue** — generalize the pattern already proven in `MidiEventQueue` (Phase 38b) | Existing, tested-in-this-codebase pattern: UI posts commands, audio thread drains them at buffer start; no locks on the hot path |
+| Scroll jank measurement | **JankStats** (`androidx.metrics`) | Android's own jank instrumentation; numbers instead of feelings |
+| Startup/scroll runtime | **Baseline Profile + Macrobenchmark** | Android's standard; generated once, improves frame times and cold start with zero app-code changes |
+| Release perf | **R8** enabled (+ keep rules) | Built into AGP; shrinking + optimization pass for free |
+| Toolchain currency | Bump AGP / Kotlin / Compose BOM / lifecycle to current stable | Drop-in upgrades; inherit upstream perf fixes |
+| DSP hotspots | Constant hoisting + **wavetable sine** (control-rate parameter updates) | Standard synthesis techniques applied to *our* engine — not a replacement of it |
+
+**Explicitly not adopted:** KMP/multi-module split, third-party synth frameworks (the DSP *is* the product), rewriting DSP in C++, any network stack (app stays offline).
+
+---
+
+## 3. Targets (definition of done)
+
+| Metric | Target | Measured by |
+|--------|--------|-------------|
+| Touch → first audible sample | ≤ 40 ms (aim ≤ 20 ms) | latency probe (S0) |
+| Chip-row scrolling | janky frames < 5 %, ~60 fps | JankStats |
+| Audio underruns/clicks | zero in a 10-min play stress test | underrun log probe |
+| Cold start (mid-range) | baseline first, then improve; no regression allowed | Macrobenchmark |
+| Release build | R8-minified, single artifact verified in CI | APK checks |
+| UI→audio shared writes | zero unsynchronized (audit) | code audit |
+| File size guideline | no file > ~800 lines after decomposition | `wc -l` |
+
+---
+
+## 4. Phased plan (future implementation — plan only for now)
+
+**Wave 0 — Measure (S0, S–M).** Latency probe (touch event → audio-callback write timestamps), JankStats hookup, underrun counter, a `dumpsys gfxinfo`/logcat script readable through logdr. *Nothing gets fixed before we can prove it fixed.*
+
+**Wave 1 — Fix the reported pain.**
+- **S1 — Audio latency quick wins (M):** F1–F4 (buffer floor, low-latency mode, chunk size, thread priority). Gate on S0 targets.
+- **S2 — UI jank (M):** F6 first — stop the unconditional 10 Hz global recomposition (scope the ticker to a tiny status composable; only run while the looper is active), then isolate status/chips/pads into small recomposition scopes.
+
+**Wave 2 — Harden.**
+- **S3 — Toolchain (M):** R8 on, dependency bumps, Baseline Profile + Macrobenchmark module (F16–F18).
+- **S4 — ViewModel migration (M–L):** move state out of composition, delete `activity.recreate()` (F8).
+- **S5 — Engine command queue (M):** all UI→engine writes go through the queue; closes F13; generalizes the MidiEventQueue pattern.
+- **S6 — DSP hotspots (S–M):** only what S0 profiling shows — hoist F10, wavetable sine F11, control-rate updates F12.
+
+**Wave 3 — Structure.**
+- **S7 — MainActivity decomposition (L, sub-phases):** split into `ui/` screens/components + `TransportController` + `AppViewModel` until no file exceeds ~800 lines (F7, F15).
+
+**Conditional.**
+- **S8 — Oboe (L):** only if S1 misses the latency gate; NDK/CMake added to CI, thin JNI shim around the existing Kotlin engine.
+- **S9 — Audio-thread split (L):** only if S0 shows underruns persist after S1/S6 (move vocoder/FX to a second stage) — not planned by default (F14 stays as accepted risk unless proven).
+
+Each future phase follows the standing protocol: plan → implement → CI green → **measure against §3 targets** → field-test APK.
+
+---
+
+## 5. Non-goals
+
+- No rewrite, no from-scratch rebuild, no KMP, no multi-module split.
+- The custom DSP engine stays in-house — it is the instrument, not a solvable-by-library problem.
+- Feature backlog (FM/Wurli/Piano + hybrid engine, companion app, MIDI re-add, effects-on-yellow) stays **deferred** in [`backlog.md`](backlog.md) until this plan's waves land.
+- The never-re-add list is unchanged (sub-bass, Chord Lock, voicing banks, Auto-Drum, tuner, Ear Trainer, Chord Hiro, sound-quality lock).
+- App remains offline (no network code).

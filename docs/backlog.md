@@ -1,5 +1,7 @@
 # Backlog — parked ideas (one line each)
 
+> **DEFERRED (2026-12-24):** feature work waits until the stability/performance plan ([`stability-plan.md`](stability-plan.md)) lands — field test showed noticeable pad latency and chip-scroll lag. Nothing here is committed scope until a phase says so.
+
 Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field notes. Nothing here is committed scope until a phase says so.
 
 ## Harmony (closest to instrument feel)

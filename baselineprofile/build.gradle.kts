@@ -28,12 +28,10 @@ android {
 
     testOptions {
         managedDevices {
-            localDevices {
-                create<com.android.build.api.dsl.ManagedVirtualDevice>("pixel6Api34") {
-                    device = "Pixel 6"
-                    apiLevel = 34
-                    systemImageSource = "aosp"
-                }
+            localDevices.create("pixel6Api34") {
+                device = "Pixel 6"
+                apiLevel = 34
+                systemImageSource = "aosp"
             }
         }
     }

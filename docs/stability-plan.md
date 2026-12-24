@@ -96,7 +96,7 @@ Nothing here is from-scratch. The DSP engine, Compose UI, and single-module layo
 
 **Wave 1 — Fix the reported pain.**
 - **S1 — Audio latency quick wins (M): ✅ shipped in v0.6.14.** F1–F4 replaced the buffering model: `PERFORMANCE_MODE_LOW_LATENCY`, buffer floor `max(minBuf, 3×10ms blocks)` (was ≥200 ms), 10 ms blocks (was 50 ms), render thread at `THREAD_PRIORITY_URGENT_AUDIO`. Write-pacing is unchanged (`WRITE_BLOCKING` against the small buffer keeps the queue ≈ buffer size). Gate on S0 targets — pending field numbers.
-- **S2 — UI jank (M):** F6 first — stop the unconditional 10 Hz global recomposition (scope the ticker to a tiny status composable; only run while the looper is active), then isolate status/chips/pads into small recomposition scopes.
+- **S2 — UI jank (M): S2a ✅ shipped in v0.6.17.** F6 partially closed — `loopTick` now reads only inside local `LooperStatus()` / `LoopChip()` / `StopChip()` composables, so the screen/chip row no longer redraw 10×/s; the 12 scrolling scale chips became one fixed 60dp tap-cycles chip (row never scrolls). Remaining **S2b**: run the ticker only while the looper is active, isolate pads/status into further small scopes.
 
 **Wave 2 — Harden.**
 - **S3 — Toolchain (M):** R8 on, dependency bumps, Baseline Profile + Macrobenchmark module (F16–F18).

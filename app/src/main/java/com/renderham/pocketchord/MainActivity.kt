@@ -24,7 +24,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,7 +39,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
@@ -2183,7 +2181,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         Spacer(modifier = Modifier.height(6.dp))
 
         // —— Bottom: status/mixer line above the scrolling chips ——
-        Column(modifier = Modifier.fillMaxWidth()) {
+        // Own recomposition scope: reads the 10 Hz loopTick inside, so the
+        // chip row below doesn't redraw every tick (stability-plan F6 / S2a).
+        @Composable
+        fun LooperStatus() {
             @Suppress("UNUSED_EXPRESSION") loopTick
             val loopStateNow = engine.looper.stateOf(loopTrack)
             val cappedNow = System.currentTimeMillis() < engine.looper.cappedUntil
@@ -2323,41 +2324,120 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 )
             }
             Spacer(modifier = Modifier.height(4.dp))
-            // —— Scale chips (scroll) + V.LEAD + Bank + Glide ——
+        }
+        Column(modifier = Modifier.fillMaxWidth()) {
+            LooperStatus()
+            // Transport chips in their own scopes: they read the 10 Hz tick
+            // internally so the rest of the row skips those ticks (F6/S2a).
+            @Composable
+            fun LoopChip() {
+                @Suppress("UNUSED_EXPRESSION") loopTick
+                val loopActive = engine.looper.stateOf(loopTrack) != LoopState.EMPTY || mixerOpen
+                Box(
+                    modifier = Modifier
+                        .width(52.dp)
+                        .height(30.dp)
+                        .background(
+                            color = if (loopActive) Ink else Cream,
+                            shape = RoundedCornerShape(8.dp),
+                        )
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onTap = { onLoopTap() },
+                                onLongPress = { onLoopHold() },
+                            )
+                        }
+                        .semantics { contentDescription = "Looper transport" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "LOOP",
+                        fontSize = 12.sp,
+                        fontWeight = if (loopActive) FontWeight.Bold else FontWeight.Medium,
+                        color = if (loopActive) Color.White else Ink,
+                    )
+                }
+            }
+            @Composable
+            fun StopChip() {
+                @Suppress("UNUSED_EXPRESSION") loopTick
+                val loopAnyActive = engine.looper.anyActive()
+                val loopAnyStopped = engine.looper.anyStopped()
+                Box(
+                    modifier = Modifier
+                        .width(52.dp)
+                        .height(30.dp)
+                        .background(
+                            color = if (loopAnyActive || loopAnyStopped) Ink else Cream,
+                            shape = RoundedCornerShape(8.dp),
+                        )
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onTap = {
+                                    haptic()
+                                    // Read live state: pointerInput(Unit) never
+                                    // restarts, so composed vals would go stale.
+                                    val looper = engine.looper
+                                    when {
+                                        looper.anyActive() -> looper.stopAll()
+                                        looper.anyStopped() -> looper.startAll()
+                                        else -> loopStatus = "EMPTY"
+                                    }
+                                },
+                                onLongPress = {
+                                    haptic()
+                                    // One-level undo of the selected track's
+                                    // last overdub pass (blueprint §6A).
+                                    loopStatus =
+                                        if (engine.looper.undo(loopTrack)) "UNDID"
+                                        else "NO UNDO"
+                                },
+                            )
+                        }
+                        .semantics {
+                            contentDescription = "Looper stop or start all, hold to undo selected track"
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (loopAnyStopped) "PLAY" else "STOP",
+                        fontSize = 12.sp,
+                        fontWeight = if (loopAnyActive || loopAnyStopped) FontWeight.Bold else FontWeight.Medium,
+                        color = if (loopAnyActive || loopAnyStopped) Color.White else Ink,
+                    )
+                }
+            }
+            // —— Scale chip (tap cycles all 12) + V.LEAD + Glide + VOC + OSC ——
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Scale.entries.forEach { s ->
-                    val selected = scale == s
-                    Box(
-                        modifier = Modifier
-                            .width(52.dp)
-                            .height(30.dp)
-                            .background(
-                                color = if (selected) Ink else Cream,
-                                shape = RoundedCornerShape(8.dp),
-                            )
-                            .pointerInput(s) {
-                                detectTapGestures(onTap = {
-                                    haptic()
-                                    stopAllAudio()
-                                    scale = s
-                                    persist()
-                                })
-                            }
-                            .semantics { contentDescription = "Scale ${s.label}" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = s.label,
-                            fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) Color.White else Ink,
+                // One fixed chip replaces the scrolling row of 12 scale chips.
+                Box(
+                    modifier = Modifier
+                        .width(60.dp)
+                        .height(30.dp)
+                        .background(
+                            color = Ink,
+                            shape = RoundedCornerShape(8.dp),
                         )
-                    }
+                        .pointerInput(Unit) {
+                            detectTapGestures(onTap = {
+                                haptic()
+                                stopAllAudio()
+                                scale = Scale.entries[(scale.ordinal + 1) % Scale.entries.size]
+                                persist()
+                            })
+                        }
+                        .semantics { contentDescription = "Scale ${scale.label}, tap to cycle" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = scale.label,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
                 }
                 Box(
                     modifier = Modifier
@@ -2458,82 +2538,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                         color = if (oscView) Color.White else Ink,
                     )
                 }
-                // Looper transport (blueprint §6A): tap cycles the state machine
-                // on the selected track, hold opens the mixer overlay.
-                @Suppress("UNUSED_EXPRESSION") loopTick
-                val loopActive = engine.looper.stateOf(loopTrack) != LoopState.EMPTY || mixerOpen
-                Box(
-                    modifier = Modifier
-                        .width(52.dp)
-                        .height(30.dp)
-                        .background(
-                            color = if (loopActive) Ink else Cream,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onTap = { onLoopTap() },
-                                onLongPress = { onLoopHold() },
-                            )
-                        }
-                        .semantics { contentDescription = "Looper transport" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "LOOP",
-                        fontSize = 12.sp,
-                        fontWeight = if (loopActive) FontWeight.Bold else FontWeight.Medium,
-                        color = if (loopActive) Color.White else Ink,
-                    )
-                }
-                // Global transport: stop all playing tracks (rewind to
-                // start) or start every stopped take together from 0.
-                @Suppress("UNUSED_EXPRESSION") loopTick
-                val loopAnyActive = engine.looper.anyActive()
-                val loopAnyStopped = engine.looper.anyStopped()
-                Box(
-                    modifier = Modifier
-                        .width(52.dp)
-                        .height(30.dp)
-                        .background(
-                            color = if (loopAnyActive || loopAnyStopped) Ink else Cream,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onTap = {
-                                    haptic()
-                                    // Read live state: pointerInput(Unit) never
-                                    // restarts, so composed vals would go stale.
-                                    val looper = engine.looper
-                                    when {
-                                        looper.anyActive() -> looper.stopAll()
-                                        looper.anyStopped() -> looper.startAll()
-                                        else -> loopStatus = "EMPTY"
-                                    }
-                                },
-                                onLongPress = {
-                                    haptic()
-                                    // One-level undo of the selected track's
-                                    // last overdub pass (blueprint §6A).
-                                    loopStatus =
-                                        if (engine.looper.undo(loopTrack)) "UNDID"
-                                        else "NO UNDO"
-                                },
-                            )
-                        }
-                        .semantics {
-                            contentDescription = "Looper stop or start all, hold to undo selected track"
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = if (loopAnyStopped) "PLAY" else "STOP",
-                        fontSize = 12.sp,
-                        fontWeight = if (loopAnyActive || loopAnyStopped) FontWeight.Bold else FontWeight.Medium,
-                        color = if (loopAnyActive || loopAnyStopped) Color.White else Ink,
-                    )
-                }
+                // Looper transport (blueprint §6A): own scope via LoopChip().
+                LoopChip()
+                // Global transport (stop/start all, hold = undo): StopChip().
+                StopChip()
             }
         }
     }

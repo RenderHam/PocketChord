@@ -2,7 +2,7 @@
 
 Android software version of the [HiChord](https://hichord.shop/) chord synthesizer: press a pad, hear a perfect chord.
 
-**Status: v0.6.16 (S1 confirmed by numbers: ~15 ms touch→handoff, 0 underruns, jank 0.7 %; stats channel hardened)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
+**Status: v0.6.17 (S1 confirmed by numbers: ~15 ms touch→handoff, 0 underruns, jank 0.7 %; S2a: fixed scale chip + tick scoped to looper status)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
 
 ## Install
 

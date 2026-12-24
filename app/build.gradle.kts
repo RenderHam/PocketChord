@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("androidx.baselineprofile")
 }
 
 android {
@@ -13,8 +14,8 @@ android {
         applicationId = "com.renderham.pocketchord"
         minSdk = 26
         targetSdk = 35
-        versionCode = 29
-        versionName = "0.6.20"
+        versionCode = 30
+        versionName = "0.6.21"
     }
 
     signingConfigs {
@@ -71,5 +72,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     // S0 measurement: JankStats frame metrics (docs/stability-plan.md).
     implementation("androidx.metrics:metrics-performance:1.0.0")
+    // S3c: install Baseline Profiles recorded by :baselineprofile (F18).
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    baselineprofile(project(":baselineprofile"))
     testImplementation("junit:junit:4.13.2")
 }

@@ -11,3 +11,6 @@ captures/
 # Python
 __pycache__/
 *.pyc
+
+# Baseline Profile output regenerated on every CI run (S3c)
+**/generated/baselineProfiles/

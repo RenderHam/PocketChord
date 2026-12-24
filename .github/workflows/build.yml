@@ -34,6 +34,29 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
 
+      - name: Enable KVM (Gradle Managed Device emulator)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls /dev/kvm
+
+      - name: Cache GMD system image
+        uses: actions/cache@v4
+        with:
+          path: |
+            /usr/local/lib/android/sdk/system-images
+            ~/.android/avd
+            ~/.android/adb*
+          key: gmd-pixel6-api34-aosp-${{ runner.os }}
+
+      - name: Generate Baseline Profile (S3c)
+        run: |
+          yes | sdkmanager --licenses || true
+          ./gradlew :app:generateReleaseBaselineProfile \
+            -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+
       - name: Build signed release APK
         if: github.event_name != 'pull_request'
         env:

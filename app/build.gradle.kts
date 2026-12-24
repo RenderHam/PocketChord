@@ -12,8 +12,8 @@ android {
         applicationId = "com.renderham.pocketchord"
         minSdk = 26
         targetSdk = 35
-        versionCode = 21
-        versionName = "0.6.12"
+        versionCode = 22
+        versionName = "0.6.13"
     }
 
     signingConfigs {
@@ -62,5 +62,7 @@ dependencies {
     // Gear icon for the settings button (icons-core is the small platform set).
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    // S0 measurement: JankStats frame metrics (docs/stability-plan.md).
+    implementation("androidx.metrics:metrics-performance:1.0.0")
     testImplementation("junit:junit:4.13.2")
 }

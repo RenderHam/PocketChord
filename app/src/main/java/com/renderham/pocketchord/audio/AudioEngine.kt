@@ -3,6 +3,8 @@ package com.renderham.pocketchord.audio
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.util.Log
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 /**
@@ -46,6 +48,10 @@ class AudioEngine(
 
     /** Display oscilloscope: final-output ring, filled only while [scopeOn]. */
     val scope = ScopeBuffer()
+
+    /** S0 latency probe: pad press → AudioTrack handoff (docs/stability-plan.md). */
+    val probe = PerfProbe()
+    private val lateBlocks = AtomicLong(0)
 
     @Volatile
     var scopeOn = false
@@ -95,6 +101,9 @@ class AudioEngine(
             val bufR = FloatArray(bufL.size)
             val tmp = FloatArray(bufL.size) // mono sources (sampler/drums)
             val inter = FloatArray(bufL.size * 2)
+            // S0: a block late = wall gap > 1.5× the block's duration.
+            val blockBudgetNanos = (bufL.size * 1_500_000_000L) / sampleRate
+            var lastHandoff = 0L
             while (running) {
                 if (stereoOn) {
                     synth.renderStereo(bufL, bufR)
@@ -134,8 +143,35 @@ class AudioEngine(
                     inter[j++] = if (stereoOn) bufR[i] else bufL[i]
                 }
                 t.write(inter, 0, inter.size, AudioTrack.WRITE_BLOCKING)
+                // S0: latency handoff stamp + late-block detection.
+                val now = System.nanoTime()
+                probe.onBlockHandedOff(now)
+                if (lastHandoff != 0L && now - lastHandoff > blockBudgetNanos) {
+                    lateBlocks.incrementAndGet()
+                }
+                lastHandoff = now
             }
         }
+        // S0 reporter: one PerfProbe line every 5 s (tools/perf_log.py reads it).
+        thread(name = "pocket-chord-probe") {
+            while (running) {
+                Thread.sleep(5_000)
+                logProbeReport()
+            }
+        }
+    }
+
+    private fun logProbeReport() {
+        val lat = probe.drainLatencyMs().sorted()
+        fun r1(v: Double) = (v * 10).toLong() / 10.0
+        val latPart = if (lat.isEmpty()) {
+            "lat n=0"
+        } else {
+            fun pct(p: Double) = lat[minOf(lat.size - 1, (lat.size * p).toInt())]
+            "lat n=${lat.size} p50=${r1(pct(0.50))} p90=${r1(pct(0.90))} max=${r1(lat.last())} ms"
+        }
+        val underrun = runCatching { track?.underrunCount ?: -1 }.getOrDefault(-1)
+        Log.i("PerfProbe", "$latPart underrun=$underrun late=${lateBlocks.getAndSet(0)}")
     }
 
     fun stop() {

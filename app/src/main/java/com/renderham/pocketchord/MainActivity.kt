@@ -9,6 +9,8 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.HapticFeedbackConstants
@@ -73,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.metrics.performance.JankStats
 import com.renderham.pocketchord.audio.ArmResult
 import com.renderham.pocketchord.audio.AudioEngine
 import com.renderham.pocketchord.audio.DrumKit
@@ -98,6 +101,7 @@ import com.renderham.pocketchord.theory.Scale
 import com.renderham.pocketchord.theory.StepSequencer
 import com.renderham.pocketchord.theory.VoiceLead
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -148,6 +152,14 @@ class MainActivity : ComponentActivity() {
     var onPauseHook: (() -> Unit)? = null
     var onResumeHook: (() -> Unit)? = null
 
+    // S0 jank counters (docs/stability-plan.md): reported every 5 s as PerfProbe.
+    private val jFrames = AtomicLong(0)
+    private val jJanky = AtomicLong(0)
+    private val jSumNanos = AtomicLong(0)
+    private val jMaxNanos = AtomicLong(0)
+    private var jankHandler: Handler? = null
+    private var jankTick: Runnable? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         armCrashClipboard()
         super.onCreate(savedInstanceState)
@@ -161,6 +173,34 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // S0: per-frame jank stats (JankStats), aggregated to logcat every 5 s.
+        val jankStats = JankStats.createAndTrack(window) { frame ->
+            val f = frame.copy()
+            jFrames.incrementAndGet()
+            if (f.isJank) jJanky.incrementAndGet()
+            jSumNanos.addAndGet(f.frameDurationUiNanos)
+            jMaxNanos.getAndUpdate { cur -> maxOf(cur, f.frameDurationUiNanos) }
+        }
+        jankStats.isTrackingEnabled = true
+        val reporter = Handler(Looper.getMainLooper())
+        val tick = object : Runnable {
+            override fun run() {
+                val frames = jFrames.getAndSet(0)
+                val janky = jJanky.getAndSet(0)
+                val sum = jSumNanos.getAndSet(0)
+                val max = jMaxNanos.getAndSet(0)
+                if (frames > 0) {
+                    fun r1(v: Double) = (v * 10).toLong() / 10.0
+                    val avg = r1(sum / 1e6 / frames)
+                    val worst = r1(max / 1e6)
+                    Log.i("PerfProbe", "jank frames=$frames janky=$janky avg=${avg}ms max=${worst}ms")
+                }
+                reporter.postDelayed(this, 5_000)
+            }
+        }
+        jankHandler = reporter
+        jankTick = tick
+        reporter.postDelayed(tick, 5_000)
     }
 
     /** Settings STATUS BAR row: hide/show the system status bar (top edge). */
@@ -232,6 +272,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        jankTick?.let { jankHandler?.removeCallbacks(it) }
+        jankTick = null
+        jankHandler = null
         focusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
         engine?.stop()
         engine = null
@@ -918,6 +961,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     }
 
     fun pressDegree(degree: Int) {
+        engine?.probe?.noteTouched() // S0 latency stamp (finger down)
         if (mode == PlayMode.DRUMS || mode == PlayMode.LOOPS) {
             haptic()
             if (menu != Menu.NONE) menu = Menu.NONE

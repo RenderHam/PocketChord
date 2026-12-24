@@ -92,7 +92,7 @@ Nothing here is from-scratch. The DSP engine, Compose UI, and single-module layo
 
 ## 4. Phased plan (future implementation — plan only for now)
 
-**Wave 0 — Measure (S0, S–M).** Latency probe (touch event → audio-callback write timestamps), JankStats hookup, underrun counter, a `dumpsys gfxinfo`/logcat script readable through logdr. *Nothing gets fixed before we can prove it fixed.*
+**Wave 0 — Measure (S0, S–M). ✅ shipped in v0.6.13.** Latency probe (`audio/PerfProbe.kt`: pad press → AudioTrack handoff, stamped in `MainActivity.pressDegree` and the render loop), JankStats hookup (`JankStats.createAndTrack` in `onCreate`), underrun + late-block counters, `tools/perf_log.py` reading the `PerfProbe` logcat tag through logdr. *Nothing gets fixed before we can prove it fixed.* See §6.
 
 **Wave 1 — Fix the reported pain.**
 - **S1 — Audio latency quick wins (M):** F1–F4 (buffer floor, low-latency mode, chunk size, thread priority). Gate on S0 targets.
@@ -112,6 +112,27 @@ Nothing here is from-scratch. The DSP engine, Compose UI, and single-module layo
 - **S9 — Audio-thread split (L):** only if S0 shows underruns persist after S1/S6 (move vocoder/FX to a second stage) — not planned by default (F14 stays as accepted risk unless proven).
 
 Each future phase follows the standing protocol: plan → implement → CI green → **measure against §3 targets** → field-test APK.
+
+---
+
+## 6. S0 shipped (v0.6.13, 2026-12-24) — how to read the numbers
+
+The app now logs two lines every 5 s under the logcat tag **`PerfProbe`** (low volume, ~24 lines/min):
+
+| Line | Meaning | Target (§3) |
+|------|---------|-------------|
+| `lat n=.. p50=.. p90=.. max=.. ms underrun=.. late=..` | Finger-down → AudioTrack handoff, percentiles over the window; `underrun` = AudioTrack underruns since last line; `late` = render blocks that took >1.5× their 50 ms budget | p50 ≤ 40 ms (aim ≤ 20); underrun 0; late 0 |
+| `jank frames=.. janky=.. avg=..ms max=..ms` | JankStats UI frames in the window; `janky` = frames over the 16.7 ms budget | janky / frames < 5 % |
+
+**Pull them from the phone** (no adb needed — logdr socket):
+
+```sh
+python3 tools/perf_log.py            # collect ~8 s, print PerfProbe lines
+python3 tools/perf_log.py --follow   # stream live while playing
+python3 tools/perf_log.py --all      # every log line, not just PerfProbe
+```
+
+Workflow per wave: field-test the APK → read the baseline numbers → apply the wave's fix → compare after.
 
 ---
 

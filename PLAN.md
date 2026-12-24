@@ -1,6 +1,6 @@
 # PLAN.md — PocketChord (Android HiChord)
 
-Status: **v0.6.12 — FOCUS SHIFT: stability / performance / architecture** (audit + plan: [`docs/stability-plan.md`](docs/stability-plan.md); feature backlog deferred, see [`docs/backlog.md`](docs/backlog.md)) · Companion to `AGENTS.md`
+Status: **v0.6.13 — FOCUS SHIFT: stability / performance / architecture** — S0 measurement kit shipped (PerfProbe + JankStats + `tools/perf_log.py`); next S1 audio latency quick wins (audit + plan: [`docs/stability-plan.md`](docs/stability-plan.md); feature backlog deferred, see [`docs/backlog.md`](docs/backlog.md)) · Companion to `AGENTS.md`
 
 ## 1. What we're building
 

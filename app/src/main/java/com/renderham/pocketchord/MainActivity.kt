@@ -281,8 +281,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 .getOrDefault(Quality.DEFAULT),
         )
     }
+    val appContext = LocalContext.current
     val hasSampleFile = remember {
-        File(LocalContext.current.filesDir, SampleStore.FILE_NAME).exists()
+        File(appContext.filesDir, SampleStore.FILE_NAME).exists()
     }
     var hasSample by remember { mutableStateOf(hasSampleFile) }
     var presetIndex by remember {

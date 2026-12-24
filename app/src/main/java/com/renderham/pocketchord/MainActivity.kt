@@ -16,6 +16,7 @@ import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -479,7 +480,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .apply()
     }
 
-    val activity = LocalContext.current as MainActivity
+    val activity = LocalActivity.current as MainActivity
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val action = pendingMicAction
         pendingMicAction = null
@@ -1379,7 +1380,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     }
 
     // Settings STATUS BAR row: apply on launch and on every toggle.
-    val statusBarHost = LocalContext.current as? MainActivity
+    val statusBarHost = LocalActivity.current as? MainActivity
     LaunchedEffect(settings.hideStatusBar) {
         statusBarHost?.applyStatusBar(settings.hideStatusBar)
     }

@@ -1,5 +1,7 @@
 package com.renderham.pocketchord.preset
 
+import com.renderham.pocketchord.theory.ArpGrid
+
 /**
  * Full user-preset snapshot (P1–P4): everything the hardware saves —
  * sound, effects, key/scale, mode, tempo, arp and sequencer setup.
@@ -24,18 +26,21 @@ data class PresetSnapshot(
     val drumKit: String,
     val loopGenre: String,
     val seq: String,
+    /** Arp gate/accent grid ("0,1,2,…"); slots saved before Phase 41 omit it. */
+    val arpGrid: String = ArpGrid.DEFAULT_ENCODED,
 ) {
     fun encode(): String = listOf(
         key, octave, scale, inversion, preset, fx, env, glide, vlead,
-        arpRate, arpOrder, repeatDiv, bpm, mode, drumKit, loopGenre, seq,
+        arpRate, arpOrder, repeatDiv, bpm, mode, drumKit, loopGenre, seq, arpGrid,
     ).joinToString("|")
 
     companion object {
-        private const val FIELDS = 17
+        private const val MIN_FIELDS = 17
+        private const val MAX_FIELDS = 18
 
         fun decode(raw: String): PresetSnapshot? {
             val p = raw.split("|")
-            if (p.size != FIELDS) return null
+            if (p.size !in MIN_FIELDS..MAX_FIELDS) return null
             return runCatching {
                 PresetSnapshot(
                     key = p[0].toInt(),
@@ -55,6 +60,7 @@ data class PresetSnapshot(
                     drumKit = p[14],
                     loopGenre = p[15],
                     seq = p[16],
+                    arpGrid = p.getOrNull(17) ?: ArpGrid.DEFAULT_ENCODED,
                 )
             }.getOrNull()
         }

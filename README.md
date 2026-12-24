@@ -2,7 +2,7 @@
 
 Android software version of the [HiChord](https://hichord.shop/) chord synthesizer: press a pad, hear a perfect chord.
 
-**Status: v0.6.11 (Phase 40 — Sample sound)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
+**Status: v0.6.12 (Phase 41 — Arp step grids)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
 
 ## Install
 
@@ -39,7 +39,7 @@ Mirrors the hardware (see [manual](https://updater.hichord.shop/manual/)):
 
 **Bass** (Settings): OFF / ROOT (root note two octaves down under every chord) / SLASH (fifth two octaves down; third on minor triads, fourth on sus4). LEAD mode stays root-only.
 
-**Randomizers** (hold a menu's button + click the stick, dice splash follows): **Sound menu** = new preset/fx/envelope (key & tempo stay) · **Mode menu** = new seq pattern, arp order and arp rate (sound stays) · **Key menu** = the full slot-machine (sound, key, scale, tempo, patterns).
+**Randomizers** (hold a menu's button + click the stick, dice splash follows): **Sound menu** = new preset/fx/envelope (key & tempo stay) · **Mode menu** = new seq pattern, arp order, arp rate and arp grid (16-step gate/accent — rests and accents ride every arp run) (sound stays) · **Key menu** = the full slot-machine (sound, key, scale, tempo, patterns).
 
 **VOC** (chips row) toggles the 12-band vocoder — needs mic permission. Your voice is analyzed in real time and shapes the synth's spectrum; silence or breath closes the gate (output mutes), and the gate keeps adapting to steady room noise on its own. **NOISE** (Settings) adds band-filtered hiss for consonants (0–100 %, starts high). While it's on, chorus/flanger/delay/LPF are switched off and refuse to return (`FX LIMIT` flashes).
 

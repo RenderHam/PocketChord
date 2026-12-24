@@ -29,4 +29,14 @@ object Randomizer {
     /** Degree pattern: 0 = rest (~25% chance), else degree 1..7. */
     fun seqSteps(length: Int = 8): IntArray =
         IntArray(length) { if (Random.nextInt(4) == 0) 0 else Random.nextInt(1, 8) }
+
+    /** 16-step arp grid: ~25% rest, ~25% accent, rest gate. */
+    fun arpGrid(): IntArray =
+        IntArray(ArpGrid.STEPS) {
+            when (Random.nextInt(4)) {
+                0 -> ArpGrid.REST
+                1 -> ArpGrid.ACCENT
+                else -> ArpGrid.GATE
+            }
+        }
 }

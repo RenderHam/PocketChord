@@ -18,6 +18,7 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Strum~~ done (Phase 7: mode, 45ms ascending)
 - ~~Lead~~ done (monophonic root)
 - ~~Arp~~ done (Phase 9: rate via Mode ↑/↓)
+- ~~Arp step grids~~ done (Phase 41: 16-step gate/accent mask; random pattern rolls it — manual editing stays with the companion app)
 - ~~Drone~~ done (latched chord)
 - ~~Repeat~~ done (Phase 17: BPM-synced chop, div via Mode ↑/↓)
 - ~~Sequencer~~ done (Phase 18: 8-step chord pattern, Mode ↑ play / ↓ clear)

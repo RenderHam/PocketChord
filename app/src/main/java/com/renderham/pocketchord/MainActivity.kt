@@ -89,6 +89,7 @@ import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.audio.SampleStore
 import com.renderham.pocketchord.audio.TapTempo
 import com.renderham.pocketchord.preset.PresetSnapshot
+import com.renderham.pocketchord.theory.ArpGrid
 import com.renderham.pocketchord.theory.ArpOrder
 import com.renderham.pocketchord.theory.ChordTheory
 import com.renderham.pocketchord.theory.Quality
@@ -344,6 +345,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             ArpOrder.entries[prefs.getInt("arpOrder", 0).coerceIn(0, ArpOrder.entries.size - 1)],
         )
     }
+    var arpGrid by remember { mutableStateOf(ArpGrid.parse(prefs.getString("arpGrid", null))) }
     var drumKit by remember {
         mutableStateOf(
             runCatching { DrumKit.valueOf(prefs.getString("drumKit", "CLASSIC")!!) }
@@ -423,6 +425,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
             .putBoolean("osc", oscView)
             .putInt("arpRate", arpRateMs)
             .putInt("arpOrder", arpOrder.ordinal)
+            .putString("arpGrid", ArpGrid.encode(arpGrid))
             .putString("repeatDiv", repeatDiv.name)
             .putInt("bpm", bpm)
             .putBoolean("metro", metroOn)
@@ -738,14 +741,20 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         if (notes.isEmpty()) return
         val seq = notes.sorted()
         val order = arpOrder
+        val grid = arpGrid
         var step = 0
         val rate = arpRateMs
         arpJob = scope.launch {
             while (true) {
-                val f = seq[order.noteAt(step, seq.size)]
-                engine.noteOn(f)
-                delay(rate.toLong())
-                engine.noteOff(f)
+                val velocity = ArpGrid.velocity(step, grid)
+                if (velocity == null) {
+                    delay(rate.toLong()) // rest keeps the step timing
+                } else {
+                    val f = seq[order.noteAt(step, seq.size)]
+                    engine.noteOn(f, velocity)
+                    delay(rate.toLong())
+                    engine.noteOff(f)
+                }
                 step++
             }
         }
@@ -978,12 +987,13 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         showRandomFlash("RANDOMIZED SOUND")
     }
 
-    /** Mode menu hold+click: new seq pattern, arp order and arp rate — sound stays. */
+    /** Mode menu hold+click: new seq pattern, arp order, arp rate and arp grid — sound stays. */
     fun randomPattern() {
         if (sequencer.playing) stopSeqPlayback()
         sequencer.writePattern(Randomizer.seqSteps())
         arpOrder = Randomizer.arpOrder()
         arpRateMs = Randomizer.arpRateMs()
+        arpGrid = Randomizer.arpGrid()
         seqTick++
         refreshHeldChord()
         showRandomFlash("RANDOMIZED PATTERN")
@@ -999,6 +1009,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         sequencer.writePattern(Randomizer.seqSteps())
         arpOrder = Randomizer.arpOrder()
         arpRateMs = Randomizer.arpRateMs()
+        arpGrid = Randomizer.arpGrid()
         seqTick++
         refreshHeldChord()
         showRandomFlash("RANDOMIZED ALL")
@@ -1022,6 +1033,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         drumKit = drumKit.name,
         loopGenre = loopGenre.name,
         seq = sequencer.steps.joinToString(","),
+        arpGrid = ArpGrid.encode(arpGrid),
     )
 
     fun applySnapshot(s: PresetSnapshot) {
@@ -1043,6 +1055,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
         voiceLead = s.vlead
         arpRateMs = s.arpRate.coerceIn(50, 500)
         runCatching { arpOrder = ArpOrder.valueOf(s.arpOrder) }
+        arpGrid = ArpGrid.parse(s.arpGrid)
         runCatching { repeatDiv = RepeatDiv.valueOf(s.repeatDiv) }
         bpm = s.bpm
         runCatching { mode = PlayMode.valueOf(s.mode) }

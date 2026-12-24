@@ -44,6 +44,15 @@ class RandomizerTest {
     }
 
     @Test
+    fun arpGridShape() {
+        repeat(50) {
+            val grid = Randomizer.arpGrid()
+            assertEquals(ArpGrid.STEPS, grid.size)
+            assertTrue(grid.all { it in ArpGrid.REST..ArpGrid.ACCENT })
+        }
+    }
+
+    @Test
     fun arpUpCyclesAscending() {
         assertEquals(
             listOf(0, 1, 2, 0, 1, 2),

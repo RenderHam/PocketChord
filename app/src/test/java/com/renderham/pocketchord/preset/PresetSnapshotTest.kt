@@ -57,4 +57,12 @@ class PresetSnapshotTest {
         val decoded = PresetSnapshot.decode(parts.joinToString("|"))
         assertEquals("true", decoded?.glide)
     }
+
+    @Test
+    fun decodeAcceptsLegacySlotWithoutGrid() {
+        // Slots saved before Phase 41 have 17 fields and fall back to all-gate.
+        val legacy = sample.encode().split("|").take(17).joinToString("|")
+        val decoded = PresetSnapshot.decode(legacy)!!
+        assertEquals("1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", decoded.arpGrid)
+    }
 }

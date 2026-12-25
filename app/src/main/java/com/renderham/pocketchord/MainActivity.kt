@@ -53,7 +53,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,7 +65,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -75,6 +73,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModelProvider
 import androidx.metrics.performance.JankStats
 import com.renderham.pocketchord.audio.ArmResult
 import com.renderham.pocketchord.audio.AudioEngine
@@ -100,7 +99,6 @@ import com.renderham.pocketchord.theory.Randomizer
 import com.renderham.pocketchord.theory.Scale
 import com.renderham.pocketchord.theory.StepSequencer
 import com.renderham.pocketchord.theory.VoiceLead
-import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -167,10 +165,11 @@ class MainActivity : ComponentActivity() {
         engine = AudioEngine().also { it.start() }
         requestAudioFocus()
         val prefs = getSharedPreferences("pocketchord", Context.MODE_PRIVATE)
+        val appVm = ViewModelProvider(this)[AppViewModel::class.java]
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    HiChordScreen(engine = engine!!, prefs = prefs)
+                    HiChordScreen(engine = engine!!, prefs = prefs, vm = appVm)
                 }
             }
         }
@@ -319,63 +318,30 @@ private fun qualityForDir(dir: JoyDir, current: Quality): Quality = when (dir) {
 }
 
 @Composable
-fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences) {
-    var keyIndex by remember { mutableIntStateOf(prefs.getInt("key", 0)) }
-    var octave by remember { mutableIntStateOf(prefs.getInt("octave", 0).coerceIn(-1, 1)) }
-    var quality by remember {
-        mutableStateOf(
-            runCatching { Quality.valueOf(prefs.getString("quality", "DEFAULT")!!) }
-                .getOrDefault(Quality.DEFAULT),
-        )
-    }
-    val appContext = LocalContext.current
-    val hasSampleFile = remember {
-        File(appContext.filesDir, SampleStore.FILE_NAME).exists()
-    }
-    var hasSample by remember { mutableStateOf(hasSampleFile) }
-    var presetIndex by remember {
-        mutableIntStateOf(
-            prefs.getInt("preset", 0).coerceIn(0, Preset.FACTORY.lastIndex + (if (hasSampleFile) 1 else 0)),
-        )
-    }
-    var mode by remember {
-        mutableStateOf(
-            runCatching { PlayMode.valueOf(prefs.getString("mode", "PLAY")!!) }
-                .getOrDefault(PlayMode.PLAY),
-        )
-    }
+fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences, vm: AppViewModel) {
+    var keyIndex by vm.keyIndex
+    var octave by vm.octave
+    var quality by vm.quality
+    var hasSample by vm.hasSample
+    var presetIndex by vm.presetIndex
+    var mode by vm.mode
     var menu by remember { mutableStateOf(Menu.NONE) }
-    var scale by remember {
-        mutableStateOf(
-            runCatching { Scale.valueOf(prefs.getString("scale", "MAJOR")!!) }
-                .getOrDefault(Scale.MAJOR),
-        )
-    }
+    var scale by vm.scale
     var inversion by remember { mutableIntStateOf(0) }
     var heldDegrees by remember { mutableStateOf(listOf<Int>()) }
     var heldFreqs by remember { mutableStateOf(FloatArray(0)) }
     var droneFreqs by remember { mutableStateOf(FloatArray(0)) }
     var lastMidis by remember { mutableStateOf(IntArray(0)) }
-    var volume by remember { mutableFloatStateOf(prefs.getFloat("volume", 0.8f)) }
-    var fxType by remember {
-        mutableStateOf(
-            runCatching { FxType.valueOf(prefs.getString("fx", "OFF")!!) }
-                .getOrDefault(FxType.OFF),
-        )
-    }
-    var voiceLead by remember { mutableStateOf(prefs.getBoolean("vlead", true)) }
-    var envPreset by remember {
-        mutableStateOf(
-            runCatching { EnvelopePreset.valueOf(prefs.getString("env", "TOUCH")!!) }
-                .getOrDefault(EnvelopePreset.TOUCH),
-        )
-    }
+    var volume by vm.volume
+    var fxType by vm.fxType
+    var voiceLead by vm.voiceLead
+    var envPreset by vm.envPreset
     /** App configuration (corner gear): voice pool, glide, bass, strum, fine-tune, vocoder. */
-    var settings by remember { mutableStateOf(AppSettings.load(prefs)) }
+    var settings by vm.settings
     var settingsOpen by remember { mutableStateOf(false) }
-    var vocoderOn by remember { mutableStateOf(prefs.getBoolean("voc", false)) }
+    var vocoderOn by vm.vocoderOn
     /** OSC view: live output scope on the OLED (chip toggle + ring buffer). */
-    var oscView by remember { mutableStateOf(prefs.getBoolean("osc", false)) }
+    var oscView by vm.oscView
     val scopeSamples = remember { FloatArray(SCOPE_POINTS) }
     var scopeTick by remember { mutableIntStateOf(0) }
     var fxStatus by remember { mutableStateOf<String?>(null) }
@@ -386,40 +352,19 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     var pendingMicAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val recData = remember { java.util.Collections.synchronizedList(mutableListOf<Float>()) }
     var recJob by remember { mutableStateOf<Job?>(null) }
-    var arpOrder by remember {
-        mutableStateOf(
-            ArpOrder.entries[prefs.getInt("arpOrder", 0).coerceIn(0, ArpOrder.entries.size - 1)],
-        )
-    }
-    var arpGrid by remember { mutableStateOf(ArpGrid.parse(prefs.getString("arpGrid", null))) }
-    var drumKit by remember {
-        mutableStateOf(
-            runCatching { DrumKit.valueOf(prefs.getString("drumKit", "CLASSIC")!!) }
-                .getOrDefault(DrumKit.CLASSIC),
-        )
-    }
-    var loopGenre by remember {
-        mutableStateOf(
-            runCatching { LoopGenre.valueOf(prefs.getString("loopGenre", "ROCK")!!) }
-                .getOrDefault(LoopGenre.ROCK),
-        )
-    }
-    var arpRateMs by remember {
-        mutableIntStateOf(prefs.getInt("arpRate", 140).coerceIn(50, 500))
-    }
-    var repeatDiv by remember {
-        mutableStateOf(
-            runCatching { RepeatDiv.valueOf(prefs.getString("repeatDiv", "E")!!) }
-                .getOrDefault(RepeatDiv.E),
-        )
-    }
-    var bpm by remember { mutableIntStateOf(prefs.getInt("bpm", 0)) }
+    var arpOrder by vm.arpOrder
+    var arpGrid by vm.arpGrid
+    var drumKit by vm.drumKit
+    var loopGenre by vm.loopGenre
+    var arpRateMs by vm.arpRateMs
+    var repeatDiv by vm.repeatDiv
+    var bpm by vm.bpm
     var tapStamps by remember { mutableStateOf(listOf<Long>()) }
     /** Looper: 10 Hz state poll + transient status flash (LOADING/MEM). */
     var loopTick by remember { mutableIntStateOf(0) }
     var loopStatus by remember { mutableStateOf<String?>(null) }
     /** Metronome (blueprint track 7): click on the shared bar clock. */
-    var metroOn by remember { mutableStateOf(prefs.getBoolean("metro", false)) }
+    var metroOn by vm.metroOn
     /** Mixer overlay: hold LOOP to open; stick picks T1–T6/MET (34b). */
     var mixerOpen by remember { mutableStateOf(false) }
     var mixerSel by remember { mutableIntStateOf(0) } // 0..5 = tracks, 6 = MET
@@ -445,9 +390,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
     var presetSel by remember { mutableIntStateOf(0) }
     var presetConfirm by remember { mutableStateOf<PresetConfirm?>(null) }
     var presetStatus by remember { mutableStateOf<String?>(null) }
-    var slotData by remember {
-        mutableStateOf(List(4) { i -> prefs.getString("userPreset${i + 1}", null) })
-    }
+    var slotData by vm.slotData
     val soundCount = Preset.FACTORY.size + if (hasSample) 1 else 0
     val preset = if (presetIndex >= Preset.FACTORY.size) Preset.SAMPLE else Preset.FACTORY[presetIndex]
 
@@ -1582,8 +1525,20 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences)
                 // can't resurrect loops.bin after the delete (REQ-5).
                 engine.looper.wipe(activity.filesDir)
                 runCatching { SampleStore.delete(activity.filesDir) }
-                prefs.edit().clear().apply()
-                activity.recreate()
+                engine.sampler.clear()
+                engine.setVocoder(false)
+                vm.factoryReset()
+                // Transient UI that activity.recreate() used to clear (S4):
+                menu = Menu.NONE
+                inversion = 0
+                mixerOpen = false
+                presetConfirm = null
+                presetStatus = null
+                randomFlash = null
+                fxStatus = null
+                loopStatus = null
+                micStatus = null
+                settingsOpen = false
             },
             onClose = { settingsOpen = false },
         )

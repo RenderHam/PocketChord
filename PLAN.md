@@ -1,6 +1,6 @@
 # PLAN.md — PocketChord (Android HiChord)
 
-Status: **v0.6.21 — FOCUS SHIFT: stability / performance / architecture** — S0 measurement + S1 latency rework **field-confirmed: p50 ≈ 15 ms handoff (+~20 ms queue), 0 underruns, jank 0.7 %**; S0b loopback stats channel hardened; **S2 UI jank shipped; S3 toolchain shipped (R8 · AGP 9.5.3/Gradle 9.6/Kotlin 2.2.10/Compose BOM 2026.12.00/compileSdk 37.2 · Baseline Profile in CI)**; next wave S4 ViewModel per [`docs/stability-plan.md`](docs/stability-plan.md); feature backlog deferred, see [`docs/backlog.md`](docs/backlog.md) · Companion to `AGENTS.md`
+Status: **v0.6.22 — FOCUS SHIFT: stability / performance / architecture** — S0 measurement + S1 latency rework **field-confirmed: p50 ≈ 15 ms handoff (+~20 ms queue), 0 underruns, jank 0.7 %**; S0b loopback stats channel hardened; **S2 UI jank shipped; S3 toolchain shipped (R8 · AGP 9.5.3/Gradle 9.6/Kotlin 2.2.10/Compose BOM 2026.12.00/compileSdk 37.2 · Baseline Profile in CI); S4 ViewModel shipped (AppViewModel, factory reset without recreate)**; next wave S5 engine command queue per [`docs/stability-plan.md`](docs/stability-plan.md); feature backlog deferred, see [`docs/backlog.md`](docs/backlog.md) · Companion to `AGENTS.md`
 
 ## 1. What we're building
 

@@ -3,10 +3,10 @@ package com.renderham.pocketchord
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import com.renderham.pocketchord.audio.AudioEngine
+import com.renderham.pocketchord.audio.TapTempo
 import com.renderham.pocketchord.theory.ArpGrid
 import com.renderham.pocketchord.theory.ArpOrder
 import com.renderham.pocketchord.theory.StepSequencer
-import com.renderham.pocketchord.theory.TapTempo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay

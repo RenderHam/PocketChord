@@ -372,13 +372,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     var strumJob by remember { mutableStateOf<Job?>(null) }
-    var arpJob by remember { mutableStateOf<Job?>(null) }
-    var repeatJob by remember { mutableStateOf<Job?>(null) }
-    var seqJob by remember { mutableStateOf<Job?>(null) }
-    val sequencer = remember { StepSequencer(length = 8) }
-    var seqTick by remember { mutableIntStateOf(0) } // UI refresh counter while playing
-    /** Frequencies the seq player currently holds — released on any stop/mode change. */
-    var seqSounding by remember { mutableStateOf(FloatArray(0)) }
+    // Transport (S7): arp/repeat/seq jobs + sequencer owned by the controller.
+    val transport = remember { TransportController(engine, scope) }
+    var seqTick by transport.seqTick // UI refresh counter while playing
+    val sequencer = transport.sequencer
     /** Transient dice-splash text after a menu hold+click randomizer roll. */
     var randomFlash by remember { mutableStateOf<String?>(null) }
     /** Fn-button press tracking (menu open + button held + stick click = randomize). */
@@ -605,33 +602,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
         }
     }
 
-    fun stopArp() {
-        arpJob?.cancel()
-        arpJob = null
-    }
-
-    fun stopRepeat() {
-        repeatJob?.cancel()
-        repeatJob = null
-    }
-
-    fun releaseSeqNotes() {
-        seqSounding.forEach { engine.noteOff(it) }
-        seqSounding = FloatArray(0)
-    }
-
-    fun stopSeq() {
-        seqJob?.cancel()
-        seqJob = null
-        sequencer.stop()
-        releaseSeqNotes()
-    }
-
-    fun seqStepMs(): Int {
-        val clockBpm = if (bpm > 0) bpm else 120
-        return TapTempo.subdivisionMs(clockBpm, 0.5f) // eighth notes
-    }
-
     /** Which chord tone the SLASH bass plays (manual: fifth, third on minor). */
     fun slashBassInterval(degree: Int): Int {
         val intervals = when (quality) {
@@ -678,107 +648,14 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
         return midis.map { ChordTheory.midiToFreq(it) }.toFloatArray()
     }
 
-    fun startSeqPlayback() {
-        stopSeq()
-        if (!sequencer.isNotEmpty()) {
-            seqTick++
-            return
-        }
-        seqTick++
-        heldFreqs.forEach { engine.noteOff(it) }
-        heldFreqs = FloatArray(0)
-        val stepMs = seqStepMs().toLong()
-        // Phase-offset entry: join the eighth-note grid where it already is.
-        var waitMs = 0L
-        if (engine.clock.running) {
-            val entry = engine.clock.patternEntry(sequencer.length)
-            sequencer.startAt(entry.index)
-            waitMs = (entry.waitFraction * stepMs).toLong()
-        } else {
-            sequencer.startAt(0)
-        }
-        seqJob = scope.launch {
-            try {
-                if (waitMs > 0) delay(waitMs)
-                while (true) {
-                    val degree = sequencer.advance()
-                    seqTick++
-                    releaseSeqNotes()
-                    if (degree in 1..7) {
-                        val chord = freqsForDegree(degree)
-                        chord.forEach { engine.noteOn(it) }
-                        seqSounding = chord
-                        delay(stepMs)
-                    } else {
-                        delay(stepMs)
-                    }
-                }
-            } finally {
-                // Mode switch / cancel must not leave the chord hanging.
-                releaseSeqNotes()
-            }
-        }
-    }
-
-    fun stopSeqPlayback() {
-        stopSeq()
-        seqTick++
-    }
-
-    fun startArp(notes: FloatArray) {
-        stopArp()
-        if (notes.isEmpty()) return
-        val seq = notes.sorted()
-        val order = arpOrder
-        val grid = arpGrid
-        var step = 0
-        val rate = arpRateMs
-        arpJob = scope.launch {
-            while (true) {
-                val velocity = ArpGrid.velocity(step, grid)
-                if (velocity == null) {
-                    delay(rate.toLong()) // rest keeps the step timing
-                } else {
-                    val f = seq[order.noteAt(step, seq.size)]
-                    engine.noteOn(f, velocity)
-                    delay(rate.toLong())
-                    engine.noteOff(f)
-                }
-                step++
-            }
-        }
-    }
-
-    fun repeatStepMs(): Int {
-        val clockBpm = if (bpm > 0) bpm else 120
-        return TapTempo.subdivisionMs(clockBpm, repeatDiv.beats)
-    }
-
-    fun startRepeat(notes: FloatArray) {
-        stopRepeat()
-        if (notes.isEmpty()) return
-        val step = repeatStepMs()
-        val gate = TapTempo.gateMs(step)
-        val rest = (step - gate).coerceAtLeast(10)
-        val chord = notes.copyOf()
-        repeatJob = scope.launch {
-            while (true) {
-                chord.forEach { engine.noteOn(it) }
-                delay(gate.toLong())
-                chord.forEach { engine.noteOff(it) }
-                delay(rest.toLong())
-            }
-        }
-    }
-
     fun stopAllAudio() {
         if (recording) stopMicRecording(commit = false)
         engine.samplerAllOff()
         strumJob?.cancel()
         strumJob = null
-        stopArp()
-        stopRepeat()
-        stopSeqPlayback()
+        transport.stopArp()
+        transport.stopRepeat()
+        transport.stopSeqPlayback()
         heldFreqs.forEach { engine.noteOff(it) }
         droneFreqs.forEach { engine.noteOff(it) }
         heldFreqs = FloatArray(0)
@@ -833,35 +710,35 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
         strumJob = null
 
         if (mode == PlayMode.ARP) {
-            stopArp()
-            stopRepeat()
-            stopSeq()
+            transport.stopArp()
+            transport.stopRepeat()
+            transport.stopSeq()
             heldFreqs.forEach { engine.noteOff(it) }
             heldFreqs = FloatArray(0)
             val target = buildTarget()
             if (target.isEmpty()) return
             heldFreqs = target
-            startArp(target)
+            transport.startArp(target, arpOrder, arpGrid, arpRateMs)
             return
         }
 
         if (mode == PlayMode.REPEAT) {
-            stopRepeat()
-            stopArp()
-            stopSeq()
+            transport.stopRepeat()
+            transport.stopArp()
+            transport.stopSeq()
             heldFreqs.forEach { engine.noteOff(it) }
             heldFreqs = FloatArray(0)
             val target = buildTarget()
             if (target.isEmpty()) return
             heldFreqs = target
-            startRepeat(target)
+            transport.startRepeat(target, bpm, repeatDiv)
             return
         }
 
         if (mode == PlayMode.SEQ) {
             // Playback owns the audio clock; live pads only preview when stopped.
-            stopArp()
-            stopRepeat()
+            transport.stopArp()
+            transport.stopRepeat()
             if (sequencer.playing) return
             val target = buildTarget()
             val toStop = heldFreqs.filter { f -> target.none { it == f } }
@@ -979,7 +856,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
 
     /** Mode menu hold+click: new seq pattern, arp order, arp rate and arp grid — sound stays. */
     fun randomPattern() {
-        if (sequencer.playing) stopSeqPlayback()
+        if (sequencer.playing) transport.stopSeqPlayback()
         sequencer.writePattern(Randomizer.seqSteps())
         arpOrder = Randomizer.arpOrder()
         arpRateMs = Randomizer.arpRateMs()
@@ -995,7 +872,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
         applyKey(Randomizer.key())
         scale = Randomizer.scale()
         bpm = Randomizer.bpm()
-        if (sequencer.playing) stopSeqPlayback()
+        if (sequencer.playing) transport.stopSeqPlayback()
         sequencer.writePattern(Randomizer.seqSteps())
         arpOrder = Randomizer.arpOrder()
         arpRateMs = Randomizer.arpRateMs()
@@ -1182,7 +1059,14 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                             if (heldDegrees.isNotEmpty()) refreshVoicing()
                         }
                         PlayMode.SEQ -> {
-                            if (sequencer.playing) stopSeqPlayback() else startSeqPlayback()
+                            if (sequencer.playing) {
+                                transport.stopSeqPlayback()
+                            } else {
+                                transport.startSeqPlayback(bpm, { freqsForDegree(it) }) {
+                                    heldFreqs.forEach { engine.noteOff(it) }
+                                    heldFreqs = FloatArray(0)
+                                }
+                            }
                         }
                         PlayMode.DRUMS -> {
                             val vals = DrumKit.entries
@@ -1215,7 +1099,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                             if (heldDegrees.isNotEmpty()) refreshVoicing()
                         }
                         PlayMode.SEQ -> {
-                            stopSeqPlayback()
+                            transport.stopSeqPlayback()
                             sequencer.clear()
                             seqTick++
                         }
@@ -1347,7 +1231,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     // Restart sequencer on the new clock without losing the pattern.
     LaunchedEffect(bpm) {
         if (mode == PlayMode.SEQ && sequencer.playing) {
-            startSeqPlayback()
+            transport.startSeqPlayback(bpm, { freqsForDegree(it) }) {
+                heldFreqs.forEach { engine.noteOff(it) }
+                heldFreqs = FloatArray(0)
+            }
         }
     }
 
@@ -1378,7 +1265,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
 
     // Mode change (or leaving the screen) always stops Seq and releases its notes.
     DisposableEffect(mode) {
-        onDispose { stopSeqPlayback() }
+        onDispose { transport.stopSeqPlayback() }
     }
 
     // Dice splash clears itself after a beat ("wait for it to clear before you play").

@@ -105,7 +105,7 @@ Nothing here is from-scratch. The DSP engine, Compose UI, and single-module layo
 - **S6 — DSP hotspots (S–M): ✅ shipped v0.6.25 (F10/F11/F12 closed).** Detune `2f.pow` hoisted out of the per-voice loop (preset constant, once per block); pitch LFO now control-rate (one `sin`+`pow` per block, phase advances per block — per-voice freq writes stay per-sample so glide is unchanged); sine oscillators use a shared 1024-point wavetable with linear interpolation (max error ~5e-6, unit-tested vs `sin()` < 1e-4) instead of ~1.4 M `sin()`/s. Savings: F10 ≤352,800 pow/s → ~100/s; F12 44,100 pow/s + 44,100 sin/s → ~100/s each; F11 ~1.4 M sin/s → table lookups.
 
 **Wave 3 — Structure.**
-- **S7 — MainActivity decomposition (L, sub-phases):** split into `ui/` screens/components + `TransportController` + `AppViewModel` until no file exceeds ~800 lines (F7, F15).
+- **S7 — MainActivity decomposition (L, sub-phases):** split into `ui/` screens/components + `TransportController` + `AppViewModel` until no file exceeds ~800 lines (F7, F15). **S7a ✅ v0.6.26:** `TransportController` owns arp/repeat/seq jobs + sequencer (F15); `MainActivity` 2520 → 2407 lines. Remaining: `ui/` component extraction (status/pads/looper/menus) + recording/preset controllers.
 
 **Conditional.**
 - **S8 — Oboe (L):** only if S1 misses the latency gate; NDK/CMake added to CI, thin JNI shim around the existing Kotlin engine.

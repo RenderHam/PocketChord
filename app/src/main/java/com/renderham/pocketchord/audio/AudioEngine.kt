@@ -307,7 +307,7 @@ class AudioEngine(
     }
 
     /** Display oscilloscope: final-output ring, filled only while on. */
-    fun setScopeOn(on: Boolean) {
+    fun setScope(on: Boolean) {
         commands.offer(EngineCommand.SetScope(on))
     }
 

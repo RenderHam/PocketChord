@@ -1330,7 +1330,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
 
     // OSC view: feed the engine's output ring, sample it at ~30 fps.
     LaunchedEffect(oscView) {
-        engine.setScopeOn(oscView)
+        engine.setScope(oscView)
         if (!oscView) return@LaunchedEffect
         while (true) {
             engine.scope.readInto(scopeSamples)

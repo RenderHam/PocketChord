@@ -159,8 +159,17 @@ class SynthCoreTest {
                 lfoRateHz = 8f,
             )
             synth.noteOn(440f)
+            // Render in production-sized 10 ms blocks: the pitch LFO updates
+            // at control rate (once per block, S6/F12), so divergence shows
+            // across blocks, not within one giant buffer.
             val buf = FloatArray(8820) // 200 ms
-            synth.render(buf)
+            var off = 0
+            while (off < buf.size) {
+                val chunk = FloatArray(minOf(441, buf.size - off))
+                synth.render(chunk)
+                chunk.copyInto(buf, off)
+                off += chunk.size
+            }
             return buf
         }
         val flat = renderWithDepth(0f)

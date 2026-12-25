@@ -31,7 +31,7 @@ class EngineCommandQueueTest {
 
     @Test
     fun dropsNewestWhenFull() {
-        val q = EngineCommandQueue(capacity = 3) // usable slots = capacity - 1
+        val q = EngineCommandQueue(capacity = 4) // usable slots = capacity - 1
         q.offer(note(1))
         q.offer(note(2))
         q.offer(note(3))

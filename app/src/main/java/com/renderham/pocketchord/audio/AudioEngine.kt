@@ -15,9 +15,9 @@ import kotlin.concurrent.thread
  * S5 (docs/stability-plan.md F13): every UI→engine write posts an
  * [EngineCommand] — the render thread drains the queue at each buffer start
  * and is the only writer of synth/FX/sampler/drum state. Exceptions that
- * stay direct: [setVocoder]/[micCapture]/[micRelease] (mic control, needs
- * synchronous results), [looper] (its own lock) and [onFocusLoss]
- * (@Volatile callback).
+ * stay direct: [setVocoder]/[micCapture]/[micRelease] mic start/stop (needs
+ * synchronous results; the vocoder reset itself is queued),
+ * [looper] (its own lock) and [onFocusLoss] (@Volatile callback).
  */
 class AudioEngine(
     val sampleRate: Int = 44_100,
@@ -217,14 +217,14 @@ class AudioEngine(
         if (on) {
             if (vocoderOn && mic.running) return true
             mic.stop()
-            vocoder.reset()
+            commands.offer(EngineCommand.VocoderReset)
             vocoderOn = mic.start { window, _ -> vocoder.analyze(window) }
             return vocoderOn
         }
         if (!vocoderOn && !mic.running) return true
         vocoderOn = false
         mic.stop()
-        vocoder.reset()
+        commands.offer(EngineCommand.VocoderReset)
         return true
     }
 
@@ -421,6 +421,7 @@ class AudioEngine(
             is EngineCommand.LoadSample -> sampler.load(cmd.data, cmd.f0)
             EngineCommand.ClearSample -> sampler.clear()
             EngineCommand.SampleAllOff -> sampler.noteOff()
+            EngineCommand.VocoderReset -> vocoder.reset()
         }
     }
 

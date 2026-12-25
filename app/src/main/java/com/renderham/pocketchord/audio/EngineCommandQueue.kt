@@ -3,12 +3,13 @@ package com.renderham.pocketchord.audio
 /**
  * UI → audio-thread command channel (S5, docs/stability-plan.md F13).
  *
- * Single producer (main thread), single consumer (render thread). The
- * producer never blocks — at capacity the newest command is dropped, because
- * a stalled UI must not turn into an ANR. The consumer drains everything
- * pending at the top of each 10 ms buffer, before rendering, so commands
- * land in the same block a direct call would have hit: no added latency,
- * no locks on the hot path. Generalizes the old `MidiEventQueue` pattern.
+ * One consumer (render thread), drained lock-free at the top of each 10 ms
+ * buffer before rendering, so commands land in the same block a direct call
+ * would have hit: no added latency. Producers (main thread, plus the
+ * sample-restore IO coroutine) are serialized with a short lock — the
+ * consumer never takes it — and never block when full: at capacity the
+ * newest command is dropped, because a stalled UI must not turn into an
+ * ANR. Generalizes the old `MidiEventQueue` pattern.
  */
 internal class EngineCommandQueue(private val capacity: Int = 512) {
 
@@ -22,13 +23,18 @@ internal class EngineCommandQueue(private val capacity: Int = 512) {
     @Volatile
     private var readIdx = 0
 
-    /** Append [cmd]; drops it when full. Never blocks. */
+    /** Serializes producers; the consumer ([drain]) never takes it. */
+    private val offerLock = Any()
+
+    /** Append [cmd]; drops it when full. Never blocks the audio thread. */
     fun offer(cmd: EngineCommand) {
-        val w = writeIdx
-        val next = if (w + 1 == capacity) 0 else w + 1
-        if (next == readIdx) return // full — drop the newest, keep state coherent
-        items[w] = cmd
-        writeIdx = next
+        synchronized(offerLock) {
+            val w = writeIdx
+            val next = if (w + 1 == capacity) 0 else w + 1
+            if (next == readIdx) return // full — drop the newest, keep state coherent
+            items[w] = cmd
+            writeIdx = next
+        }
     }
 
     /** Apply every pending command in arrival order. Render thread only. */
@@ -74,5 +80,6 @@ internal sealed interface EngineCommand {
     data class LoadSample(val data: FloatArray, val f0: Float) : EngineCommand
     data object ClearSample : EngineCommand
     data object SampleAllOff : EngineCommand
+    data object VocoderReset : EngineCommand
     data class DrumHit(val voice: DrumVoice, val kit: DrumKit, val velocity: Float) : EngineCommand
 }

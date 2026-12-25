@@ -3,6 +3,7 @@ package com.renderham.pocketchord.audio
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.concurrent.thread
 
 class EngineCommandQueueTest {
 
@@ -62,5 +63,22 @@ class EngineCommandQueueTest {
         q.drain { got += (it as EngineCommand.NoteOn).frequency.toInt() }
         assertEquals(listOf(10, 11), got)
         assertTrue(got.size == 2)
+    }
+
+    @Test
+    fun concurrentProducersLoseNothing() {
+        // Main thread + sample-restore IO coroutine both post in production;
+        // the producer lock must serialize them without losing commands.
+        val q = EngineCommandQueue(capacity = 1024)
+        val producers = (1..4).map { t ->
+            thread {
+                repeat(250) { q.offer(note(t)) }
+            }
+        }
+        producers.forEach { it.join() }
+        val got = mutableListOf<Int>()
+        q.drain { got += (it as EngineCommand.NoteOn).frequency.toInt() }
+        assertEquals(1000, got.size)
+        assertEquals(setOf(1, 2, 3, 4), got.toSet())
     }
 }

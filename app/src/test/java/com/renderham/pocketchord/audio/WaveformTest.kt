@@ -3,7 +3,9 @@ package com.renderham.pocketchord.audio
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sin
 
 class WaveformTest {
     @Test
@@ -12,6 +14,22 @@ class WaveformTest {
         osc.waveform = Waveform.SINE
         osc.frequency = 440f
         repeat(2000) { assertTrue(osc.next() in -1f..1f) }
+    }
+
+    @Test
+    fun sine_tableMatchesTrueSineWithinInterpError() {
+        // S6/F11: wavetable + linear interpolation must track sin(2π·phase)
+        // closely over a full cycle (1 Hz at 44.1 kHz steps phase finely).
+        val osc = Oscillator(44_100)
+        osc.waveform = Waveform.SINE
+        osc.frequency = 1f
+        var maxErr = 0f
+        repeat(44_100) {
+            val expected = sin(osc.phase() * 2.0 * PI).toFloat()
+            val got = osc.next()
+            maxErr = maxOf(maxErr, abs(got - expected))
+        }
+        assertTrue("maxErr=$maxErr", maxErr < 1e-4f)
     }
 
     @Test

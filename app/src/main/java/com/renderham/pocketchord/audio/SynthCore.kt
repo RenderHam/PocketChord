@@ -191,17 +191,21 @@ class SynthCore(
             1f
         }
 
-        for (i in outL.indices) {
-            // Shared pitch LFO (sine, -1..1)
-            val lfo = sin(lfoPhase * 2.0 * PI).toFloat()
-            lfoPhase += lfoInc
-            if (lfoPhase >= 1f) lfoPhase -= 1f
-            val pitchMod = if (depthCents > 0f) {
-                2f.pow((lfo * depthCents) / 1200f)
-            } else {
-                1f
-            }
+        // S6 (F10/F12): the detune factor is a preset constant and the shared
+        // pitch LFO only needs control-rate updates — compute both once per
+        // block here instead of pow()/sin() per voice per sample below. The
+        // per-voice frequency writes stay in the loop (cheap stores) so glide
+        // interaction is unchanged.
+        val detune = 2f.pow(preset.osc2DetuneCents / 1200f)
+        val pitchMod = if (depthCents > 0f) {
+            2f.pow(sin(lfoPhase * 2.0 * PI).toFloat() * depthCents / 1200f)
+        } else {
+            1f
+        }
+        lfoPhase += lfoInc * outL.size
+        if (lfoPhase >= 1f) lfoPhase %= 1f
 
+        for (i in outL.indices) {
             var sample = 0f
             var sampleR = 0f
             for (v in voices) {
@@ -226,7 +230,6 @@ class SynthCore(
                     continue
                 }
                 if (depthCents > 0f) {
-                    val detune = 2f.pow(preset.osc2DetuneCents / 1200f)
                     v.osc1.frequency = v.currentFrequency * pitchMod
                     v.osc2.frequency = v.currentFrequency * detune * pitchMod
                     v.osc1R.frequency = v.currentFrequency * pitchMod * (1f + STEREO_DETUNE)

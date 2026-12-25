@@ -20,7 +20,7 @@ class Oscillator(private val sampleRate: Int) {
     /** Advances one sample and returns it in -1..1. */
     fun next(): Float {
         val sample = when (waveform) {
-            Waveform.SINE -> sin(phase * 2.0 * PI).toFloat()
+            Waveform.SINE -> sineTable(phase)
             Waveform.SAW -> 2f * phase - 1f
             Waveform.TRIANGLE -> 4f * abs(phase - 0.5f) - 1f
             Waveform.SQUARE -> if (phase < 0.5f) 1f else -1f
@@ -35,5 +35,28 @@ class Oscillator(private val sampleRate: Int) {
 
     fun reset() {
         phase = 0f
+    }
+
+    companion object {
+        /**
+         * One cycle of sine generated once (S6/F11): the render loop runs up
+         * to 32 oscillators, so a per-sample `sin()` cost ~1.4 M calls/s.
+         * Linear interpolation over 1024 points keeps max error ~5e-6.
+         */
+        private const val TABLE_SIZE = 1024
+
+        private val TABLE = FloatArray(TABLE_SIZE) { i ->
+            sin(i.toDouble() / TABLE_SIZE * 2.0 * PI).toFloat()
+        }
+
+        /** Sine at phase 0..1 via the shared table. */
+        private fun sineTable(phase: Float): Float {
+            val x = phase * TABLE_SIZE
+            val i = x.toInt().coerceIn(0, TABLE_SIZE - 1)
+            val frac = x - i
+            val a = TABLE[i]
+            val b = TABLE[(i + 1) % TABLE_SIZE]
+            return a + (b - a) * frac
+        }
     }
 }

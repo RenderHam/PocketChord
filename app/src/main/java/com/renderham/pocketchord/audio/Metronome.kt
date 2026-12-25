@@ -14,7 +14,7 @@ import kotlin.math.sin
  */
 class Metronome(private val sampleRate: Int) {
 
-    /** UI toggles this; audio thread reads it. */
+    /** Set from the engine command queue (S5); audio thread reads it. */
     @Volatile
     var on: Boolean = false
 

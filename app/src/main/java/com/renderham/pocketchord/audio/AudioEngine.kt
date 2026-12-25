@@ -11,7 +11,13 @@ import kotlin.concurrent.thread
 
 /**
  * Streams [SynthCore] output to [AudioTrack] on a dedicated thread.
- * UI calls [noteOn]/[noteOff]; never touches the main thread's audio path.
+ *
+ * S5 (docs/stability-plan.md F13): every UI→engine write posts an
+ * [EngineCommand] — the render thread drains the queue at each buffer start
+ * and is the only writer of synth/FX/sampler/drum state. Exceptions that
+ * stay direct: [setVocoder]/[micCapture]/[micRelease] (mic control, needs
+ * synchronous results), [looper] (its own lock) and [onFocusLoss]
+ * (@Volatile callback).
  */
 class AudioEngine(
     val sampleRate: Int = 44_100,
@@ -25,6 +31,9 @@ class AudioEngine(
     val vocoder = Vocoder(sampleRate)
     val mic = MicCapture(sampleRate)
     val sampler = Sampler(sampleRate)
+
+    /** UI → render-thread commands (S5); drained at the top of each block. */
+    private val commands = EngineCommandQueue()
 
     /** True while the Sample sound is selected: chords route to the sampler. */
     @Volatile
@@ -116,6 +125,7 @@ class AudioEngine(
             val blockBudgetNanos = (bufL.size * 1_500_000_000L) / sampleRate
             var lastHandoff = 0L
             while (running) {
+                commands.drain(::applyCommand)
                 if (stereoOn) {
                     synth.renderStereo(bufL, bufR)
                     sampler.render(tmp)
@@ -230,87 +240,188 @@ class AudioEngine(
     }
 
     fun noteOn(frequency: Float, velocity: Float = 1f) {
-        if (sampleSound) sampler.noteOn(frequency, velocity) else synth.noteOn(frequency, velocity)
+        commands.offer(EngineCommand.NoteOn(frequency, velocity))
     }
 
     fun noteOff(frequency: Float) {
-        if (sampleSound) sampler.noteOff(frequency) else synth.noteOff(frequency)
+        commands.offer(EngineCommand.NoteOff(frequency))
     }
 
     fun allNotesOff() {
-        synth.allNotesOff()
-        sampler.noteOff()
-        drums.reset()
+        commands.offer(EngineCommand.AllNotesOff)
     }
 
     fun drumHit(voice: DrumVoice, kit: DrumKit, velocity: Float = 1f) {
-        drums.trigger(voice, kit, velocity)
+        commands.offer(EngineCommand.DrumHit(voice, kit, velocity))
     }
 
     fun setPreset(preset: Preset) {
-        if (preset.isSample != sampleSound) {
-            // Instrument switch: release both engines so no chord hangs mid-switch.
-            synth.allNotesOff()
-            sampler.noteOff()
-        }
-        sampleSound = preset.isSample
-        synth.preset = preset
-        // Filter LFO (Phase 39): the preset's LFO rate/depth sweep the LPF
-        // cutoff while the LPF effect runs (depth 0 = static, as before).
-        val depth = (preset.lfoDepthCents / 24f).coerceIn(0f, 1f)
-        fx.lpf.lfoRateHz = preset.lfoRateHz
-        fx.lpf.lfoDepth = depth
-        fxR.lpf.lfoRateHz = preset.lfoRateHz
-        fxR.lpf.lfoDepth = depth
+        commands.offer(EngineCommand.SetPreset(preset))
     }
 
     fun setFx(type: FxType) {
-        fx.type = type
-        fx.reset()
-        fxR.type = type
-        fxR.reset()
+        commands.offer(EngineCommand.SetFx(type))
     }
 
     /** Delay time for both channels (tap tempo / BPM sync). */
     fun setDelayMs(ms: Float) {
-        fx.delay.timeMs = ms
-        fxR.delay.timeMs = ms
+        commands.offer(EngineCommand.SetDelayMs(ms))
     }
 
     /** Push the UI BPM into the shared bar clock (0 stops it). */
     fun setBpm(bpm: Int) {
-        clock.setBpm(bpm)
+        commands.offer(EngineCommand.SetBpm(bpm))
     }
 
     fun setEnvelope(preset: EnvelopePreset) {
-        synth.envelopeOverride = preset
+        commands.offer(EngineCommand.SetEnvelope(preset))
     }
 
     /** Fine-tune attack/release (seconds, device +wheel); null clears back to the preset. */
     fun setEnvelopeTweak(attackSeconds: Float?, releaseSeconds: Float?) {
-        synth.envAttackSeconds = attackSeconds
-        synth.envReleaseSeconds = releaseSeconds
+        commands.offer(EngineCommand.SetEnvelopeTweak(attackSeconds, releaseSeconds))
     }
 
     /** Voices allowed to sound (device OSC menu: 8/4/2/1). */
     fun setVoiceLimit(voices: Int) {
-        synth.voiceLimit = voices
+        commands.offer(EngineCommand.SetVoiceLimit(voices))
     }
 
     fun setGlide(ms: Float) {
-        synth.glideMs = ms.coerceAtLeast(0f)
+        commands.offer(EngineCommand.SetGlide(ms))
     }
 
     /** Master volume 0..1 (AudioTrack gain). */
     fun setVolume(volume: Float) {
-        lastVolume = volume.coerceIn(0f, 1f)
-        applyVolume()
+        commands.offer(EngineCommand.SetVolume(volume))
     }
 
     /** Manual Out Lvl: true = LINE (−10 dB), false = HOT (full scale). */
     fun setOutLevel(line: Boolean) {
-        lineOut = line
-        applyVolume()
+        commands.offer(EngineCommand.SetOutLevel(line))
+    }
+
+    /** Manual Stereo: detuned right channel, interleaved stereo out. */
+    fun setStereo(on: Boolean) {
+        commands.offer(EngineCommand.SetStereo(on))
+    }
+
+    /** Display oscilloscope: final-output ring, filled only while on. */
+    fun setScopeOn(on: Boolean) {
+        commands.offer(EngineCommand.SetScope(on))
+    }
+
+    /** Metronome click on/off (blueprint track 7). */
+    fun setMetro(on: Boolean) {
+        commands.offer(EngineCommand.SetMetro(on))
+    }
+
+    /** Metronome click level 0..1. */
+    fun setMetroGain(gain: Float) {
+        commands.offer(EngineCommand.SetMetroGain(gain))
+    }
+
+    /** Vocoder formant/Q/gate/noise/attack/release (settings screen). */
+    fun configureVocoder(
+        formantSt: Int,
+        bandQ: Float,
+        gate: Int,
+        vocAttackMs: Float,
+        vocReleaseMs: Float,
+        noiseLevel: Int,
+    ) {
+        commands.offer(
+            EngineCommand.ConfigureVocoder(formantSt, bandQ, gate, vocAttackMs, vocReleaseMs, noiseLevel),
+        )
+    }
+
+    /** Swap the sampler's audio (mic take / restore) on the render thread. */
+    fun loadSample(samples: FloatArray, f0: Float) {
+        commands.offer(EngineCommand.LoadSample(samples, f0))
+    }
+
+    /** Drop the loaded sample (factory reset). */
+    fun clearSample() {
+        commands.offer(EngineCommand.ClearSample)
+    }
+
+    /** Release every sampler voice without touching the synth. */
+    fun samplerAllOff() {
+        commands.offer(EngineCommand.SampleAllOff)
+    }
+
+    /** Render thread only: apply one queued UI command (S5). */
+    private fun applyCommand(cmd: EngineCommand) {
+        when (cmd) {
+            is EngineCommand.NoteOn ->
+                if (sampleSound) sampler.noteOn(cmd.frequency, cmd.velocity)
+                else synth.noteOn(cmd.frequency, cmd.velocity)
+            is EngineCommand.NoteOff ->
+                if (sampleSound) sampler.noteOff(cmd.frequency) else synth.noteOff(cmd.frequency)
+            EngineCommand.AllNotesOff -> {
+                synth.allNotesOff()
+                sampler.noteOff()
+                drums.reset()
+            }
+            is EngineCommand.DrumHit -> drums.trigger(cmd.voice, cmd.kit, cmd.velocity)
+            is EngineCommand.SetPreset -> {
+                if (cmd.preset.isSample != sampleSound) {
+                    // Instrument switch: release both engines so no chord hangs mid-switch.
+                    synth.allNotesOff()
+                    sampler.noteOff()
+                }
+                sampleSound = cmd.preset.isSample
+                synth.preset = cmd.preset
+                // Filter LFO (Phase 39): the preset's LFO rate/depth sweep the LPF
+                // cutoff while the LPF effect runs (depth 0 = static, as before).
+                val depth = (cmd.preset.lfoDepthCents / 24f).coerceIn(0f, 1f)
+                fx.lpf.lfoRateHz = cmd.preset.lfoRateHz
+                fx.lpf.lfoDepth = depth
+                fxR.lpf.lfoRateHz = cmd.preset.lfoRateHz
+                fxR.lpf.lfoDepth = depth
+            }
+            is EngineCommand.SetFx -> {
+                fx.type = cmd.type
+                fx.reset()
+                fxR.type = cmd.type
+                fxR.reset()
+            }
+            is EngineCommand.SetDelayMs -> {
+                fx.delay.timeMs = cmd.ms
+                fxR.delay.timeMs = cmd.ms
+            }
+            is EngineCommand.SetBpm -> clock.setBpm(cmd.bpm)
+            is EngineCommand.SetEnvelope -> synth.envelopeOverride = cmd.preset
+            is EngineCommand.SetEnvelopeTweak -> {
+                synth.envAttackSeconds = cmd.attackSeconds
+                synth.envReleaseSeconds = cmd.releaseSeconds
+            }
+            is EngineCommand.SetVoiceLimit -> synth.voiceLimit = cmd.voices
+            is EngineCommand.SetGlide -> synth.glideMs = cmd.ms.coerceAtLeast(0f)
+            is EngineCommand.SetVolume -> {
+                lastVolume = cmd.volume.coerceIn(0f, 1f)
+                applyVolume()
+            }
+            is EngineCommand.SetOutLevel -> {
+                lineOut = cmd.line
+                applyVolume()
+            }
+            is EngineCommand.ConfigureVocoder -> vocoder.configure(
+                cmd.formantSt,
+                cmd.bandQ,
+                cmd.gate,
+                cmd.vocAttackMs,
+                cmd.vocReleaseMs,
+                cmd.noiseLevel,
+            )
+            is EngineCommand.SetStereo -> stereoOn = cmd.on
+            is EngineCommand.SetScope -> scopeOn = cmd.on
+            is EngineCommand.SetMetro -> metro.on = cmd.on
+            is EngineCommand.SetMetroGain -> metro.gain = cmd.gain
+            is EngineCommand.LoadSample -> sampler.load(cmd.data, cmd.f0)
+            EngineCommand.ClearSample -> sampler.clear()
+            EngineCommand.SampleAllOff -> sampler.noteOff()
+        }
     }
 
     private fun applyVolume() {

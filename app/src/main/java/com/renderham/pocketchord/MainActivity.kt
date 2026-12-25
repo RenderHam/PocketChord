@@ -499,7 +499,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
             micStatus = "NO PITCH"
             return
         }
-        engine.sampler.load(data, f0)
+        engine.loadSample(data, f0)
         SampleStore.save(activity.filesDir, data, f0)
         micStatus = "SAVED"
         hasSample = true
@@ -598,7 +598,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     /** Stick ↑/↓ in the overlay: selected track level (or click level on MET). */
     fun nudgeMixerGain(dir: Int) {
         if (mixerSel == 6) {
-            engine.metro.gain = (engine.metro.gain + dir * 0.1f).coerceIn(0f, 1f)
+            engine.setMetroGain((engine.metro.gain + dir * 0.1f).coerceIn(0f, 1f))
         } else {
             val tr = engine.looper.tracks[mixerSel]
             tr.gain = (tr.gain + dir * 0.1f).coerceIn(0f, 1f)
@@ -773,7 +773,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
 
     fun stopAllAudio() {
         if (recording) stopMicRecording(commit = false)
-        engine.sampler.noteOff()
+        engine.samplerAllOff()
         strumJob?.cancel()
         strumJob = null
         stopArp()
@@ -1307,8 +1307,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
             settings.envAttackMs?.let { it / 1000f },
             settings.envReleaseMs?.let { it / 1000f },
         )
-        engine.stereoOn = settings.stereo
-        engine.vocoder.configure(
+        engine.setStereo(settings.stereo)
+        engine.configureVocoder(
             settings.formantSt,
             settings.bandQ,
             settings.gate,
@@ -1330,7 +1330,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
 
     // OSC view: feed the engine's output ring, sample it at ~30 fps.
     LaunchedEffect(oscView) {
-        engine.scopeOn = oscView
+        engine.setScopeOn(oscView)
         if (!oscView) return@LaunchedEffect
         while (true) {
             engine.scope.readInto(scopeSamples)
@@ -1431,7 +1431,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     LaunchedEffect(Unit) {
         launch(Dispatchers.IO) {
             val saved = SampleStore.load(activity.filesDir)
-            if (saved != null) engine.sampler.load(saved.first, saved.second)
+            if (saved != null) engine.loadSample(saved.first, saved.second)
         }
     }
 
@@ -1443,7 +1443,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
             engine.looper.storeReady = true
         }
     }
-    LaunchedEffect(metroOn) { engine.metro.on = metroOn }
+    LaunchedEffect(metroOn) { engine.setMetro(metroOn) }
 
     // 10 Hz looper tick (S2b): refresh transport UI only while the looper
     // needs it — playing, mixer open, session loading, cap flash. Idle
@@ -1525,7 +1525,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                 // can't resurrect loops.bin after the delete (REQ-5).
                 engine.looper.wipe(activity.filesDir)
                 runCatching { SampleStore.delete(activity.filesDir) }
-                engine.sampler.clear()
+                engine.clearSample()
                 engine.setVocoder(false)
                 vm.factoryReset()
                 // Transient UI that activity.recreate() used to clear (S4):

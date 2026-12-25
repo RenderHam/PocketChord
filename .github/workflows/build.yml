@@ -54,6 +54,9 @@ jobs:
       - name: Generate Baseline Profile (S3c)
         run: |
           yes | sdkmanager --licenses || true
+          # Restored AVD (cache) skips AGP's package-install path; hardware
+          # defaults for an existing AVD need the emulator package present.
+          sdkmanager "emulator"
           ./gradlew :app:generateReleaseBaselineProfile \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
 

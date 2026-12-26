@@ -1475,7 +1475,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                     .padding(3.dp)
                     .background(DisplayBg, RoundedCornerShape(7.dp))
                     .border(2.dp, DisplayRing, RoundedCornerShape(7.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    // v5: 68 - 6 (bezel gap) - 10 (text pad) = 52dp for the
+                    // 3-line block; v8 left only 46dp and clipped "press a chord".
+                    .padding(horizontal = 12.dp, vertical = 5.dp)
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onTap = {

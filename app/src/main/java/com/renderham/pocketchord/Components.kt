@@ -83,6 +83,7 @@ internal val CoralContrast = Color(0xFFEFE3C8)
  * offset down-right, hidden while the face is pressed (the face then slides
  * into the shadow). [offset] is the rest-state shadow distance in dp.
  */
+@Composable
 internal fun BoxScope.HardShadow(shape: Shape, offset: Dp) {
     Box(
         modifier = Modifier

@@ -73,6 +73,33 @@ every chip stays reachable by scroll instead of clipping (the "(scroll)"
 behavior the README already documents). Toggle states and the per-chip 10 Hz
 recomposition scopes (stability-plan F6/S2a) are preserved.
 
+## Device-test fixes (manual pass, 2026-12-26)
+
+Found on a landscape device with visible status bar and right-edge 3-button
+navigation:
+
+- **Curved arrows removed** — the rotation arrows baked into
+  `joystick_ring.png` are gone from the generator; the ring art is now
+  cardinal ticks + pointers + hatching only.
+- **Bigger joystick** — cell 120 → 136 dp, knob 48 → 56 dp, max pull
+  36 → 40 dp (knob half + pull still equals half the cell, so the knob can
+  never leave the cell), highlight dot 28 → 34 dp at ±48 dp. The ring art is
+  scaled ×1.2 in the generator (fills 65 % → 81 % of its canvas), so the
+  visible ring grows ~40 %; drag/deadzone/sector logic is untouched. The
+  generator's `<vector>`/`<selector>` writers were deleted with it — never
+  committed, and rerunning the generator used to trip `validate_assets.py`.
+- **OLED text no longer clipped** — the migration's bezel chain left the
+  3-line block with 46 dp inside the 68 dp box (pre-migration: 52 dp), which
+  cut "press a chord"; text padding vertical 8 → 5 dp restores 52 dp.
+- **System bars blend with the window** — the ink frame is drawn outside
+  `windowInsetsPadding`, so a visible status bar sits *inside* the window
+  instead of leaving a gap above it; content stays inset, so no UI ever
+  overlaps the bars (hiding the status bar in settings still works). The
+  3-button nav strip takes the `Shell` tint via `window.navigationBarColor`
+  (deprecated at targetSdk 35 but still colors 3-button nav; where it is
+  ignored, the Shell drawn behind the bars shows through) with dark buttons
+  for contrast.
+
 ## Verify
 
 Local (no Android SDK required):

@@ -1,35 +1,48 @@
 package com.renderham.pocketchord
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,18 +50,47 @@ import kotlin.math.atan2
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-// —— Shell palette (hi-chord beige body, dark OLED, coloured buttons) ——
+// —— Vintage sun-faded comic palette (ink-and-parchment; docs/vintage-comic-ui.md) ——
 
-internal val Cream = Color(0xFFF5EFE2)
-internal val CreamDark = Color(0xFFE4D9C3)
-internal val Shell = Color(0xFFECEAE6)
-internal val Ink = Color(0xFF1C1C1E)
-internal val DisplayBg = Color(0xFF1E2124)
-internal val DisplayFg = Color(0xFF7DFCA8)
-internal val GreyBtn = Color(0xFF9AA0A6)
-internal val YellowBtn = Color(0xFFF0B90B)
-internal val RedBtn = Color(0xFFE2574C)
-internal val JoyBg = Color(0xFFD8D4CC)
+/** Pad / chip / button face cream. */
+internal val Cream = Color(0xFFE8D9BC)
+/** Pressed cream (pad held, button down). */
+internal val CreamPressed = Color(0xFFD1BE9B)
+/** Outer shell parchment. */
+internal val Shell = Color(0xFFE4D5B5)
+/** Ink outline, hard shadow, glyphs on cream. */
+internal val Ink = Color(0xFF231F1D)
+/** Faded LCD glass. */
+internal val DisplayBg = Color(0xFF26312B)
+/** Faded LCD glyphs. */
+internal val DisplayFg = Color(0xFF9BC2AC)
+/** LCD bezel inset ring. */
+internal val DisplayRing = Color(0xFF4A5B51)
+/** Key button — slate mode fill (rest / pressed). */
+internal val GreyBtn = Color(0xFF7F8F94)
+internal val GreyBtnPressed = Color(0xFF647378)
+/** Sound button — yellow mode fill (rest / pressed). */
+internal val YellowBtn = Color(0xFFD49E34)
+internal val YellowBtnPressed = Color(0xFFB27F20)
+/** Mode button + danger — coral mode fill (rest / pressed). */
+internal val RedBtn = Color(0xFFC2513B)
+internal val RedBtnPressed = Color(0xFF9B3B2A)
+/** Coral contrast label/icon tint. */
+internal val CoralContrast = Color(0xFFEFE3C8)
+
+/**
+ * Hard comic drop shadow behind a control face: an ink copy of the shape
+ * offset down-right, hidden while the face is pressed (the face then slides
+ * into the shadow). [offset] is the rest-state shadow distance in dp.
+ */
+internal fun BoxScope.HardShadow(shape: Shape, offset: Dp) {
+    Box(
+        modifier = Modifier
+            .matchParentSize()
+            .offset(offset, offset)
+            .background(Ink, shape),
+    )
+}
 
 /** Direction from a drag offset (x right, y down). */
 internal fun dirFromOffset(dx: Float, dy: Float): JoyDir? {
@@ -75,13 +117,26 @@ internal fun Joystick(
 ) {
     var knobX by remember { mutableFloatStateOf(0f) }
     var knobY by remember { mutableFloatStateOf(0f) }
+    // Cap press flash: set on any finger-down inside the cell, cleared when
+    // every pointer lifts. One state write per press/release, none per move.
+    var pressed by remember { mutableStateOf(false) }
     val cell = 120.dp
     val maxPull = 36.dp
 
     Box(
         modifier = Modifier
             .size(cell)
-            .background(JoyBg, RoundedCornerShape(50))
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    pressed = true
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.changes.none { it.pressed }) break
+                    }
+                    pressed = false
+                }
+            }
             .pointerInput(Unit) {
                 val maxPx = maxPull.toPx()
                 val threshold = 16.dp.toPx()
@@ -122,21 +177,14 @@ internal fun Joystick(
             .semantics { contentDescription = "Joystick — drag for direction, tap knob to reset" },
         contentAlignment = Alignment.Center,
     ) {
-        // direction ticks
-        val tickColor = Ink.copy(alpha = 0.35f)
-        listOf(
-            Offset(0f, -44f) to "↑",
-            Offset(44f, 0f) to "→",
-            Offset(0f, 44f) to "↓",
-            Offset(-44f, 0f) to "←",
-        ).forEach { (off, label) ->
-            Text(
-                text = label,
-                fontSize = 12.sp,
-                color = tickColor,
-                modifier = Modifier.offset { IntOffset(off.x.roundToInt(), off.y.roundToInt()) },
-            )
-        }
+        // Ring art (rotation arrows, cardinal ticks, hatching) from the
+        // vintage asset pipeline — square source, fits the square cell.
+        Image(
+            painter = painterResource(R.drawable.joystick_ring),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Fit,
+        )
         // highlight flash for current quality direction
         if (highlight != null && highlight != JoyDir.C) {
             val hx = when (highlight) {
@@ -153,23 +201,22 @@ internal fun Joystick(
                 modifier = Modifier
                     .size(28.dp)
                     .offset { IntOffset(hx.dp.toPx().roundToInt(), hy.dp.toPx().roundToInt()) }
-                    .background(Color(0xFF5B7CFA), CircleShape),
+                    .background(RedBtn, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = "•",
-                    color = Color.White,
+                    color = CoralContrast,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
         }
-        // knob
+        // knob: cream cap art swaps to the pressed variant while held
         Box(
             modifier = Modifier
                 .offset { IntOffset(knobX.roundToInt(), knobY.roundToInt()) }
                 .size(48.dp)
-                .background(Color(0xFF3A3A3A), CircleShape)
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = { onDir(JoyDir.C) },
@@ -178,10 +225,14 @@ internal fun Joystick(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(14.dp)
-                    .background(Cream, CircleShape),
+            Image(
+                painter = painterResource(
+                    if (pressed) R.drawable.joystick_cap_pressed
+                    else R.drawable.joystick_cap_rest
+                ),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit,
             )
         }
     }
@@ -193,6 +244,7 @@ internal fun FnKey(
     value: String,
     color: Color,
     textColor: Color,
+    pressedColor: Color = color,
     active: Boolean = false,
     modifier: Modifier = Modifier,
     onTap: () -> Unit,
@@ -200,46 +252,72 @@ internal fun FnKey(
     onDown: () -> Unit = {},
     onUp: () -> Unit = {},
 ) {
-    Column(
-        modifier = modifier
-            .height(54.dp)
-            .background(color, RoundedCornerShape(10.dp))
-            .pointerInput(label) {
-                detectTapGestures(
-                    onPress = {
-                        onDown()
-                        try {
-                            tryAwaitRelease()
-                        } finally {
-                            onUp()
-                        }
-                    },
-                    onTap = { onTap() },
-                    onLongPress = { onLongPress() },
-                )
-            }
-            .semantics { contentDescription = "$label $value. Tap to change, hold for menu." }
-            .padding(horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+    val shape = RoundedCornerShape(10.dp)
+    var pressed by remember { mutableStateOf(false) }
+    Box(
+        modifier = modifier.height(54.dp),
     ) {
-        Text(
-            text = label,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = textColor.copy(alpha = 0.85f),
-            maxLines = 1,
-        )
-        Text(
-            text = if (active) "▾ $value" else value,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            color = textColor,
-            maxLines = 1,
-            textAlign = TextAlign.Center,
-        )
+        // Hard comic shadow drops away while pressed — reference pad_mode_*_pressed
+        // has no baked shadow; the face darkens and slides 2 dp down-right.
+        if (!pressed) {
+            HardShadow(shape = shape, offset = 3.dp)
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .offset(if (pressed) 2.dp else 0.dp, if (pressed) 2.dp else 0.dp)
+                .background(if (pressed) pressedColor else color, shape)
+                .border(2.dp, Ink, shape)
+                .pointerInput(label) {
+                    detectTapGestures(
+                        onPress = {
+                            pressed = true
+                            onDown()
+                            try {
+                                tryAwaitRelease()
+                            } finally {
+                                pressed = false
+                                onUp()
+                            }
+                        },
+                        onTap = { onTap() },
+                        onLongPress = { onLongPress() },
+                    )
+                }
+                .semantics { contentDescription = "$label $value. Tap to change, hold for menu." }
+                .padding(horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = label,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = textColor.copy(alpha = 0.85f),
+                maxLines = 1,
+            )
+            Text(
+                text = if (active) "▾ $value" else value,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = textColor,
+                maxLines = 1,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
+
+/** Per-degree badge tints from the reference preview (pad label chips). */
+private val DegreeBadgeTints = mapOf(
+    1 to Color(0xFFF4DF9B),
+    2 to Color(0xFFEEDBB2),
+    3 to Color(0xFFDCE3C7),
+    4 to Color(0xFFEEDBB2),
+    5 to Color(0xFFCBE0DF),
+    6 to Color(0xFFF2C9B8),
+    7 to Color(0xFFE6D4E8),
+)
 
 @Composable
 internal fun PadButton(
@@ -250,49 +328,111 @@ internal fun PadButton(
     onPress: () -> Unit,
     onRelease: () -> Unit,
 ) {
+    val shape = RoundedCornerShape(12.dp)
     Box(
-        modifier = modifier
-            .fillMaxHeight()
-            .background(
-                color = if (held) Color(0xFFB8E0B8) else Cream,
-                shape = RoundedCornerShape(12.dp),
-            )
-            .pointerInput(degree) {
-                detectTapGestures(
-                    onPress = {
-                        onPress()
-                        try {
-                            tryAwaitRelease()
-                        } finally {
-                            onRelease()
-                        }
-                    },
-                )
-            }
-            .semantics { contentDescription = "Chord degree $degree, $chord" },
+        modifier = modifier.fillMaxHeight(),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                modifier = Modifier
-                    .size(width = 36.dp, height = 24.dp)
-                    .background(CreamDark, RoundedCornerShape(6.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
+        // Rest: hard ink shadow. The pressed reference PNG has no baked
+        // shadow, so a held pad drops the shadow and slides 2 dp down-right.
+        if (!held) {
+            HardShadow(shape = shape, offset = 4.dp)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .offset(if (held) 2.dp else 0.dp, if (held) 2.dp else 0.dp)
+                .background(if (held) CreamPressed else Cream, shape)
+                .border(2.5.dp, Ink, shape)
+                .pointerInput(degree) {
+                    detectTapGestures(
+                        onPress = {
+                            onPress()
+                            try {
+                                tryAwaitRelease()
+                            } finally {
+                                onRelease()
+                            }
+                        },
+                    )
+                }
+                .semantics { contentDescription = "Chord degree $degree, $chord" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 36.dp, height = 24.dp)
+                        .background(
+                            DegreeBadgeTints[degree] ?: CreamPressed,
+                            RoundedCornerShape(6.dp),
+                        )
+                        .border(1.5.dp, Ink.copy(alpha = 0.22f), RoundedCornerShape(6.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = degree.toString(),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Ink,
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = degree.toString(),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    text = chord,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
                     color = Ink,
                 )
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = chord,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                color = Ink,
-            )
+        }
+    }
+}
+
+/**
+ * Bottom-strip pill chip (vintage comic styling): fixed width so chips can
+ * never compress, hard 2 dp ink shadow, ink outline, cream rest face that
+ * inverts to ink while [active]. The containing row scrolls horizontally so
+ * every chip stays reachable on narrow screens.
+ */
+@Composable
+internal fun ComicChip(
+    active: Boolean,
+    width: Dp,
+    description: String,
+    onTap: () -> Unit,
+    onHold: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    label: @Composable () -> Unit,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    val onTapState = rememberUpdatedState(onTap)
+    val onHoldState = rememberUpdatedState(onHold)
+    Box(
+        modifier = modifier.width(width).height(30.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        HardShadow(shape = shape, offset = 2.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(if (active) Ink else Cream, shape)
+                .border(2.dp, Ink, shape)
+                .pointerInput(Unit) {
+                    val hold = onHoldState.value
+                    detectTapGestures(
+                        onTap = { onTapState.value() },
+                        onLongPress = if (hold != null) {
+                            { _: Offset -> hold() }
+                        } else {
+                            null
+                        },
+                    )
+                }
+                .semantics { contentDescription = description },
+            contentAlignment = Alignment.Center,
+        ) {
+            label()
         }
     }
 }
@@ -311,7 +451,7 @@ internal fun SpeakerGrill(modifier: Modifier = Modifier) {
                 val dy = r - (rows - 1) / 2f
                 if (dx * dx + dy * dy > 9f) continue
                 drawCircle(
-                    color = Color(0xFF3A3A3A),
+                    color = Ink,
                     radius = dotR,
                     center = Offset(gapX / 2 + c * gapX, gapY / 2 + r * gapY),
                 )

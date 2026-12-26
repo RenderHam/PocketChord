@@ -23,8 +23,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,12 +43,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -1437,6 +1441,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
             .fillMaxSize()
             .background(Shell)
             .windowInsetsPadding(WindowInsets.systemBars)
+            // Comic ink frame around the whole instrument face (shell-outer).
+            .border(3.dp, Ink, RoundedCornerShape(14.dp))
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -1465,7 +1471,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                 modifier = Modifier
                     .weight(1f)
                     .height(68.dp)
-                    .background(DisplayBg, RoundedCornerShape(10.dp))
+                    // Ink bezel → gap → faded glass → inset ring → text padding.
+                    .border(3.dp, Ink, RoundedCornerShape(10.dp))
+                    .padding(3.dp)
+                    .background(DisplayBg, RoundedCornerShape(7.dp))
+                    .border(2.dp, DisplayRing, RoundedCornerShape(7.dp))
                     .padding(horizontal = 12.dp, vertical = 8.dp)
                     .pointerInput(Unit) {
                         detectTapGestures(
@@ -1797,6 +1807,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                     label = "Key",
                     value = ChordTheory.keyName(keyIndex),
                     color = GreyBtn,
+                    pressedColor = GreyBtnPressed,
                     textColor = Ink,
                     active = menu == Menu.KEY,
                     modifier = Modifier.weight(1f),
@@ -1815,6 +1826,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                     label = "Sound",
                     value = preset.name,
                     color = YellowBtn,
+                    pressedColor = YellowBtnPressed,
                     textColor = Ink,
                     active = menu == Menu.SOUND,
                     modifier = Modifier.weight(1f),
@@ -1837,7 +1849,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                     label = "Mode",
                     value = mode.label,
                     color = RedBtn,
-                    textColor = Color.White,
+                    pressedColor = RedBtnPressed,
+                    textColor = CoralContrast,
                     active = menu == Menu.MODE,
                     modifier = Modifier.weight(1f),
                     onTap = {
@@ -1974,6 +1987,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                         modifier = Modifier
                             .weight(1f)
                             .semantics { contentDescription = "Volume slider" },
+                        colors = SliderDefaults.colors(
+                            thumbColor = Ink,
+                            activeTrackColor = Ink,
+                            inactiveTrackColor = CreamPressed,
+                        ),
                     )
                     Text(
                         text = "${(volume * 100).toInt()}%",
@@ -1984,24 +2002,31 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                     )
                     Box(
                         modifier = Modifier
-                            .height(34.dp)
-                            .background(
-                                color = if (bpm > 0) Ink else Cream,
-                                shape = RoundedCornerShape(8.dp),
-                            )
-                            .pointerInput(Unit) {
-                                detectTapGestures(onTap = { onTapTempo() })
-                            }
-                            .semantics { contentDescription = "Tap tempo" }
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center,
+                            .height(34.dp),
                     ) {
-                        Text(
-                            text = if (bpm > 0) "TAP $bpm" else "TAP",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (bpm > 0) Color.White else Ink,
-                        )
+                        HardShadow(shape = RoundedCornerShape(8.dp), offset = 2.dp)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .background(
+                                    color = if (bpm > 0) Ink else Cream,
+                                    shape = RoundedCornerShape(8.dp),
+                                )
+                                .border(2.dp, Ink, RoundedCornerShape(8.dp))
+                                .pointerInput(Unit) {
+                                    detectTapGestures(onTap = { onTapTempo() })
+                                }
+                                .semantics { contentDescription = "Tap tempo" }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (bpm > 0) "TAP $bpm" else "TAP",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (bpm > 0) Cream else Ink,
+                            )
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
@@ -2087,53 +2112,62 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(30.dp)
-                                    .background(
-                                        color = if (sel) Ink else Cream,
-                                        shape = RoundedCornerShape(8.dp),
-                                    )
-                                    .pointerInput(i) {
-                                        detectTapGestures(
-                                            onTap = {
-                                                haptic()
-                                                if (isMetro) {
-                                                    metroOn = !metroOn
-                                                    persist()
-                                                } else {
-                                                    engine.looper.toggleMute(i)
-                                                }
-                                            },
-                                            onLongPress = {
-                                                haptic()
-                                                if (isMetro) {
-                                                    engine.looper.wipe(activity.filesDir)
-                                                } else {
-                                                    engine.looper.clear(i)
-                                                    engine.looper.saveTo(activity.filesDir)
-                                                }
-                                            },
-                                        )
-                                    }
-                                    .semantics {
-                                        contentDescription =
-                                            if (isMetro) "Metronome" else "Loop track ${i + 1}"
-                                    },
-                                contentAlignment = Alignment.Center,
+                                    .height(30.dp),
                             ) {
-                                Text(
-                                    text = when {
-                                        isMetro && metroOn -> "●MET"
-                                        !empty -> "▶$label"
-                                        else -> label
-                                    },
-                                    fontSize = 11.sp,
-                                    fontWeight = if (sel || !empty) FontWeight.Bold else FontWeight.Medium,
-                                    color = when {
-                                        sel -> Color.White
-                                        dim -> Ink.copy(alpha = 0.35f)
-                                        else -> Ink
-                                    },
-                                )
+                                // Pill styling: hard shadow kept while active
+                                // (reference .pill keeps box-shadow when active).
+                                HardShadow(shape = RoundedCornerShape(8.dp), offset = 2.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            color = if (sel) Ink else Cream,
+                                            shape = RoundedCornerShape(8.dp),
+                                        )
+                                        .border(2.dp, Ink, RoundedCornerShape(8.dp))
+                                        .pointerInput(i) {
+                                            detectTapGestures(
+                                                onTap = {
+                                                    haptic()
+                                                    if (isMetro) {
+                                                        metroOn = !metroOn
+                                                        persist()
+                                                    } else {
+                                                        engine.looper.toggleMute(i)
+                                                    }
+                                                },
+                                                onLongPress = {
+                                                    haptic()
+                                                    if (isMetro) {
+                                                        engine.looper.wipe(activity.filesDir)
+                                                    } else {
+                                                        engine.looper.clear(i)
+                                                        engine.looper.saveTo(activity.filesDir)
+                                                    }
+                                                },
+                                            )
+                                        }
+                                        .semantics {
+                                            contentDescription =
+                                                if (isMetro) "Metronome" else "Loop track ${i + 1}"
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = when {
+                                            isMetro && metroOn -> "●MET"
+                                            !empty -> "▶$label"
+                                            else -> label
+                                        },
+                                        fontSize = 11.sp,
+                                        fontWeight = if (sel || !empty) FontWeight.Bold else FontWeight.Medium,
+                                        color = when {
+                                            sel -> Cream
+                                            dim -> Ink.copy(alpha = 0.35f)
+                                            else -> Ink
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -2191,28 +2225,18 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
             fun LoopChip() {
                 @Suppress("UNUSED_EXPRESSION") loopTick
                 val loopActive = engine.looper.stateOf(loopTrack) != LoopState.EMPTY || mixerOpen
-                Box(
-                    modifier = Modifier
-                        .width(52.dp)
-                        .height(30.dp)
-                        .background(
-                            color = if (loopActive) Ink else Cream,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onTap = { onLoopTap() },
-                                onLongPress = { onLoopHold() },
-                            )
-                        }
-                        .semantics { contentDescription = "Looper transport" },
-                    contentAlignment = Alignment.Center,
+                ComicChip(
+                    active = loopActive,
+                    width = 52.dp,
+                    description = "Looper transport",
+                    onTap = { onLoopTap() },
+                    onHold = { onLoopHold() },
                 ) {
                     Text(
                         text = "LOOP",
                         fontSize = 12.sp,
                         fontWeight = if (loopActive) FontWeight.Bold else FontWeight.Medium,
-                        color = if (loopActive) Color.White else Ink,
+                        color = if (loopActive) Cream else Ink,
                     )
                 }
             }
@@ -2221,179 +2245,131 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                 @Suppress("UNUSED_EXPRESSION") loopTick
                 val loopAnyActive = engine.looper.anyActive()
                 val loopAnyStopped = engine.looper.anyStopped()
-                Box(
-                    modifier = Modifier
-                        .width(52.dp)
-                        .height(30.dp)
-                        .background(
-                            color = if (loopAnyActive || loopAnyStopped) Ink else Cream,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onTap = {
-                                    haptic()
-                                    // Read live state: pointerInput(Unit) never
-                                    // restarts, so composed vals would go stale.
-                                    val looper = engine.looper
-                                    when {
-                                        looper.anyActive() -> looper.stopAll()
-                                        looper.anyStopped() -> looper.startAll()
-                                        else -> loopStatus = "EMPTY"
-                                    }
-                                },
-                                onLongPress = {
-                                    haptic()
-                                    // One-level undo of the selected track's
-                                    // last overdub pass (blueprint §6A).
-                                    loopStatus =
-                                        if (engine.looper.undo(loopTrack)) "UNDID"
-                                        else "NO UNDO"
-                                },
-                            )
+                ComicChip(
+                    active = loopAnyActive || loopAnyStopped,
+                    width = 52.dp,
+                    description = "Looper stop or start all, hold to undo selected track",
+                    onTap = {
+                        haptic()
+                        // Read live state: pointerInput(Unit) never
+                        // restarts, so composed vals would go stale.
+                        val looper = engine.looper
+                        when {
+                            looper.anyActive() -> looper.stopAll()
+                            looper.anyStopped() -> looper.startAll()
+                            else -> loopStatus = "EMPTY"
                         }
-                        .semantics {
-                            contentDescription = "Looper stop or start all, hold to undo selected track"
-                        },
-                    contentAlignment = Alignment.Center,
+                    },
+                    onHold = {
+                        haptic()
+                        // One-level undo of the selected track's
+                        // last overdub pass (blueprint §6A).
+                        loopStatus =
+                            if (engine.looper.undo(loopTrack)) "UNDID"
+                            else "NO UNDO"
+                    },
                 ) {
                     Text(
                         text = if (loopAnyStopped) "PLAY" else "STOP",
                         fontSize = 12.sp,
                         fontWeight = if (loopAnyActive || loopAnyStopped) FontWeight.Bold else FontWeight.Medium,
-                        color = if (loopAnyActive || loopAnyStopped) Color.White else Ink,
+                        color = if (loopAnyActive || loopAnyStopped) Cream else Ink,
                     )
                 }
             }
             // —— Scale chip (tap cycles all 12) + V.LEAD + Glide + VOC + OSC ——
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    // Fixed-width chips overflow narrow screens; scroll keeps
+                    // every chip reachable instead of clipping the bar.
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 // One fixed chip replaces the scrolling row of 12 scale chips.
-                Box(
-                    modifier = Modifier
-                        .width(60.dp)
-                        .height(30.dp)
-                        .background(
-                            color = Ink,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = {
-                                haptic()
-                                stopAllAudio()
-                                scale = Scale.entries[(scale.ordinal + 1) % Scale.entries.size]
-                                persist()
-                            })
-                        }
-                        .semantics { contentDescription = "Scale ${scale.label}, tap to cycle" },
-                    contentAlignment = Alignment.Center,
+                ComicChip(
+                    active = true,
+                    width = 60.dp,
+                    description = "Scale ${scale.label}, tap to cycle",
+                    onTap = {
+                        haptic()
+                        stopAllAudio()
+                        scale = Scale.entries[(scale.ordinal + 1) % Scale.entries.size]
+                        persist()
+                    },
                 ) {
                     Text(
                         text = scale.label,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = Cream,
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .width(64.dp)
-                        .height(30.dp)
-                        .background(
-                            color = if (voiceLead) Ink else Cream,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = {
-                                haptic()
-                                voiceLead = !voiceLead
-                                persist()
-                            })
-                        }
-                        .semantics { contentDescription = "Voice leading toggle" },
-                    contentAlignment = Alignment.Center,
+                ComicChip(
+                    active = voiceLead,
+                    width = 64.dp,
+                    description = "Voice leading toggle",
+                    onTap = {
+                        haptic()
+                        voiceLead = !voiceLead
+                        persist()
+                    },
                 ) {
                     Text(
                         text = "V.Lead",
                         fontSize = 12.sp,
                         fontWeight = if (voiceLead) FontWeight.Bold else FontWeight.Medium,
-                        color = if (voiceLead) Color.White else Ink,
+                        color = if (voiceLead) Cream else Ink,
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .width(56.dp)
-                        .height(30.dp)
-                        .background(
-                            color = if (settings.glide != GlideLevel.OFF) Ink else Cream,
-                            shape = RoundedCornerShape(8.dp),
+                ComicChip(
+                    active = settings.glide != GlideLevel.OFF,
+                    width = 56.dp,
+                    description = "Glide level ${settings.glide.label}, tap to cycle",
+                    onTap = {
+                        haptic()
+                        val entries = GlideLevel.entries
+                        settings = settings.copy(
+                            glide = entries[(settings.glide.ordinal + 1) % entries.size],
                         )
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = {
-                                haptic()
-                                val entries = GlideLevel.entries
-                                settings = settings.copy(
-                                    glide = entries[(settings.glide.ordinal + 1) % entries.size],
-                                )
-                                settings.save(prefs)
-                            })
-                        }
-                        .semantics { contentDescription = "Glide level ${settings.glide.label}, tap to cycle" },
-                    contentAlignment = Alignment.Center,
+                        settings.save(prefs)
+                    },
                 ) {
                     Text(
                         text = if (settings.glide == GlideLevel.OFF) "Glide" else settings.glide.label,
                         fontSize = 12.sp,
                         fontWeight = if (settings.glide != GlideLevel.OFF) FontWeight.Bold else FontWeight.Medium,
-                        color = if (settings.glide != GlideLevel.OFF) Color.White else Ink,
+                        color = if (settings.glide != GlideLevel.OFF) Cream else Ink,
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .width(48.dp)
-                        .height(30.dp)
-                        .background(
-                            color = if (vocoderOn) Ink else Cream,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = { toggleVocoder() })
-                        }
-                        .semantics { contentDescription = "Vocoder toggle" },
-                    contentAlignment = Alignment.Center,
+                ComicChip(
+                    active = vocoderOn,
+                    width = 48.dp,
+                    description = "Vocoder toggle",
+                    onTap = { toggleVocoder() },
                 ) {
                     Text(
                         text = "VOC",
                         fontSize = 12.sp,
                         fontWeight = if (vocoderOn) FontWeight.Bold else FontWeight.Medium,
-                        color = if (vocoderOn) Color.White else Ink,
+                        color = if (vocoderOn) Cream else Ink,
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .width(48.dp)
-                        .height(30.dp)
-                        .background(
-                            color = if (oscView) Ink else Cream,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = {
-                                haptic()
-                                oscView = !oscView
-                                persist()
-                            })
-                        }
-                        .semantics { contentDescription = "Oscilloscope view toggle" },
-                    contentAlignment = Alignment.Center,
+                ComicChip(
+                    active = oscView,
+                    width = 48.dp,
+                    description = "Oscilloscope view toggle",
+                    onTap = {
+                        haptic()
+                        oscView = !oscView
+                        persist()
+                    },
                 ) {
                     Text(
                         text = "OSC",
                         fontSize = 12.sp,
                         fontWeight = if (oscView) FontWeight.Bold else FontWeight.Medium,
-                        color = if (oscView) Color.White else Ink,
+                        color = if (oscView) Cream else Ink,
                     )
                 }
                 // Looper transport (blueprint §6A): own scope via LoopChip().

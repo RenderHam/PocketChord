@@ -22,36 +22,37 @@ def build_joystick_ring_png(out_dir: Path) -> None:
 
     cx = cy = 120 * s
 
-    # Outer & inner rotary rings
-    r_out = 78 * s
+    # Outer & inner rotary rings. Geometry is the original design scaled ×1.2
+    # about the centre so the ring fills more of the cell (bigger on screen).
+    r_out = 94 * s
     draw.ellipse([cx - r_out, cy - r_out, cx + r_out, cy + r_out], fill=CREAM, outline=INK, width=round(3.2 * s))
-    r_in = 64 * s
+    r_in = 77 * s
     draw.ellipse([cx - r_in, cy - r_in, cx + r_in, cy + r_in], fill=RING_INNER, outline=INK, width=round(2.4 * s))
 
     # Cardinal tick ladders
     tick_w = round(2.2 * s)
     ticks = [
-        ((114, 50), (126, 50)), ((115, 55), (125, 55)), ((116, 60), (124, 60)),
-        ((114, 190), (126, 190)), ((115, 185), (125, 185)), ((116, 180), (124, 180)),
-        ((50, 114), (50, 126)), ((55, 115), (55, 125)), ((60, 116), (60, 124)),
-        ((190, 114), (190, 126)), ((185, 115), (185, 125)), ((180, 116), (180, 124)),
+        ((113, 36), (127, 36)), ((114, 42), (126, 42)), ((115, 48), (125, 48)),
+        ((113, 204), (127, 204)), ((114, 198), (126, 198)), ((115, 192), (125, 192)),
+        ((36, 113), (36, 127)), ((42, 114), (42, 126)), ((48, 115), (48, 125)),
+        ((204, 113), (204, 127)), ((198, 114), (198, 126)), ((192, 115), (192, 125)),
     ]
     for (x0, y0), (x1, y1) in ticks:
         draw.line([x0 * s, y0 * s, x1 * s, y1 * s], fill=INK, width=tick_w)
 
     # Cardinal pointers
     pointers = [
-        [(120, 64), (116, 70), (124, 70)],
-        [(120, 176), (116, 170), (124, 170)],
-        [(64, 120), (70, 116), (70, 124)],
-        [(176, 120), (170, 116), (170, 124)],
+        [(120, 53), (115, 60), (125, 60)],
+        [(120, 187), (115, 180), (125, 180)],
+        [(53, 120), (60, 115), (60, 125)],
+        [(187, 120), (180, 115), (180, 125)],
     ]
     for poly in pointers:
         draw.polygon([(x * s, y * s) for x, y in poly], fill=INK)
 
     # Lower-right hatching
     hatch_w = round(1.8 * s)
-    for (x0, y0), (x1, y1) in [((138, 136), (150, 148)), ((132, 143), (144, 155)), ((124, 149), (136, 160))]:
+    for (x0, y0), (x1, y1) in [((142, 139), (156, 154)), ((134, 148), (149, 162)), ((125, 155), (139, 168))]:
         draw.line([x0 * s, y0 * s, x1 * s, y1 * s], fill=HATCH_INK, width=hatch_w)
 
     img.resize((size, size), Image.Resampling.LANCZOS).save(out_dir / "joystick_ring.png", "PNG")
@@ -80,100 +81,6 @@ def build_joystick_caps_png(out_dir: Path) -> None:
         )
 
 
-def write_joystick_ring(out_dir: Path) -> None:
-    (out_dir / "vd_joystick_ring.xml").write_text(
-        """<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="240dp"
-    android:height="240dp"
-    android:viewportWidth="240"
-    android:viewportHeight="240">
-
-    <path
-        android:fillColor="#E8D9BC"
-        android:pathData="M120,42 A78,78 0 1,0 120,198 A78,78 0 1,0 120,42 Z"
-        android:strokeColor="#231F1D"
-        android:strokeWidth="3.2" />
-    <path
-        android:fillColor="#DAC7A4"
-        android:pathData="M120,56 A64,64 0 1,0 120,184 A64,64 0 1,0 120,56 Z"
-        android:strokeColor="#231F1D"
-        android:strokeWidth="2.4" />
-
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M114,50 L126,50 M115,55 L125,55 M116,60 L124,60
-            M114,190 L126,190 M115,185 L125,185 M116,180 L124,180
-            M50,114 L50,126 M55,115 L55,125 M60,116 L60,124
-            M190,114 L190,126 M185,115 L185,125 M180,116 L180,124"
-        android:strokeColor="#231F1D"
-        android:strokeWidth="2.2" />
-
-    <path
-        android:fillColor="#231F1D"
-        android:pathData="M120,64 L116,70 L124,70 Z
-            M120,176 L116,170 L124,170 Z
-            M64,120 L70,116 L70,124 Z
-            M176,120 L170,116 L170,124 Z" />
-
-    <path
-        android:fillAlpha="0.7"
-        android:fillColor="@android:color/transparent"
-        android:pathData="M138,136 L150,148 M132,143 L144,155 M124,149 L136,160"
-        android:strokeAlpha="0.7"
-        android:strokeColor="#231F1D"
-        android:strokeLineCap="round"
-        android:strokeWidth="1.8" />
-</vector>
-""",
-        encoding="utf-8",
-    )
-
-
-def write_joystick_caps(out_dir: Path) -> None:
-    for suffix, fill_outer, fill_inner, tx, ty in (
-        ("rest", "#E8D9BC", "#DAC7A4", "0", "0"),
-        ("pressed", "#D1BE9B", "#C4AE89", "2", "2"),
-    ):
-        (out_dir / f"vd_joystick_cap_{suffix}.xml").write_text(
-            f"""<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="96dp"
-    android:height="96dp"
-    android:viewportWidth="96"
-    android:viewportHeight="96">
-    <group
-        android:translateX="{tx}"
-        android:translateY="{ty}">
-        <path
-            android:fillColor="{fill_outer}"
-            android:pathData="M48,14 A34,34 0 1,0 48,82 A34,34 0 1,0 48,14 Z"
-            android:strokeColor="#231F1D"
-            android:strokeWidth="2.8" />
-        <path
-            android:fillColor="{fill_inner}"
-            android:pathData="M48,33 A15,15 0 1,0 48,63 A15,15 0 1,0 48,33 Z"
-            android:strokeColor="#231F1D"
-            android:strokeWidth="2.4" />
-    </group>
-</vector>
-""",
-            encoding="utf-8",
-        )
-
-
-def write_joystick_selector(out_dir: Path) -> None:
-    (out_dir / "joystick_cap_selector.xml").write_text(
-        """<?xml version="1.0" encoding="utf-8"?>
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@drawable/vd_joystick_cap_pressed" android:state_pressed="true" />
-    <item android:drawable="@drawable/vd_joystick_cap_rest" />
-</selector>
-""",
-        encoding="utf-8",
-    )
-
-
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out-dir", default="app/src/main/res/drawable")
@@ -184,10 +91,7 @@ def main() -> None:
 
     build_joystick_ring_png(out_dir)
     build_joystick_caps_png(out_dir)
-    write_joystick_ring(out_dir)
-    write_joystick_caps(out_dir)
-    write_joystick_selector(out_dir)
-    print(f"Wrote joystick PNG & XML drawables to {out_dir}")
+    print(f"Wrote joystick PNG drawables to {out_dir}")
 
 
 if __name__ == "__main__":

@@ -121,8 +121,8 @@ internal fun Joystick(
     // Cap press flash: set on any finger-down inside the cell, cleared when
     // every pointer lifts. One state write per press/release, none per move.
     var pressed by remember { mutableStateOf(false) }
-    val cell = 120.dp
-    val maxPull = 36.dp
+    val cell = 136.dp
+    val maxPull = 40.dp
 
     Box(
         modifier = Modifier
@@ -178,7 +178,7 @@ internal fun Joystick(
             .semantics { contentDescription = "Joystick — drag for direction, tap knob to reset" },
         contentAlignment = Alignment.Center,
     ) {
-        // Ring art (rotation arrows, cardinal ticks, hatching) from the
+        // Ring art (cardinal ticks, pointers, hatching) from the
         // vintage asset pipeline — square source, fits the square cell.
         Image(
             painter = painterResource(R.drawable.joystick_ring),
@@ -189,18 +189,18 @@ internal fun Joystick(
         // highlight flash for current quality direction
         if (highlight != null && highlight != JoyDir.C) {
             val hx = when (highlight) {
-                JoyDir.NE, JoyDir.E, JoyDir.SE -> 34f
-                JoyDir.NW, JoyDir.W, JoyDir.SW -> -34f
+                JoyDir.NE, JoyDir.E, JoyDir.SE -> 48f
+                JoyDir.NW, JoyDir.W, JoyDir.SW -> -48f
                 else -> 0f
             }
             val hy = when (highlight) {
-                JoyDir.NW, JoyDir.N, JoyDir.NE -> -34f
-                JoyDir.SW, JoyDir.S, JoyDir.SE -> 34f
+                JoyDir.NW, JoyDir.N, JoyDir.NE -> -48f
+                JoyDir.SW, JoyDir.S, JoyDir.SE -> 48f
                 else -> 0f
             }
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(34.dp)
                     .offset { IntOffset(hx.dp.toPx().roundToInt(), hy.dp.toPx().roundToInt()) }
                     .background(RedBtn, CircleShape),
                 contentAlignment = Alignment.Center,
@@ -217,7 +217,7 @@ internal fun Joystick(
         Box(
             modifier = Modifier
                 .offset { IntOffset(knobX.roundToInt(), knobY.roundToInt()) }
-                .size(48.dp)
+                .size(56.dp)
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = { onDir(JoyDir.C) },

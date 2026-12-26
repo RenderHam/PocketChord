@@ -14,24 +14,6 @@ TRANSPARENT = (0, 0, 0, 0)
 SCALE = 3
 
 
-def _draw_arc_with_head(
-    draw: ImageDraw.ImageDraw,
-    cx: float,
-    cy: float,
-    r: float,
-    start_deg: float,
-    end_deg: float,
-    tip: tuple[float, float],
-    left_wing: tuple[float, float],
-    right_wing: tuple[float, float],
-    width: float,
-) -> None:
-    box = [cx - r, cy - r, cx + r, cy + r]
-    draw.arc(box, start=start_deg, end=end_deg, fill=INK, width=round(width))
-    draw.line([left_wing, tip], fill=INK, width=round(width))
-    draw.line([tip, right_wing], fill=INK, width=round(width))
-
-
 def build_joystick_ring_png(out_dir: Path) -> None:
     size = 240
     s = SCALE
@@ -39,26 +21,6 @@ def build_joystick_ring_png(out_dir: Path) -> None:
     draw = ImageDraw.Draw(img)
 
     cx = cy = 120 * s
-    r_arrow = 92 * s
-    lw = 2.4 * s
-
-    # Outer rotation arcs + arrowheads (matching vd_joystick_ring.xml)
-    _draw_arc_with_head(
-        draw, cx, cy, r_arrow, 214, 246,
-        (94 * s, 33 * s), (84 * s, 28 * s), (86 * s, 41 * s), lw,
-    )
-    _draw_arc_with_head(
-        draw, cx, cy, r_arrow, 294, 326,
-        (183 * s, 55 * s), (180 * s, 44 * s), (172 * s, 53 * s), lw,
-    )
-    _draw_arc_with_head(
-        draw, cx, cy, r_arrow, 34, 66,
-        (146 * s, 207 * s), (156 * s, 212 * s), (154 * s, 199 * s), lw,
-    )
-    _draw_arc_with_head(
-        draw, cx, cy, r_arrow, 124, 156,
-        (57 * s, 185 * s), (60 * s, 196 * s), (68 * s, 187 * s), lw,
-    )
 
     # Outer & inner rotary rings
     r_out = 78 * s
@@ -126,31 +88,6 @@ def write_joystick_ring(out_dir: Path) -> None:
     android:height="240dp"
     android:viewportWidth="240"
     android:viewportHeight="240">
-
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M58,54 A92,92 0 0,1 92,33 M84,28 L94,33 L86,41"
-        android:strokeColor="#231F1D"
-        android:strokeLineCap="round"
-        android:strokeWidth="2.4" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M148,33 A92,92 0 0,1 182,54 M180,44 L183,55 L172,53"
-        android:strokeColor="#231F1D"
-        android:strokeLineCap="round"
-        android:strokeWidth="2.4" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M182,186 A92,92 0 0,1 148,207 M156,212 L146,207 L154,199"
-        android:strokeColor="#231F1D"
-        android:strokeLineCap="round"
-        android:strokeWidth="2.4" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M92,207 A92,92 0 0,1 58,186 M60,196 L57,185 L68,187"
-        android:strokeColor="#231F1D"
-        android:strokeLineCap="round"
-        android:strokeWidth="2.4" />
 
     <path
         android:fillColor="#E8D9BC"

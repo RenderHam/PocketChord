@@ -67,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
@@ -161,9 +162,17 @@ class MainActivity : ComponentActivity() {
     private var jankHandler: Handler? = null
     private var jankTick: Runnable? = null
 
+    @Suppress("DEPRECATION") // bar color APIs: deprecated at API 35, still tint 3-button nav
     override fun onCreate(savedInstanceState: Bundle?) {
         armCrashClipboard()
         super.onCreate(savedInstanceState)
+        // Bars blend into the Shell: the nav strip takes the Shell tint (the
+        // color API is deprecated at targetSdk 35 but still paints 3-button
+        // nav; where it's ignored, the Shell drawn behind the bars shows
+        // through) and its buttons go dark so they read on cream.
+        window.navigationBarColor = Shell.toArgb()
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+            .isAppearanceLightNavigationBars = true
         PerfProbeServer.ensureStarted() // S0b: loopback stats channel for tools/perf_log.py
         engine = AudioEngine().also { it.start() }
         requestAudioFocus()
@@ -1439,9 +1448,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
         modifier = Modifier
             .fillMaxSize()
             .background(Shell)
-            .windowInsetsPadding(WindowInsets.systemBars)
-            // Comic ink frame around the whole instrument face (shell-outer).
+            // Frame hugs the screen edge so the status bar sits *inside* the
+            // window (no gap when it's visible); insets still pad the content
+            // so no UI ever overlaps the bars.
             .border(3.dp, Ink, RoundedCornerShape(14.dp))
+            .windowInsetsPadding(WindowInsets.systemBars)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

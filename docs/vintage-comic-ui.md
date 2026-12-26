@@ -100,6 +100,14 @@ navigation:
   ignored, the Shell drawn behind the bars shows through) with dark buttons
   for contrast.
 
+### Round 2 (same day, 2026-12-26)
+
+- **Corner sketches restored** — the reference art's corner scratches are back
+  as Compose `drawBehind` line work: six diagonal strokes at top-left and
+  bottom-right plus four short ticks at the other two corners on chord pads,
+  three stronger/fainter pairs on Key/Sound/Mode (geometry mirrors the
+  reference generators' `draw_keycap_hatching` / `draw_corner_hatching`).
+
 ## Verify
 
 Local (no Android SDK required):

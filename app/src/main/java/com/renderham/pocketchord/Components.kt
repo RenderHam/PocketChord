@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -269,6 +270,30 @@ internal fun FnKey(
                 .offset(if (pressed) 2.dp else 0.dp, if (pressed) 2.dp else 0.dp)
                 .background(if (pressed) pressedColor else color, shape)
                 .border(2.dp, Ink, shape)
+                // Reference corner scratches (build_hichord_mode_pads.py
+                // draw_corner_hatching): three "/" strokes at bottom-right,
+                // the same three fainter at top-left.
+                .drawBehind {
+                    val strong = if (pressed) 0.63f else 0.73f
+                    val faint = if (pressed) 0.31f else 0.36f
+                    val width = 1.6.dp.toPx()
+                    val inset = 2.25.dp.toPx()
+                    for (i in 0..2) {
+                        val depth = (6f + i * 3.75f).dp.toPx()
+                        drawLine(
+                            Ink.copy(alpha = strong),
+                            Offset(size.width - depth, size.height - inset),
+                            Offset(size.width - inset, size.height - depth),
+                            strokeWidth = width,
+                        )
+                        drawLine(
+                            Ink.copy(alpha = faint),
+                            Offset(inset, depth),
+                            Offset(depth, inset),
+                            strokeWidth = width,
+                        )
+                    }
+                }
                 .pointerInput(label) {
                     detectTapGestures(
                         onPress = {
@@ -345,6 +370,40 @@ internal fun PadButton(
                 .offset(if (held) 2.dp else 0.dp, if (held) 2.dp else 0.dp)
                 .background(if (held) CreamPressed else Cream, shape)
                 .border(2.5.dp, Ink, shape)
+                // Reference corner scratches (build_hichord_pads.py
+                // draw_keycap_hatching): six "/" strokes at top-left and
+                // bottom-right, four short "\" ticks at the other corners.
+                .drawBehind {
+                    val stroke = if (held) 0.65f else 0.76f
+                    val color = Ink.copy(alpha = stroke)
+                    val width = 1.25.dp.toPx()
+                    val inset = 4.dp.toPx()
+                    for (d in floatArrayOf(4.5f, 8f, 11.5f, 15f, 18.5f, 22f)) {
+                        val off = d.dp.toPx()
+                        drawLine(color, Offset(inset, off), Offset(off, inset), strokeWidth = width)
+                        drawLine(
+                            color,
+                            Offset(size.width - inset, size.height - off),
+                            Offset(size.width - off, size.height - inset),
+                            strokeWidth = width,
+                        )
+                    }
+                    for (t in floatArrayOf(3.5f, 7f, 10f, 13.5f)) {
+                        val tick = t.dp.toPx()
+                        drawLine(
+                            color,
+                            Offset(size.width - tick, inset),
+                            Offset(size.width - inset, tick),
+                            strokeWidth = width,
+                        )
+                        drawLine(
+                            color,
+                            Offset(inset, size.height - tick),
+                            Offset(tick, size.height - inset),
+                            strokeWidth = width,
+                        )
+                    }
+                }
                 .pointerInput(degree) {
                     detectTapGestures(
                         onPress = {

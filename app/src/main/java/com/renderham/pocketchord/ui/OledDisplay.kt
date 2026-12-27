@@ -29,6 +29,7 @@ import com.renderham.pocketchord.DisplayFg
 import com.renderham.pocketchord.Menu
 import com.renderham.pocketchord.PlayMode
 import com.renderham.pocketchord.PresetConfirm
+import com.renderham.pocketchord.RepeatDiv
 import com.renderham.pocketchord.audio.DrumKit
 import com.renderham.pocketchord.audio.FxType
 import com.renderham.pocketchord.audio.LoopGenre
@@ -36,7 +37,6 @@ import com.renderham.pocketchord.chordLabel
 import com.renderham.pocketchord.theory.ArpOrder
 import com.renderham.pocketchord.theory.ChordTheory
 import com.renderham.pocketchord.theory.Quality
-import com.renderham.pocketchord.theory.RepeatDiv
 import com.renderham.pocketchord.theory.Scale
 import com.renderham.pocketchord.theory.StepSequencer
 

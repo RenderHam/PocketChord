@@ -345,13 +345,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     val scopeSamples = remember { FloatArray(SCOPE_POINTS) }
     var scopeTick by remember { mutableIntStateOf(0) }
     var fxStatus by remember { mutableStateOf<String?>(null) }
-    /** Mic Sample recording state (MIC mode, hold pad 1). */
-    var recording by remember { mutableStateOf(false) }
-    var recTick by remember { mutableIntStateOf(0) }
-    var micStatus by remember { mutableStateOf<String?>(null) }
+    /** Pending post-permission action (consumed by micLauncher below). */
     var pendingMicAction by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val recData = remember { java.util.Collections.synchronizedList(mutableListOf<Float>()) }
-    var recJob by remember { mutableStateOf<Job?>(null) }
     var arpOrder by vm.arpOrder
     var arpGrid by vm.arpGrid
     var drumKit by vm.drumKit
@@ -431,6 +426,15 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
         }
     }
 
+    // Mic Sample capture (S7): lifecycle owned by the controller; the
+    // permission flow above stays screen-side (launcher + pending action).
+    val recordingCtl = remember {
+        RecordingController(engine, scope, activity.filesDir, vm) { persist() }
+    }
+    var recording by recordingCtl.recording
+    var recTick by recordingCtl.recTick
+    var micStatus by recordingCtl.micStatus
+
     fun withMicPermission(action: () -> Unit) {
         if (ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
@@ -471,57 +475,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                 vocoderOn = engine.setVocoder(true)
                 if (vocoderOn) applyVocoderFxPolicy()
                 persist()
-            }
-        }
-    }
-
-    // —— Mic Sample: hold pad 1 in MIC mode, ≤3 s, auto-tune to C → Lead ——
-
-    fun stopMicRecording(commit: Boolean) {
-        if (!recording) return
-        recording = false
-        recJob?.cancel()
-        recJob = null
-        engine.micRelease()
-        if (!commit) {
-            recData.clear()
-            return
-        }
-        val raw = FloatArray(recData.size)
-        for (i in recData.indices) raw[i] = recData[i]
-        recData.clear()
-        val data = SampleStore.trim(raw, engine.sampleRate)
-        val f0 = if (data.isEmpty()) null else PitchDetector.detect(data, engine.sampleRate)
-        if (f0 == null) {
-            micStatus = "NO PITCH"
-            return
-        }
-        engine.loadSample(data, f0)
-        SampleStore.save(activity.filesDir, data, f0)
-        micStatus = "SAVED"
-        hasSample = true
-        presetIndex = Preset.FACTORY.size // the take becomes the selected sound
-        mode = PlayMode.LEAD
-        persist()
-    }
-
-    fun startMicRecording() {
-        if (recording) return
-        withMicPermission {
-            recData.clear()
-            micStatus = null
-            val started = engine.micCapture { window, n ->
-                for (i in 0 until n) recData.add(window[i])
-            }
-            if (!started) {
-                micStatus = "NO MIC"
-                return@withMicPermission
-            }
-            recording = true
-            recTick = 0
-            recJob = scope.launch {
-                delay(3_000)
-                if (recording) stopMicRecording(commit = true)
             }
         }
     }
@@ -649,7 +602,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     }
 
     fun stopAllAudio() {
-        if (recording) stopMicRecording(commit = false)
+        if (recording) recordingCtl.stop(commit = false)
         engine.samplerAllOff()
         strumJob?.cancel()
         strumJob = null
@@ -797,7 +750,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                 menu = Menu.NONE
                 return
             }
-            if (degree == 1) startMicRecording()
+            if (degree == 1) withMicPermission { recordingCtl.start() }
             return
         }
         if (degree in heldDegrees) return
@@ -815,7 +768,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     fun releaseDegree(degree: Int) {
         if (mode == PlayMode.DRUMS || mode == PlayMode.LOOPS) return // one-shot hits
         if (mode == PlayMode.MIC) {
-            if (degree == 1) stopMicRecording(commit = true)
+            if (degree == 1) recordingCtl.stop(commit = true)
             return
         }
         if (degree !in heldDegrees) return
@@ -1175,7 +1128,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
             mixerOpen = false // menus take the stick back
             // opening a menu stops drone latch so navigation is predictable
             if (mode == PlayMode.DRONE) stopAllAudio()
-            if (recording) stopMicRecording(commit = false)
+            if (recording) recordingCtl.stop(commit = false)
         }
     }
 
@@ -1379,7 +1332,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     DisposableEffect(engine) {
         engine.onFocusLoss = { stopAllAudio() }
         activity.onPauseHook = {
-            if (recording) stopMicRecording(commit = false)
+            if (recording) recordingCtl.stop(commit = false)
             engine.setVocoder(false)
             engine.looper.saveTo(activity.filesDir)
         }

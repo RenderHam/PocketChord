@@ -111,6 +111,10 @@ navigation:
   one 48 dp radius (on the ring art) instead of the old ±48/±48 table, which
   put diagonals at radius 68 out at the cell corners (the "square angles"
   behavior). Drag/deadzone/sector logic is untouched.
+- **OLED lines no longer collide** — the status column is top-aligned, so the
+  chord line and the `Play · R · Reverb` line sit in separate bands, and both
+  right-column lines are capped at one line with ellipsis so long statuses can
+  never wrap down into the chord line.
 
 ## Verify
 

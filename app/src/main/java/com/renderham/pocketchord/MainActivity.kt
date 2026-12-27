@@ -75,6 +75,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
@@ -1565,7 +1566,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                        // Top-align the short status column: centering it
+                        // against the tall key-letter column dropped the
+                        // status line into the chord line's band, where
+                        // "press a chord" and "Play · R · Reverb" collided.
+                        verticalAlignment = Alignment.Top,
                     ) {
                         Column {
                             val flash = randomFlash
@@ -1728,6 +1733,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
                                     fontFamily = FontFamily.Monospace,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = buildString {
@@ -1797,6 +1804,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                                     color = DisplayFg.copy(alpha = 0.75f),
                                     fontSize = 12.sp,
                                     fontFamily = FontFamily.Monospace,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             } else {
                                 Text(

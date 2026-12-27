@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import com.renderham.pocketchord.audio.DrumKit
 import com.renderham.pocketchord.audio.EnvelopePreset
 import com.renderham.pocketchord.audio.FxType
+import com.renderham.pocketchord.audio.LoopGenre
 import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.preset.PresetSnapshot
 import com.renderham.pocketchord.theory.ArpGrid

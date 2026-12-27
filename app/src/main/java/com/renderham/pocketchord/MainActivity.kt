@@ -327,7 +327,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     var mode by vm.mode
     var menu by remember { mutableStateOf(Menu.NONE) }
     var scale by vm.scale
-    var inversion by remember { mutableIntStateOf(0) }
+    val inversionState = remember { mutableIntStateOf(0) }
+    var inversion by inversionState
     var heldDegrees by remember { mutableStateOf(listOf<Int>()) }
     var heldFreqs by remember { mutableStateOf(FloatArray(0)) }
     var droneFreqs by remember { mutableStateOf(FloatArray(0)) }
@@ -372,16 +373,12 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     var seqTick by transport.seqTick // UI refresh counter while playing
     val sequencer = transport.sequencer
     /** Transient dice-splash text after a menu hold+click randomizer roll. */
-    var randomFlash by remember { mutableStateOf<String?>(null) }
     /** Fn-button press tracking (menu open + button held + stick click = randomize). */
     var keyHeld by remember { mutableStateOf(false) }
     var soundHeld by remember { mutableStateOf(false) }
     var modeHeld by remember { mutableStateOf(false) }
     /** Sound+Mode pressed together opened P1–P4; swallows that gesture's own taps. */
     var comboGuard by remember { mutableStateOf(false) }
-    var presetSel by remember { mutableIntStateOf(0) }
-    var presetConfirm by remember { mutableStateOf<PresetConfirm?>(null) }
-    var presetStatus by remember { mutableStateOf<String?>(null) }
     var slotData by vm.slotData
     val soundCount = Preset.FACTORY.size + if (hasSample) 1 else 0
     val preset = if (presetIndex >= Preset.FACTORY.size) Preset.SAMPLE else Preset.FACTORY[presetIndex]
@@ -785,135 +782,26 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
         if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
     }
 
-    fun rollSound() {
-        presetIndex = Randomizer.presetIndex()
-        setFxLimited(Randomizer.fx(), flash = false)
-        envPreset = Randomizer.envelope()
-        // A named shape clears the envelope fine-tune (manual).
-        settings = settings.copy(envAttackMs = null, envReleaseMs = null)
-        settings.save(prefs)
-    }
-
-    fun showRandomFlash(text: String) {
-        menu = Menu.NONE
-        randomFlash = text
-        persist()
-    }
-
-    /** Sound menu hold+click: new waveform/env/effects — key, tempo, rate stay. */
-    fun randomSound() {
-        rollSound()
-        refreshHeldChord()
-        showRandomFlash("RANDOMIZED SOUND")
-    }
-
-    /** Mode menu hold+click: new seq pattern, arp order, arp rate and arp grid — sound stays. */
-    fun randomPattern() {
-        if (sequencer.playing) transport.stopSeqPlayback()
-        sequencer.writePattern(Randomizer.seqSteps())
-        arpOrder = Randomizer.arpOrder()
-        arpRateMs = Randomizer.arpRateMs()
-        arpGrid = Randomizer.arpGrid()
-        seqTick++
-        refreshHeldChord()
-        showRandomFlash("RANDOMIZED PATTERN")
-    }
-
-    /** Key menu hold+click: the full slot-machine — sound, key, scale, tempo, patterns. */
-    fun randomAll() {
-        rollSound()
-        applyKey(Randomizer.key())
-        scale = Randomizer.scale()
-        bpm = Randomizer.bpm()
-        if (sequencer.playing) transport.stopSeqPlayback()
-        sequencer.writePattern(Randomizer.seqSteps())
-        arpOrder = Randomizer.arpOrder()
-        arpRateMs = Randomizer.arpRateMs()
-        arpGrid = Randomizer.arpGrid()
-        seqTick++
-        refreshHeldChord()
-        showRandomFlash("RANDOMIZED ALL")
-    }
-
-    fun captureSnapshot(): PresetSnapshot = PresetSnapshot(
-        key = keyIndex,
-        octave = octave,
-        scale = scale.name,
-        inversion = inversion,
-        preset = presetIndex,
-        fx = fxType.name,
-        env = envPreset.name,
-        glide = settings.glide.name,
-        vlead = voiceLead,
-        arpRate = arpRateMs,
-        arpOrder = arpOrder.name,
-        repeatDiv = repeatDiv.name,
-        bpm = bpm,
-        mode = mode.name,
-        drumKit = drumKit.name,
-        loopGenre = loopGenre.name,
-        seq = sequencer.steps.joinToString(","),
-        arpGrid = ArpGrid.encode(arpGrid),
-    )
-
-    fun applySnapshot(s: PresetSnapshot) {
-        stopAllAudio()
-        keyIndex = s.key.coerceIn(0, 11)
-        octave = s.octave.coerceIn(-1, 1)
-        runCatching { scale = Scale.valueOf(s.scale) }
-        inversion = s.inversion.coerceIn(0, 3)
-        presetIndex = s.preset.coerceIn(0, soundCount - 1)
-        runCatching { setFxLimited(FxType.valueOf(s.fx), flash = false) }
-        runCatching { envPreset = EnvelopePreset.valueOf(s.env) }
-        // Named ADSR shape from the preset: clears the fine-tune (manual).
-        settings = settings.copy(
-            glide = GlideLevel.fromStored(s.glide),
-            envAttackMs = null,
-            envReleaseMs = null,
+    // Presets + dice (S7): snapshot/slot/random logic owned by the controller.
+    val presetCtl = remember {
+        PresetController(
+            prefs = prefs,
+            vm = vm,
+            transport = transport,
+            inversionState = inversionState,
+            persist = { persist() },
+            stopAllAudio = { stopAllAudio() },
+            refreshHeldChord = { refreshHeldChord() },
+            haptic = { haptic() },
+            setFxLimited = { t, f -> setFxLimited(t, f) },
+            setMenu = { menu = it },
+            armComboGuard = { comboGuard = true },
         )
-        settings.save(prefs)
-        voiceLead = s.vlead
-        arpRateMs = s.arpRate.coerceIn(50, 500)
-        runCatching { arpOrder = ArpOrder.valueOf(s.arpOrder) }
-        arpGrid = ArpGrid.parse(s.arpGrid)
-        runCatching { repeatDiv = RepeatDiv.valueOf(s.repeatDiv) }
-        bpm = s.bpm
-        runCatching { mode = PlayMode.valueOf(s.mode) }
-        runCatching { drumKit = DrumKit.valueOf(s.drumKit) }
-        runCatching { loopGenre = LoopGenre.valueOf(s.loopGenre) }
-        runCatching {
-            val steps = s.seq.split(",").map { it.toInt() }
-            if (steps.size == sequencer.length) sequencer.writePattern(steps.toIntArray())
-        }
-        persist()
-        refreshHeldChord()
     }
-
-    fun openPresetMenu() {
-        haptic()
-        comboGuard = true
-        presetConfirm = null
-        presetStatus = null
-        menu = Menu.PRESET
-        if (mode == PlayMode.DRONE) stopAllAudio()
-    }
-
-    fun savePresetSlot() {
-        val encoded = captureSnapshot().encode()
-        slotData = slotData.toMutableList().also { it[presetSel] = encoded }
-        prefs.edit().putString("userPreset${presetSel + 1}", encoded).apply()
-        presetStatus = "SAVED"
-    }
-
-    fun loadPresetSlot() {
-        val snap = slotData[presetSel]?.let { PresetSnapshot.decode(it) }
-        if (snap == null) {
-            presetStatus = "EMPTY"
-            return
-        }
-        applySnapshot(snap)
-        presetStatus = "LOADED"
-    }
+    var presetSel by presetCtl.presetSel
+    var presetConfirm by presetCtl.presetConfirm
+    var presetStatus by presetCtl.presetStatus
+    var randomFlash by presetCtl.randomFlash
 
     fun onJoy(dir: JoyDir) {
         haptic()
@@ -943,7 +831,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                 JoyDir.E -> applyKey((keyIndex + 1) % 12)
                 JoyDir.N -> octave = (octave + 1).coerceAtMost(1)
                 JoyDir.S -> octave = (octave - 1).coerceAtLeast(-1)
-                JoyDir.C -> if (keyHeld) randomAll() else menu = Menu.NONE
+                JoyDir.C -> if (keyHeld) presetCtl.randomAll() else menu = Menu.NONE
                 else -> Unit
             }
             Menu.SOUND -> when (dir) {
@@ -982,7 +870,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                     settings.save(prefs)
                     persist()
                 }
-                JoyDir.C -> if (soundHeld) randomSound() else menu = Menu.NONE
+                JoyDir.C -> if (soundHeld) presetCtl.randomSound() else menu = Menu.NONE
                 else -> Unit
             }
             Menu.MODE -> when (dir) {
@@ -1073,7 +961,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                         else -> Unit
                     }
                 }
-                JoyDir.C -> if (modeHeld) randomPattern() else menu = Menu.NONE
+                JoyDir.C -> if (modeHeld) presetCtl.randomPattern() else menu = Menu.NONE
                 else -> Unit
             }
             Menu.PRESET -> when (dir) {
@@ -1090,11 +978,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                 JoyDir.N -> when (presetConfirm) {
                     null -> presetConfirm = PresetConfirm.SAVE
                     PresetConfirm.SAVE -> {
-                        savePresetSlot()
+                        presetCtl.savePresetSlot()
                         presetConfirm = null
                     }
                     PresetConfirm.LOAD -> {
-                        loadPresetSlot()
+                        presetCtl.loadPresetSlot()
                         presetConfirm = null
                     }
                 }
@@ -1782,7 +1670,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                     onLongPress = { toggleMenu(Menu.SOUND) },
                     onDown = {
                         soundHeld = true
-                        if (modeHeld) openPresetMenu()
+                        if (modeHeld) presetCtl.openPresetMenu()
                     },
                     onUp = { soundHeld = false },
                 )
@@ -1806,7 +1694,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                     onLongPress = { toggleMenu(Menu.MODE) },
                     onDown = {
                         modeHeld = true
-                        if (soundHeld) openPresetMenu()
+                        if (soundHeld) presetCtl.openPresetMenu()
                     },
                     onUp = { modeHeld = false },
                 )

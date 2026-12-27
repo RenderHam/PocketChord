@@ -75,7 +75,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
@@ -96,6 +95,12 @@ import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.audio.SampleStore
 import com.renderham.pocketchord.audio.TapTempo
 import com.renderham.pocketchord.preset.PresetSnapshot
+import com.renderham.pocketchord.ui.PadsRow
+import com.renderham.pocketchord.ui.LoopChip
+import com.renderham.pocketchord.ui.LooperStatus
+import com.renderham.pocketchord.ui.StopChip
+import com.renderham.pocketchord.ui.OledDisplay
+import com.renderham.pocketchord.ui.ChipRow
 import com.renderham.pocketchord.theory.ArpGrid
 import com.renderham.pocketchord.theory.ArpOrder
 import com.renderham.pocketchord.theory.ChordTheory
@@ -297,7 +302,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun chordLabel(key: Int, degree: Int, quality: Quality, scale: Scale): String {
+internal fun chordLabel(key: Int, degree: Int, quality: Quality, scale: Scale): String {
     val root = ChordTheory.KEY_NAMES[ChordTheory.degreeRoot(key, degree, scale)]
     val suffix = when (quality) {
         Quality.DEFAULT -> {
@@ -340,7 +345,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     var mode by vm.mode
     var menu by remember { mutableStateOf(Menu.NONE) }
     var scale by vm.scale
-    var inversion by remember { mutableIntStateOf(0) }
+    val inversionState = remember { mutableIntStateOf(0) }
+    var inversion by inversionState
     var heldDegrees by remember { mutableStateOf(listOf<Int>()) }
     var heldFreqs by remember { mutableStateOf(FloatArray(0)) }
     var droneFreqs by remember { mutableStateOf(FloatArray(0)) }
@@ -358,13 +364,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     val scopeSamples = remember { FloatArray(SCOPE_POINTS) }
     var scopeTick by remember { mutableIntStateOf(0) }
     var fxStatus by remember { mutableStateOf<String?>(null) }
-    /** Mic Sample recording state (MIC mode, hold pad 1). */
-    var recording by remember { mutableStateOf(false) }
-    var recTick by remember { mutableIntStateOf(0) }
-    var micStatus by remember { mutableStateOf<String?>(null) }
+    /** Pending post-permission action (consumed by micLauncher below). */
     var pendingMicAction by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val recData = remember { java.util.Collections.synchronizedList(mutableListOf<Float>()) }
-    var recJob by remember { mutableStateOf<Job?>(null) }
     var arpOrder by vm.arpOrder
     var arpGrid by vm.arpGrid
     var drumKit by vm.drumKit
@@ -390,16 +391,12 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     var seqTick by transport.seqTick // UI refresh counter while playing
     val sequencer = transport.sequencer
     /** Transient dice-splash text after a menu hold+click randomizer roll. */
-    var randomFlash by remember { mutableStateOf<String?>(null) }
     /** Fn-button press tracking (menu open + button held + stick click = randomize). */
     var keyHeld by remember { mutableStateOf(false) }
     var soundHeld by remember { mutableStateOf(false) }
     var modeHeld by remember { mutableStateOf(false) }
     /** Sound+Mode pressed together opened P1–P4; swallows that gesture's own taps. */
     var comboGuard by remember { mutableStateOf(false) }
-    var presetSel by remember { mutableIntStateOf(0) }
-    var presetConfirm by remember { mutableStateOf<PresetConfirm?>(null) }
-    var presetStatus by remember { mutableStateOf<String?>(null) }
     var slotData by vm.slotData
     val soundCount = Preset.FACTORY.size + if (hasSample) 1 else 0
     val preset = if (presetIndex >= Preset.FACTORY.size) Preset.SAMPLE else Preset.FACTORY[presetIndex]
@@ -444,6 +441,15 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
         }
     }
 
+    // Mic Sample capture (S7): lifecycle owned by the controller; the
+    // permission flow above stays screen-side (launcher + pending action).
+    val recordingCtl = remember {
+        RecordingController(engine, scope, activity.filesDir, vm) { persist() }
+    }
+    var recording by recordingCtl.recording
+    var recTick by recordingCtl.recTick
+    var micStatus by recordingCtl.micStatus
+
     fun withMicPermission(action: () -> Unit) {
         if (ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
@@ -484,57 +490,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                 vocoderOn = engine.setVocoder(true)
                 if (vocoderOn) applyVocoderFxPolicy()
                 persist()
-            }
-        }
-    }
-
-    // —— Mic Sample: hold pad 1 in MIC mode, ≤3 s, auto-tune to C → Lead ——
-
-    fun stopMicRecording(commit: Boolean) {
-        if (!recording) return
-        recording = false
-        recJob?.cancel()
-        recJob = null
-        engine.micRelease()
-        if (!commit) {
-            recData.clear()
-            return
-        }
-        val raw = FloatArray(recData.size)
-        for (i in recData.indices) raw[i] = recData[i]
-        recData.clear()
-        val data = SampleStore.trim(raw, engine.sampleRate)
-        val f0 = if (data.isEmpty()) null else PitchDetector.detect(data, engine.sampleRate)
-        if (f0 == null) {
-            micStatus = "NO PITCH"
-            return
-        }
-        engine.loadSample(data, f0)
-        SampleStore.save(activity.filesDir, data, f0)
-        micStatus = "SAVED"
-        hasSample = true
-        presetIndex = Preset.FACTORY.size // the take becomes the selected sound
-        mode = PlayMode.LEAD
-        persist()
-    }
-
-    fun startMicRecording() {
-        if (recording) return
-        withMicPermission {
-            recData.clear()
-            micStatus = null
-            val started = engine.micCapture { window, n ->
-                for (i in 0 until n) recData.add(window[i])
-            }
-            if (!started) {
-                micStatus = "NO MIC"
-                return@withMicPermission
-            }
-            recording = true
-            recTick = 0
-            recJob = scope.launch {
-                delay(3_000)
-                if (recording) stopMicRecording(commit = true)
             }
         }
     }
@@ -662,7 +617,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     }
 
     fun stopAllAudio() {
-        if (recording) stopMicRecording(commit = false)
+        if (recording) recordingCtl.stop(commit = false)
         engine.samplerAllOff()
         strumJob?.cancel()
         strumJob = null
@@ -810,7 +765,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                 menu = Menu.NONE
                 return
             }
-            if (degree == 1) startMicRecording()
+            if (degree == 1) withMicPermission { recordingCtl.start() }
             return
         }
         if (degree in heldDegrees) return
@@ -828,7 +783,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     fun releaseDegree(degree: Int) {
         if (mode == PlayMode.DRUMS || mode == PlayMode.LOOPS) return // one-shot hits
         if (mode == PlayMode.MIC) {
-            if (degree == 1) stopMicRecording(commit = true)
+            if (degree == 1) recordingCtl.stop(commit = true)
             return
         }
         if (degree !in heldDegrees) return
@@ -845,135 +800,26 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
         if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
     }
 
-    fun rollSound() {
-        presetIndex = Randomizer.presetIndex()
-        setFxLimited(Randomizer.fx(), flash = false)
-        envPreset = Randomizer.envelope()
-        // A named shape clears the envelope fine-tune (manual).
-        settings = settings.copy(envAttackMs = null, envReleaseMs = null)
-        settings.save(prefs)
-    }
-
-    fun showRandomFlash(text: String) {
-        menu = Menu.NONE
-        randomFlash = text
-        persist()
-    }
-
-    /** Sound menu hold+click: new waveform/env/effects — key, tempo, rate stay. */
-    fun randomSound() {
-        rollSound()
-        refreshHeldChord()
-        showRandomFlash("RANDOMIZED SOUND")
-    }
-
-    /** Mode menu hold+click: new seq pattern, arp order, arp rate and arp grid — sound stays. */
-    fun randomPattern() {
-        if (sequencer.playing) transport.stopSeqPlayback()
-        sequencer.writePattern(Randomizer.seqSteps())
-        arpOrder = Randomizer.arpOrder()
-        arpRateMs = Randomizer.arpRateMs()
-        arpGrid = Randomizer.arpGrid()
-        seqTick++
-        refreshHeldChord()
-        showRandomFlash("RANDOMIZED PATTERN")
-    }
-
-    /** Key menu hold+click: the full slot-machine — sound, key, scale, tempo, patterns. */
-    fun randomAll() {
-        rollSound()
-        applyKey(Randomizer.key())
-        scale = Randomizer.scale()
-        bpm = Randomizer.bpm()
-        if (sequencer.playing) transport.stopSeqPlayback()
-        sequencer.writePattern(Randomizer.seqSteps())
-        arpOrder = Randomizer.arpOrder()
-        arpRateMs = Randomizer.arpRateMs()
-        arpGrid = Randomizer.arpGrid()
-        seqTick++
-        refreshHeldChord()
-        showRandomFlash("RANDOMIZED ALL")
-    }
-
-    fun captureSnapshot(): PresetSnapshot = PresetSnapshot(
-        key = keyIndex,
-        octave = octave,
-        scale = scale.name,
-        inversion = inversion,
-        preset = presetIndex,
-        fx = fxType.name,
-        env = envPreset.name,
-        glide = settings.glide.name,
-        vlead = voiceLead,
-        arpRate = arpRateMs,
-        arpOrder = arpOrder.name,
-        repeatDiv = repeatDiv.name,
-        bpm = bpm,
-        mode = mode.name,
-        drumKit = drumKit.name,
-        loopGenre = loopGenre.name,
-        seq = sequencer.steps.joinToString(","),
-        arpGrid = ArpGrid.encode(arpGrid),
-    )
-
-    fun applySnapshot(s: PresetSnapshot) {
-        stopAllAudio()
-        keyIndex = s.key.coerceIn(0, 11)
-        octave = s.octave.coerceIn(-1, 1)
-        runCatching { scale = Scale.valueOf(s.scale) }
-        inversion = s.inversion.coerceIn(0, 3)
-        presetIndex = s.preset.coerceIn(0, soundCount - 1)
-        runCatching { setFxLimited(FxType.valueOf(s.fx), flash = false) }
-        runCatching { envPreset = EnvelopePreset.valueOf(s.env) }
-        // Named ADSR shape from the preset: clears the fine-tune (manual).
-        settings = settings.copy(
-            glide = GlideLevel.fromStored(s.glide),
-            envAttackMs = null,
-            envReleaseMs = null,
+    // Presets + dice (S7): snapshot/slot/random logic owned by the controller.
+    val presetCtl = remember {
+        PresetController(
+            prefs = prefs,
+            vm = vm,
+            transport = transport,
+            inversionState = inversionState,
+            persist = { persist() },
+            stopAllAudio = { stopAllAudio() },
+            refreshHeldChord = { refreshHeldChord() },
+            haptic = { haptic() },
+            setFxLimited = { t, f -> setFxLimited(t, f) },
+            setMenu = { menu = it },
+            armComboGuard = { comboGuard = true },
         )
-        settings.save(prefs)
-        voiceLead = s.vlead
-        arpRateMs = s.arpRate.coerceIn(50, 500)
-        runCatching { arpOrder = ArpOrder.valueOf(s.arpOrder) }
-        arpGrid = ArpGrid.parse(s.arpGrid)
-        runCatching { repeatDiv = RepeatDiv.valueOf(s.repeatDiv) }
-        bpm = s.bpm
-        runCatching { mode = PlayMode.valueOf(s.mode) }
-        runCatching { drumKit = DrumKit.valueOf(s.drumKit) }
-        runCatching { loopGenre = LoopGenre.valueOf(s.loopGenre) }
-        runCatching {
-            val steps = s.seq.split(",").map { it.toInt() }
-            if (steps.size == sequencer.length) sequencer.writePattern(steps.toIntArray())
-        }
-        persist()
-        refreshHeldChord()
     }
-
-    fun openPresetMenu() {
-        haptic()
-        comboGuard = true
-        presetConfirm = null
-        presetStatus = null
-        menu = Menu.PRESET
-        if (mode == PlayMode.DRONE) stopAllAudio()
-    }
-
-    fun savePresetSlot() {
-        val encoded = captureSnapshot().encode()
-        slotData = slotData.toMutableList().also { it[presetSel] = encoded }
-        prefs.edit().putString("userPreset${presetSel + 1}", encoded).apply()
-        presetStatus = "SAVED"
-    }
-
-    fun loadPresetSlot() {
-        val snap = slotData[presetSel]?.let { PresetSnapshot.decode(it) }
-        if (snap == null) {
-            presetStatus = "EMPTY"
-            return
-        }
-        applySnapshot(snap)
-        presetStatus = "LOADED"
-    }
+    var presetSel by presetCtl.presetSel
+    var presetConfirm by presetCtl.presetConfirm
+    var presetStatus by presetCtl.presetStatus
+    var randomFlash by presetCtl.randomFlash
 
     fun onJoy(dir: JoyDir) {
         haptic()
@@ -1003,7 +849,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                 JoyDir.E -> applyKey((keyIndex + 1) % 12)
                 JoyDir.N -> octave = (octave + 1).coerceAtMost(1)
                 JoyDir.S -> octave = (octave - 1).coerceAtLeast(-1)
-                JoyDir.C -> if (keyHeld) randomAll() else menu = Menu.NONE
+                JoyDir.C -> if (keyHeld) presetCtl.randomAll() else menu = Menu.NONE
                 else -> Unit
             }
             Menu.SOUND -> when (dir) {
@@ -1042,7 +888,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                     settings.save(prefs)
                     persist()
                 }
-                JoyDir.C -> if (soundHeld) randomSound() else menu = Menu.NONE
+                JoyDir.C -> if (soundHeld) presetCtl.randomSound() else menu = Menu.NONE
                 else -> Unit
             }
             Menu.MODE -> when (dir) {
@@ -1133,7 +979,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                         else -> Unit
                     }
                 }
-                JoyDir.C -> if (modeHeld) randomPattern() else menu = Menu.NONE
+                JoyDir.C -> if (modeHeld) presetCtl.randomPattern() else menu = Menu.NONE
                 else -> Unit
             }
             Menu.PRESET -> when (dir) {
@@ -1150,11 +996,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                 JoyDir.N -> when (presetConfirm) {
                     null -> presetConfirm = PresetConfirm.SAVE
                     PresetConfirm.SAVE -> {
-                        savePresetSlot()
+                        presetCtl.savePresetSlot()
                         presetConfirm = null
                     }
                     PresetConfirm.LOAD -> {
-                        loadPresetSlot()
+                        presetCtl.loadPresetSlot()
                         presetConfirm = null
                     }
                 }
@@ -1188,7 +1034,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
             mixerOpen = false // menus take the stick back
             // opening a menu stops drone latch so navigation is predictable
             if (mode == PlayMode.DRONE) stopAllAudio()
-            if (recording) stopMicRecording(commit = false)
+            if (recording) recordingCtl.stop(commit = false)
         }
     }
 
@@ -1392,7 +1238,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     DisposableEffect(engine) {
         engine.onFocusLoss = { stopAllAudio() }
         activity.onPauseHook = {
-            if (recording) stopMicRecording(commit = false)
+            if (recording) recordingCtl.stop(commit = false)
             engine.setVocoder(false)
             engine.looper.saveTo(activity.filesDir)
         }
@@ -1478,347 +1324,52 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                 SpeakerGrill(modifier = Modifier.size(44.dp))
             }
             // —— OLED ——
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(68.dp)
-                    // Ink bezel → gap → faded glass → inset ring → text padding.
-                    .border(3.dp, Ink, RoundedCornerShape(10.dp))
-                    .padding(3.dp)
-                    .background(DisplayBg, RoundedCornerShape(7.dp))
-                    .border(2.dp, DisplayRing, RoundedCornerShape(7.dp))
-                    // v5: 68 - 6 (bezel gap) - 10 (text pad) = 52dp for the
-                    // 3-line block; v8 left only 46dp and clipped "press a chord".
-                    .padding(horizontal = 12.dp, vertical = 5.dp)
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onTap = {
-                                haptic()
-                                inversion = (inversion + 1) % 4
-                                persist()
-                                if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
-                            },
-                            onLongPress = {
-                                haptic()
-                                inversion = 0
-                                persist()
-                                if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
-                            },
-                        )
-                    },
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                // Play modes only — mic modes keep their own screens (manual).
-                val showScope = oscView && menu == Menu.NONE && randomFlash == null &&
-                    mode != PlayMode.MIC
-                if (showScope) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        // Read the ~30 fps capture counter so this draw redraws with it.
-                        @Suppress("UNUSED_VARIABLE")
-                        val frame = scopeTick
-                        val midY = size.height / 2f
-                        val amp = size.height * 0.40f
-                        drawLine(
-                            color = DisplayFg.copy(alpha = 0.22f),
-                            start = Offset(0f, midY),
-                            end = Offset(size.width, midY),
-                            strokeWidth = 1.dp.toPx(),
-                        )
-                        val path = Path()
-                        val last = scopeSamples.lastIndex
-                        for (i in scopeSamples.indices) {
-                            val x = size.width * i / last
-                            val y = midY - scopeSamples[i].coerceIn(-1f, 1f) * amp
-                            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                        }
-                        drawPath(path, color = DisplayFg, style = Stroke(width = 1.5.dp.toPx()))
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.TopStart),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "${ChordTheory.keyName(keyIndex)}  " + when {
-                                heldDegrees.size >= 2 -> {
-                                    val bass = chordLabel(keyIndex, heldDegrees.first(), Quality.DEFAULT, scale)
-                                    val upper = chordLabel(keyIndex, heldDegrees.last(), quality, scale)
-                                    "$upper/$bass"
-                                }
-                                heldDegrees.size == 1 ->
-                                    chordLabel(keyIndex, heldDegrees.first(), quality, scale)
-                                else -> "press a chord"
-                            },
-                            color = DisplayFg,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                        Text(
-                            text = "OSC · ${mode.label.uppercase()}",
-                            color = DisplayFg.copy(alpha = 0.75f),
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        // Top-align the short status column: centering it
-                        // against the tall key-letter column dropped the
-                        // status line into the chord line's band, where
-                        // "press a chord" and "Play · R · Reverb" collided.
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Column {
-                            val flash = randomFlash
-                            if (flash != null) {
-                                Text(
-                                    text = flash,
-                                    color = DisplayFg,
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                                Text(
-                                    text = "hold menu + click stick = roll again",
-                                    color = DisplayFg.copy(alpha = 0.75f),
-                                    fontSize = 12.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                            } else when (menu) {
-                                Menu.KEY -> {
-                                    Text(
-                                        text = "KEY ${ChordTheory.keyName(keyIndex)}",
-                                        color = DisplayFg,
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                    Text(
-                                        text = "L/R key · U/D oct ${if (octave >= 0) "+" else ""}$octave",
-                                        color = DisplayFg.copy(alpha = 0.75f),
-                                        fontSize = 12.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                }
-                                Menu.SOUND -> {
-                                    Text(
-                                        text = preset.name.uppercase(),
-                                        color = DisplayFg,
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                    Text(
-                                        text = "L/R sound · U fx (${fxType.label}) · D env · C exit",
-                                        color = DisplayFg.copy(alpha = 0.75f),
-                                        fontSize = 12.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                }
-                                Menu.MODE -> {
-                                    Text(
-                                        text = buildString {
-                                            append(mode.label.uppercase())
-                                            when (mode) {
-                                                PlayMode.ARP -> {
-                                                    append(" ")
-                                                    append(arpOrder.label)
-                                                    append(" ")
-                                                    append(arpRateMs)
-                                                    append("ms")
-                                                }
-                                                PlayMode.REPEAT -> {
-                                                    append(" ")
-                                                    append(repeatDiv.label)
-                                                }
-                                                PlayMode.SEQ -> {
-                                                    @Suppress("UNUSED_EXPRESSION") seqTick
-                                                    append(" ")
-                                                    if (sequencer.playing) append("▶ ")
-                                                    append(sequencer.patternLabel())
-                                                }
-                                                PlayMode.DRUMS -> {
-                                                    append(" ")
-                                                    append(drumKit.label)
-                                                }
-                                                PlayMode.LOOPS -> {
-                                                    append(" ")
-                                                    append(loopGenre.label)
-                                                }
-                                                else -> Unit
-                                            }
-                                        },
-                                        color = DisplayFg,
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                    Text(
-                                        text = when (mode) {
-                                            PlayMode.ARP -> "L/R mode · U/D rate · C exit"
-                                            PlayMode.REPEAT -> "L/R mode · U/D div · C exit"
-                                            PlayMode.SEQ -> "L/R mode · U play · D clear · C exit"
-                                            PlayMode.DRUMS -> "L/R mode · U/D kit · C exit"
-                                            PlayMode.LOOPS -> "L/R mode · U/D genre · C exit"
-                                            else -> "L/R mode · C exit"
-                                        },
-                                        color = DisplayFg.copy(alpha = 0.75f),
-                                        fontSize = 12.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                }
-                                Menu.PRESET -> {
-                                    Text(
-                                        text = (0..3).joinToString("  ") { i ->
-                                            (if (i == presetSel) ">" else "") +
-                                                "P${i + 1}" +
-                                                (if (slotData[i] != null) "*" else "")
-                                        },
-                                        color = DisplayFg,
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                    Text(
-                                        text = when {
-                                            presetConfirm == PresetConfirm.SAVE ->
-                                                "SAVE P${presetSel + 1}? · up = yes · down = no"
-                                            presetConfirm == PresetConfirm.LOAD ->
-                                                "LOAD P${presetSel + 1}? · up = yes · down = no"
-                                            else ->
-                                                presetStatus ?: "L/R slot · up save · down load"
-                                        },
-                                        color = DisplayFg.copy(alpha = 0.75f),
-                                        fontSize = 12.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                }
-                                Menu.NONE -> {
-                                    Text(
-                                        text = ChordTheory.keyName(keyIndex),
-                                        color = DisplayFg,
-                                        fontSize = 28.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                    Text(
-                                        text = when {
-                                            heldDegrees.size >= 2 -> {
-                                                val bass = chordLabel(keyIndex, heldDegrees.first(), Quality.DEFAULT, scale)
-                                                val upper = chordLabel(keyIndex, heldDegrees.last(), quality, scale)
-                                                "$upper/$bass"
-                                            }
-                                            heldDegrees.size == 1 -> {
-                                                val d = heldDegrees.first()
-                                                chordLabel(keyIndex, d, quality, scale)
-                                            }
-                                            else -> "press a chord"
-                                        },
-                                        color = DisplayFg.copy(alpha = 0.75f),
-                                        fontSize = 13.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                }
-                            }
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            if (menu == Menu.NONE) {
-                                Text(
-                                    text = "${quality.name} · ${scale.label}",
-                                    color = DisplayFg,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    fontFamily = FontFamily.Monospace,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = buildString {
-                                        append(mode.label)
-                                        when (mode) {
-                                            PlayMode.ARP -> {
-                                                append(" ")
-                                                append(arpOrder.label)
-                                                append(" ")
-                                                append(arpRateMs)
-                                                append("ms")
-                                            }
-                                            PlayMode.REPEAT -> {
-                                                append(" ")
-                                                append(repeatDiv.label)
-                                            }
-                                            PlayMode.SEQ -> {
-                                                @Suppress("UNUSED_EXPRESSION") seqTick
-                                                append(" ")
-                                                if (sequencer.playing) append("▶")
-                                                append(sequencer.patternLabel())
-                                            }
-                                            PlayMode.DRUMS -> {
-                                                append(" ")
-                                                append(drumKit.label)
-                                            }
-                                            PlayMode.LOOPS -> {
-                                                append(" ")
-                                                append(loopGenre.label)
-                                            }
-                                            PlayMode.MIC -> {
-                                                append(" ")
-                                                if (recording) {
-                                                    append("REC ")
-                                                    append(recTick / 10)
-                                                    append(".")
-                                                    append(recTick % 10)
-                                                } else {
-                                                    append("hold1 rec")
-                                                }
-                                            }
-                                            else -> Unit
-                                        }
-                                        if (micStatus != null) {
-                                            append(" ")
-                                            append(micStatus)
-                                        }
-                                        if (fxStatus != null) {
-                                            append(" ")
-                                            append(fxStatus)
-                                        }
-                                        append(" · ")
-                                        append(ChordTheory.inversionName(inversion))
-                                        if (fxType != FxType.OFF) {
-                                            append(" · ")
-                                            append(fxType.label)
-                                        }
-                                        if (bpm > 0) {
-                                            append(" · ")
-                                            append(bpm)
-                                            append("bpm")
-                                        }
-                                        if (vocoderOn) {
-                                            append(" · VOC")
-                                        }
-                                    },
-                                    color = DisplayFg.copy(alpha = 0.75f),
-                                    fontSize = 12.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            } else {
-                                Text(
-                                    text = scale.label,
-                                    color = DisplayFg.copy(alpha = 0.6f),
-                                    fontSize = 12.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            OledDisplay(
+                scopeTick = { scopeTick },
+                seqTick = { seqTick },
+                scopeSamples = scopeSamples,
+                sequencer = sequencer,
+                oscView = oscView,
+                menu = menu,
+                randomFlash = randomFlash,
+                mode = mode,
+                keyIndex = keyIndex,
+                octave = octave,
+                heldDegrees = heldDegrees,
+                quality = quality,
+                scale = scale,
+                presetName = preset.name,
+                fxType = fxType,
+                presetSel = presetSel,
+                slotData = slotData,
+                presetConfirm = presetConfirm,
+                presetStatus = presetStatus,
+                arpOrder = arpOrder,
+                arpRateMs = arpRateMs,
+                repeatDiv = repeatDiv,
+                drumKit = drumKit,
+                loopGenre = loopGenre,
+                recording = recording,
+                recTick = recTick,
+                micStatus = micStatus,
+                fxStatus = fxStatus,
+                inversion = inversion,
+                bpm = bpm,
+                vocoderOn = vocoderOn,
+                onCycleInversion = {
+                    haptic()
+                    inversion = (inversion + 1) % 4
+                    persist()
+                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
+                },
+                onResetInversion = {
+                    haptic()
+                    inversion = 0
+                    persist()
+                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
+                },
+                modifier = Modifier.weight(1f),
+            )
             // —— 3 hardware menu buttons: Key · Sound · Mode ——
             Row(
                 modifier = Modifier.weight(1.2f),
@@ -1862,7 +1413,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                     onLongPress = { toggleMenu(Menu.SOUND) },
                     onDown = {
                         soundHeld = true
-                        if (modeHeld) openPresetMenu()
+                        if (modeHeld) presetCtl.openPresetMenu()
                     },
                     onUp = { soundHeld = false },
                 )
@@ -1887,7 +1438,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                     onLongPress = { toggleMenu(Menu.MODE) },
                     onDown = {
                         modeHeld = true
-                        if (soundHeld) openPresetMenu()
+                        if (soundHeld) presetCtl.openPresetMenu()
                     },
                     onUp = { modeHeld = false },
                 )
@@ -1915,61 +1466,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // —— Pads: hardware order 2·4·6 / 1·3·5·7 (own scope, S2b) ——
-        @Composable
-        fun RowScope.Pads() {
-            val padLabel: (Int) -> String = { d ->
-                when {
-                    mode == PlayMode.DRUMS || mode == PlayMode.LOOPS -> DrumSynth.voiceForDegree(d).label
-                    mode == PlayMode.MIC && d == 1 -> if (recording) "STOP" else "REC"
-                    else -> chordLabel(keyIndex, d, quality, scale)
-                }
-            }
-            val padHeld: (Int) -> Boolean = { d ->
-                if (mode == PlayMode.MIC) recording && d == 1 else d in heldDegrees
-            }
-            Column(
-                modifier = Modifier
-                    .weight(2f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    for (d in listOf(2, 4, 6)) {
-                        PadButton(
-                            degree = d,
-                            chord = padLabel(d),
-                            held = padHeld(d),
-                            modifier = Modifier.weight(1f),
-                            onPress = { pressDegree(d) },
-                            onRelease = { releaseDegree(d) },
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1.25f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    for (d in listOf(1, 3, 5, 7)) {
-                        PadButton(
-                            degree = d,
-                            chord = padLabel(d),
-                            held = padHeld(d),
-                            modifier = Modifier.weight(1f),
-                            onPress = { pressDegree(d) },
-                            onRelease = { releaseDegree(d) },
-                        )
-                    }
-                }
-            }
-        }
         // —— Main: controls left, big pads right (hardware photo) ——
         Row(
             modifier = Modifier
@@ -2079,225 +1575,35 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                     },
                 )
             }
-            Pads()
+            PadsRow(
+                mode, recording, heldDegrees, keyIndex, quality, scale,
+                onPress = { pressDegree(it) },
+                onRelease = { releaseDegree(it) },
+            )
         }
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // —— Bottom: status/mixer line above the scrolling chips ——
-        // Own recomposition scope: reads the 10 Hz loopTick inside, so the
-        // chip row below doesn't redraw every tick (stability-plan F6 / S2a).
-        @Composable
-        fun LooperStatus() {
-            @Suppress("UNUSED_EXPRESSION") loopTick
-            val loopStateNow = engine.looper.stateOf(loopTrack)
-            val cappedNow = System.currentTimeMillis() < engine.looper.cappedUntil
-            // Take position at the 10 Hz tick: e.g. ▶ 2.4/8.0s (playback progression).
-            fun secs(v: Float): String {
-                val t = (v * 10f).toInt()
-                return "${t / 10}.${t % 10}"
-            }
-            val loopTr = engine.looper.tracks[loopTrack]
-            val showPos = loopTr.length > 0 && (
-                loopStateNow == LoopState.PLAYING ||
-                    loopStateNow == LoopState.OVERDUB ||
-                    loopStateNow == LoopState.STOPPED
-                )
-            val loopLine = buildString {
-                append("LOOP T${loopTrack + 1} ")
-                append(loopStateLabel(loopTrack))
-                if (showPos) {
-                    append(' ')
-                    append(secs(loopTr.playhead / engine.sampleRate))
-                    append('/')
-                    append(secs(loopTr.length / engine.sampleRate.toFloat()))
-                    append('s')
-                }
-                if (cappedNow) append(" CAPPED")
-                loopStatus?.let { append(" · $it") }
-            }
-            if (mixerOpen && menu == Menu.NONE) {
-                // Mixer overlay (blueprint §6B): 7 cells; stick picks + levels.
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        for (i in 0..6) {
-                            val isMetro = i == 6
-                            val sel = mixerSel == i
-                            val tr = if (isMetro) null else engine.looper.tracks[i]
-                            val empty = isMetro || tr?.state == LoopState.EMPTY
-                            val label = if (isMetro) "MET" else "T${i + 1}"
-                            val dim = if (isMetro) !metroOn else tr?.muted == true
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(30.dp),
-                            ) {
-                                // Pill styling: hard shadow kept while active
-                                // (reference .pill keeps box-shadow when active).
-                                HardShadow(shape = RoundedCornerShape(8.dp), offset = 2.dp)
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            color = if (sel) Ink else Cream,
-                                            shape = RoundedCornerShape(8.dp),
-                                        )
-                                        .border(2.dp, Ink, RoundedCornerShape(8.dp))
-                                        .pointerInput(i) {
-                                            detectTapGestures(
-                                                onTap = {
-                                                    haptic()
-                                                    if (isMetro) {
-                                                        metroOn = !metroOn
-                                                        persist()
-                                                    } else {
-                                                        engine.looper.toggleMute(i)
-                                                    }
-                                                },
-                                                onLongPress = {
-                                                    haptic()
-                                                    if (isMetro) {
-                                                        engine.looper.wipe(activity.filesDir)
-                                                    } else {
-                                                        engine.looper.clear(i)
-                                                        engine.looper.saveTo(activity.filesDir)
-                                                    }
-                                                },
-                                            )
-                                        }
-                                        .semantics {
-                                            contentDescription =
-                                                if (isMetro) "Metronome" else "Loop track ${i + 1}"
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = when {
-                                            isMetro && metroOn -> "●MET"
-                                            !empty -> "▶$label"
-                                            else -> label
-                                        },
-                                        fontSize = 11.sp,
-                                        fontWeight = if (sel || !empty) FontWeight.Bold else FontWeight.Medium,
-                                        color = when {
-                                            sel -> Cream
-                                            dim -> Ink.copy(alpha = 0.35f)
-                                            else -> Ink
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = buildString {
-                            if (loopStateNow != LoopState.EMPTY || loopStatus != null) {
-                                append(loopLine)
-                                append(" · ")
-                            }
-                            append("←/→ track · ↑/↓ level · tap mute · hold clear · click closes")
-                        },
-                        fontSize = 11.sp,
-                        color = Ink.copy(alpha = 0.5f),
-                    )
-                }
-            } else {
-                Text(
-                    text = when (menu) {
-                        Menu.NONE -> {
-                            // Loop transport status wins the hint line while a take exists.
-                            if (loopStateNow != LoopState.EMPTY || loopStatus != null) {
-                                loopLine
-                            } else {
-                                when {
-                                    mode == PlayMode.MIC -> "hold pad 1 = record (≤3s) · auto-tunes to C"
-                                    mode == PlayMode.ARP -> "drag stick = quality · tap knob = reset · hold knob = arp order"
-                                    else -> "drag stick = quality · knob tap = reset"
-                                }
-                            }
-                        }
-                        Menu.KEY -> "stick ←/→ key · ↑/↓ oct · hold Key+click = random all"
-                        Menu.SOUND -> "stick ←/→ sound · ↑ fx · ↓ env · hold Sound+click = rand sound"
-                        Menu.MODE -> when (mode) {
-                            PlayMode.ARP -> "stick ←/→ mode · ↑/↓ rate · hold Mode+click = rand pattern"
-                            PlayMode.REPEAT -> "stick ←/→ mode · ↑/↓ div · hold Mode+click = rand pattern"
-                            PlayMode.SEQ -> "stick ←/→ mode · ↑ play · ↓ clear · hold Mode+click = rand"
-                            PlayMode.DRUMS -> "stick ←/→ mode · ↑/↓ kit · hold Mode+click = rand pattern"
-                            PlayMode.LOOPS -> "stick ←/→ mode · ↑/↓ genre · hold Mode+click = rand"
-                            else -> "stick ←/→ mode · hold Mode+click = rand pattern"
-                        }
-                        Menu.PRESET -> "stick ←/→ slot · ↑ save · ↓ load · click = close"
-                    },
-                    fontSize = 11.sp,
-                    color = Ink.copy(alpha = 0.5f),
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-        }
         Column(modifier = Modifier.fillMaxWidth()) {
-            LooperStatus()
-            // Transport chips in their own scopes: they read the 10 Hz tick
-            // internally so the rest of the row skips those ticks (F6/S2a).
-            @Composable
-            fun LoopChip() {
-                @Suppress("UNUSED_EXPRESSION") loopTick
-                val loopActive = engine.looper.stateOf(loopTrack) != LoopState.EMPTY || mixerOpen
-                ComicChip(
-                    active = loopActive,
-                    width = 52.dp,
-                    description = "Looper transport",
-                    onTap = { onLoopTap() },
-                    onHold = { onLoopHold() },
-                ) {
-                    Text(
-                        text = "LOOP",
-                        fontSize = 12.sp,
-                        fontWeight = if (loopActive) FontWeight.Bold else FontWeight.Medium,
-                        color = if (loopActive) Cream else Ink,
-                    )
-                }
-            }
-            @Composable
-            fun StopChip() {
-                @Suppress("UNUSED_EXPRESSION") loopTick
-                val loopAnyActive = engine.looper.anyActive()
-                val loopAnyStopped = engine.looper.anyStopped()
-                ComicChip(
-                    active = loopAnyActive || loopAnyStopped,
-                    width = 52.dp,
-                    description = "Looper stop or start all, hold to undo selected track",
-                    onTap = {
-                        haptic()
-                        // Read live state: pointerInput(Unit) never
-                        // restarts, so composed vals would go stale.
-                        val looper = engine.looper
-                        when {
-                            looper.anyActive() -> looper.stopAll()
-                            looper.anyStopped() -> looper.startAll()
-                            else -> loopStatus = "EMPTY"
-                        }
-                    },
-                    onHold = {
-                        haptic()
-                        // One-level undo of the selected track's
-                        // last overdub pass (blueprint §6A).
-                        loopStatus =
-                            if (engine.looper.undo(loopTrack)) "UNDID"
-                            else "NO UNDO"
-                    },
-                ) {
-                    Text(
-                        text = if (loopAnyStopped) "PLAY" else "STOP",
-                        fontSize = 12.sp,
-                        fontWeight = if (loopAnyActive || loopAnyStopped) FontWeight.Bold else FontWeight.Medium,
-                        color = if (loopAnyActive || loopAnyStopped) Cream else Ink,
-                    )
-                }
-            }
+            LooperStatus(
+                tick = { loopTick },
+                looper = engine.looper,
+                sampleRate = engine.sampleRate,
+                loopTrack = loopTrack,
+                loopStatus = loopStatus,
+                mixerOpen = mixerOpen,
+                menu = menu,
+                mixerSel = mixerSel,
+                metroOn = metroOn,
+                mode = mode,
+                filesDir = activity.filesDir,
+                stateLabel = { loopStateLabel(it) },
+                onToggleMetro = {
+                    metroOn = !metroOn
+                    persist()
+                },
+                onHaptic = { haptic() },
+            )
             // —— Scale chip (tap cycles all 12) + V.LEAD + Glide + VOC + OSC ——
             Row(
                 modifier = Modifier
@@ -2307,47 +1613,24 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                // One fixed chip replaces the scrolling row of 12 scale chips.
-                ComicChip(
-                    active = true,
-                    width = 60.dp,
-                    description = "Scale ${scale.label}, tap to cycle",
-                    onTap = {
+                ChipRow(
+                    scale = scale,
+                    voiceLead = voiceLead,
+                    glide = settings.glide,
+                    vocoderOn = vocoderOn,
+                    oscView = oscView,
+                    onScaleTap = {
                         haptic()
                         stopAllAudio()
                         scale = Scale.entries[(scale.ordinal + 1) % Scale.entries.size]
                         persist()
                     },
-                ) {
-                    Text(
-                        text = scale.label,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Cream,
-                    )
-                }
-                ComicChip(
-                    active = voiceLead,
-                    width = 64.dp,
-                    description = "Voice leading toggle",
-                    onTap = {
+                    onVoiceLeadTap = {
                         haptic()
                         voiceLead = !voiceLead
                         persist()
                     },
-                ) {
-                    Text(
-                        text = "V.Lead",
-                        fontSize = 12.sp,
-                        fontWeight = if (voiceLead) FontWeight.Bold else FontWeight.Medium,
-                        color = if (voiceLead) Cream else Ink,
-                    )
-                }
-                ComicChip(
-                    active = settings.glide != GlideLevel.OFF,
-                    width = 56.dp,
-                    description = "Glide level ${settings.glide.label}, tap to cycle",
-                    onTap = {
+                    onGlideTap = {
                         haptic()
                         val entries = GlideLevel.entries
                         settings = settings.copy(
@@ -2355,48 +1638,30 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                         )
                         settings.save(prefs)
                     },
-                ) {
-                    Text(
-                        text = if (settings.glide == GlideLevel.OFF) "Glide" else settings.glide.label,
-                        fontSize = 12.sp,
-                        fontWeight = if (settings.glide != GlideLevel.OFF) FontWeight.Bold else FontWeight.Medium,
-                        color = if (settings.glide != GlideLevel.OFF) Cream else Ink,
-                    )
-                }
-                ComicChip(
-                    active = vocoderOn,
-                    width = 48.dp,
-                    description = "Vocoder toggle",
-                    onTap = { toggleVocoder() },
-                ) {
-                    Text(
-                        text = "VOC",
-                        fontSize = 12.sp,
-                        fontWeight = if (vocoderOn) FontWeight.Bold else FontWeight.Medium,
-                        color = if (vocoderOn) Cream else Ink,
-                    )
-                }
-                ComicChip(
-                    active = oscView,
-                    width = 48.dp,
-                    description = "Oscilloscope view toggle",
-                    onTap = {
+                    onVocTap = { toggleVocoder() },
+                    onOscTap = {
                         haptic()
                         oscView = !oscView
                         persist()
                     },
-                ) {
-                    Text(
-                        text = "OSC",
-                        fontSize = 12.sp,
-                        fontWeight = if (oscView) FontWeight.Bold else FontWeight.Medium,
-                        color = if (oscView) Cream else Ink,
-                    )
-                }
+                )
                 // Looper transport (blueprint §6A): own scope via LoopChip().
-                LoopChip()
+                LoopChip(
+                    tick = { loopTick },
+                    looper = engine.looper,
+                    loopTrack = loopTrack,
+                    mixerOpen = mixerOpen,
+                    onTap = { onLoopTap() },
+                    onLongPress = { onLoopHold() },
+                )
                 // Global transport (stop/start all, hold = undo): StopChip().
-                StopChip()
+                StopChip(
+                    tick = { loopTick },
+                    looper = engine.looper,
+                    loopTrack = loopTrack,
+                    onHaptic = { haptic() },
+                    onStatus = { loopStatus = it },
+                )
             }
         }
     }

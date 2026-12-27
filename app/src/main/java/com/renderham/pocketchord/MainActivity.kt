@@ -92,6 +92,9 @@ import com.renderham.pocketchord.audio.SampleStore
 import com.renderham.pocketchord.audio.TapTempo
 import com.renderham.pocketchord.preset.PresetSnapshot
 import com.renderham.pocketchord.ui.PadsRow
+import com.renderham.pocketchord.ui.LoopChip
+import com.renderham.pocketchord.ui.LooperStatus
+import com.renderham.pocketchord.ui.StopChip
 import com.renderham.pocketchord.theory.ArpGrid
 import com.renderham.pocketchord.theory.ArpOrder
 import com.renderham.pocketchord.theory.ChordTheory
@@ -1829,233 +1832,26 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // —— Bottom: status/mixer line above the scrolling chips ——
-        // Own recomposition scope: reads the 10 Hz loopTick inside, so the
-        // chip row below doesn't redraw every tick (stability-plan F6 / S2a).
-        @Composable
-        fun LooperStatus() {
-            @Suppress("UNUSED_EXPRESSION") loopTick
-            val loopStateNow = engine.looper.stateOf(loopTrack)
-            val cappedNow = System.currentTimeMillis() < engine.looper.cappedUntil
-            // Take position at the 10 Hz tick: e.g. ▶ 2.4/8.0s (playback progression).
-            fun secs(v: Float): String {
-                val t = (v * 10f).toInt()
-                return "${t / 10}.${t % 10}"
-            }
-            val loopTr = engine.looper.tracks[loopTrack]
-            val showPos = loopTr.length > 0 && (
-                loopStateNow == LoopState.PLAYING ||
-                    loopStateNow == LoopState.OVERDUB ||
-                    loopStateNow == LoopState.STOPPED
-                )
-            val loopLine = buildString {
-                append("LOOP T${loopTrack + 1} ")
-                append(loopStateLabel(loopTrack))
-                if (showPos) {
-                    append(' ')
-                    append(secs(loopTr.playhead / engine.sampleRate))
-                    append('/')
-                    append(secs(loopTr.length / engine.sampleRate.toFloat()))
-                    append('s')
-                }
-                if (cappedNow) append(" CAPPED")
-                loopStatus?.let { append(" · $it") }
-            }
-            if (mixerOpen && menu == Menu.NONE) {
-                // Mixer overlay (blueprint §6B): 7 cells; stick picks + levels.
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        for (i in 0..6) {
-                            val isMetro = i == 6
-                            val sel = mixerSel == i
-                            val tr = if (isMetro) null else engine.looper.tracks[i]
-                            val empty = isMetro || tr?.state == LoopState.EMPTY
-                            val label = if (isMetro) "MET" else "T${i + 1}"
-                            val dim = if (isMetro) !metroOn else tr?.muted == true
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(30.dp)
-                                    .background(
-                                        color = if (sel) Ink else Cream,
-                                        shape = RoundedCornerShape(8.dp),
-                                    )
-                                    .pointerInput(i) {
-                                        detectTapGestures(
-                                            onTap = {
-                                                haptic()
-                                                if (isMetro) {
-                                                    metroOn = !metroOn
-                                                    persist()
-                                                } else {
-                                                    engine.looper.toggleMute(i)
-                                                }
-                                            },
-                                            onLongPress = {
-                                                haptic()
-                                                if (isMetro) {
-                                                    engine.looper.wipe(activity.filesDir)
-                                                } else {
-                                                    engine.looper.clear(i)
-                                                    engine.looper.saveTo(activity.filesDir)
-                                                }
-                                            },
-                                        )
-                                    }
-                                    .semantics {
-                                        contentDescription =
-                                            if (isMetro) "Metronome" else "Loop track ${i + 1}"
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = when {
-                                        isMetro && metroOn -> "●MET"
-                                        !empty -> "▶$label"
-                                        else -> label
-                                    },
-                                    fontSize = 11.sp,
-                                    fontWeight = if (sel || !empty) FontWeight.Bold else FontWeight.Medium,
-                                    color = when {
-                                        sel -> Color.White
-                                        dim -> Ink.copy(alpha = 0.35f)
-                                        else -> Ink
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = buildString {
-                            if (loopStateNow != LoopState.EMPTY || loopStatus != null) {
-                                append(loopLine)
-                                append(" · ")
-                            }
-                            append("←/→ track · ↑/↓ level · tap mute · hold clear · click closes")
-                        },
-                        fontSize = 11.sp,
-                        color = Ink.copy(alpha = 0.5f),
-                    )
-                }
-            } else {
-                Text(
-                    text = when (menu) {
-                        Menu.NONE -> {
-                            // Loop transport status wins the hint line while a take exists.
-                            if (loopStateNow != LoopState.EMPTY || loopStatus != null) {
-                                loopLine
-                            } else {
-                                when {
-                                    mode == PlayMode.MIC -> "hold pad 1 = record (≤3s) · auto-tunes to C"
-                                    mode == PlayMode.ARP -> "drag stick = quality · tap knob = reset · hold knob = arp order"
-                                    else -> "drag stick = quality · knob tap = reset"
-                                }
-                            }
-                        }
-                        Menu.KEY -> "stick ←/→ key · ↑/↓ oct · hold Key+click = random all"
-                        Menu.SOUND -> "stick ←/→ sound · ↑ fx · ↓ env · hold Sound+click = rand sound"
-                        Menu.MODE -> when (mode) {
-                            PlayMode.ARP -> "stick ←/→ mode · ↑/↓ rate · hold Mode+click = rand pattern"
-                            PlayMode.REPEAT -> "stick ←/→ mode · ↑/↓ div · hold Mode+click = rand pattern"
-                            PlayMode.SEQ -> "stick ←/→ mode · ↑ play · ↓ clear · hold Mode+click = rand"
-                            PlayMode.DRUMS -> "stick ←/→ mode · ↑/↓ kit · hold Mode+click = rand pattern"
-                            PlayMode.LOOPS -> "stick ←/→ mode · ↑/↓ genre · hold Mode+click = rand"
-                            else -> "stick ←/→ mode · hold Mode+click = rand pattern"
-                        }
-                        Menu.PRESET -> "stick ←/→ slot · ↑ save · ↓ load · click = close"
-                    },
-                    fontSize = 11.sp,
-                    color = Ink.copy(alpha = 0.5f),
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-        }
         Column(modifier = Modifier.fillMaxWidth()) {
-            LooperStatus()
-            // Transport chips in their own scopes: they read the 10 Hz tick
-            // internally so the rest of the row skips those ticks (F6/S2a).
-            @Composable
-            fun LoopChip() {
-                @Suppress("UNUSED_EXPRESSION") loopTick
-                val loopActive = engine.looper.stateOf(loopTrack) != LoopState.EMPTY || mixerOpen
-                Box(
-                    modifier = Modifier
-                        .width(52.dp)
-                        .height(30.dp)
-                        .background(
-                            color = if (loopActive) Ink else Cream,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onTap = { onLoopTap() },
-                                onLongPress = { onLoopHold() },
-                            )
-                        }
-                        .semantics { contentDescription = "Looper transport" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "LOOP",
-                        fontSize = 12.sp,
-                        fontWeight = if (loopActive) FontWeight.Bold else FontWeight.Medium,
-                        color = if (loopActive) Color.White else Ink,
-                    )
-                }
-            }
-            @Composable
-            fun StopChip() {
-                @Suppress("UNUSED_EXPRESSION") loopTick
-                val loopAnyActive = engine.looper.anyActive()
-                val loopAnyStopped = engine.looper.anyStopped()
-                Box(
-                    modifier = Modifier
-                        .width(52.dp)
-                        .height(30.dp)
-                        .background(
-                            color = if (loopAnyActive || loopAnyStopped) Ink else Cream,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onTap = {
-                                    haptic()
-                                    // Read live state: pointerInput(Unit) never
-                                    // restarts, so composed vals would go stale.
-                                    val looper = engine.looper
-                                    when {
-                                        looper.anyActive() -> looper.stopAll()
-                                        looper.anyStopped() -> looper.startAll()
-                                        else -> loopStatus = "EMPTY"
-                                    }
-                                },
-                                onLongPress = {
-                                    haptic()
-                                    // One-level undo of the selected track's
-                                    // last overdub pass (blueprint §6A).
-                                    loopStatus =
-                                        if (engine.looper.undo(loopTrack)) "UNDID"
-                                        else "NO UNDO"
-                                },
-                            )
-                        }
-                        .semantics {
-                            contentDescription = "Looper stop or start all, hold to undo selected track"
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = if (loopAnyStopped) "PLAY" else "STOP",
-                        fontSize = 12.sp,
-                        fontWeight = if (loopAnyActive || loopAnyStopped) FontWeight.Bold else FontWeight.Medium,
-                        color = if (loopAnyActive || loopAnyStopped) Color.White else Ink,
-                    )
-                }
-            }
+            LooperStatus(
+                tick = { loopTick },
+                looper = engine.looper,
+                sampleRate = engine.sampleRate,
+                loopTrack = loopTrack,
+                loopStatus = loopStatus,
+                mixerOpen = mixerOpen,
+                menu = menu,
+                mixerSel = mixerSel,
+                metroOn = metroOn,
+                mode = mode,
+                filesDir = activity.filesDir,
+                stateLabel = { loopStateLabel(it) },
+                onToggleMetro = {
+                    metroOn = !metroOn
+                    persist()
+                },
+                onHaptic = { haptic() },
+            )
             // —— Scale chip (tap cycles all 12) + V.LEAD + Glide + VOC + OSC ——
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2188,9 +1984,22 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                     )
                 }
                 // Looper transport (blueprint §6A): own scope via LoopChip().
-                LoopChip()
+                LoopChip(
+                    tick = { loopTick },
+                    looper = engine.looper,
+                    loopTrack = loopTrack,
+                    mixerOpen = mixerOpen,
+                    onTap = { onLoopTap() },
+                    onLongPress = { onLoopHold() },
+                )
                 // Global transport (stop/start all, hold = undo): StopChip().
-                StopChip()
+                StopChip(
+                    tick = { loopTick },
+                    looper = engine.looper,
+                    loopTrack = loopTrack,
+                    onHaptic = { haptic() },
+                    onStatus = { loopStatus = it },
+                )
             }
         }
     }

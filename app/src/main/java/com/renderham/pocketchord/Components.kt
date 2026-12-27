@@ -187,18 +187,25 @@ internal fun Joystick(
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Fit,
         )
-        // highlight flash for current quality direction
+        // highlight flash for current quality direction — all eight locks sit
+        // on one 48 dp radius (a regular octagon, on the ring art). The old
+        // ±48/±48 table put diagonals at radius 68, out at the cell corners,
+        // which read as square behavior.
         if (highlight != null && highlight != JoyDir.C) {
-            val hx = when (highlight) {
-                JoyDir.NE, JoyDir.E, JoyDir.SE -> 48f
-                JoyDir.NW, JoyDir.W, JoyDir.SW -> -48f
-                else -> 0f
+            val angle = when (highlight) {
+                JoyDir.E -> 0.0
+                JoyDir.NE -> 45.0
+                JoyDir.N -> 90.0
+                JoyDir.NW -> 135.0
+                JoyDir.W -> 180.0
+                JoyDir.SW -> -135.0
+                JoyDir.S -> -90.0
+                JoyDir.SE -> -45.0
+                JoyDir.C -> 0.0
             }
-            val hy = when (highlight) {
-                JoyDir.NW, JoyDir.N, JoyDir.NE -> -48f
-                JoyDir.SW, JoyDir.S, JoyDir.SE -> 48f
-                else -> 0f
-            }
+            val rad = Math.toRadians(angle)
+            val hx = (Math.cos(rad) * 48.0).toFloat()
+            val hy = (-Math.sin(rad) * 48.0).toFloat()
             Box(
                 modifier = Modifier
                     .size(34.dp)

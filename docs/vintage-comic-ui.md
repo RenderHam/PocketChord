@@ -83,7 +83,7 @@ navigation:
   cardinal ticks + pointers + hatching only.
 - **Bigger joystick** — cell 120 → 136 dp, knob 48 → 56 dp, max pull
   36 → 40 dp (knob half + pull still equals half the cell, so the knob can
-  never leave the cell), highlight dot 28 → 34 dp at ±48 dp. The ring art is
+  never leave the cell), highlight dot 28 → 34 dp. The ring art is
   scaled ×1.2 in the generator (fills 65 % → 81 % of its canvas), so the
   visible ring grows ~40 %; drag/deadzone/sector logic is untouched. The
   generator's `<vector>`/`<selector>` writers were deleted with it — never
@@ -107,6 +107,10 @@ navigation:
   bottom-right plus four short ticks at the other two corners on chord pads,
   three stronger/fainter pairs on Key/Sound/Mode (geometry mirrors the
   reference generators' `draw_keycap_hatching` / `draw_corner_hatching`).
+- **Joystick lock dot on an octagon** — all eight quality locks now sit on
+  one 48 dp radius (on the ring art) instead of the old ±48/±48 table, which
+  put diagonals at radius 68 out at the cell corners (the "square angles"
+  behavior). Drag/deadzone/sector logic is untouched.
 
 ## Verify
 

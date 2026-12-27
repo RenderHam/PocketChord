@@ -95,6 +95,7 @@ import com.renderham.pocketchord.ui.PadsRow
 import com.renderham.pocketchord.ui.LoopChip
 import com.renderham.pocketchord.ui.LooperStatus
 import com.renderham.pocketchord.ui.StopChip
+import com.renderham.pocketchord.ui.OledDisplay
 import com.renderham.pocketchord.theory.ArpGrid
 import com.renderham.pocketchord.theory.ArpOrder
 import com.renderham.pocketchord.theory.ChordTheory
@@ -1306,333 +1307,52 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                 SpeakerGrill(modifier = Modifier.size(44.dp))
             }
             // —— OLED ——
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(68.dp)
-                    .background(DisplayBg, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onTap = {
-                                haptic()
-                                inversion = (inversion + 1) % 4
-                                persist()
-                                if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
-                            },
-                            onLongPress = {
-                                haptic()
-                                inversion = 0
-                                persist()
-                                if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
-                            },
-                        )
-                    },
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                // Play modes only — mic modes keep their own screens (manual).
-                val showScope = oscView && menu == Menu.NONE && randomFlash == null &&
-                    mode != PlayMode.MIC
-                if (showScope) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        // Read the ~30 fps capture counter so this draw redraws with it.
-                        @Suppress("UNUSED_VARIABLE")
-                        val frame = scopeTick
-                        val midY = size.height / 2f
-                        val amp = size.height * 0.40f
-                        drawLine(
-                            color = DisplayFg.copy(alpha = 0.22f),
-                            start = Offset(0f, midY),
-                            end = Offset(size.width, midY),
-                            strokeWidth = 1.dp.toPx(),
-                        )
-                        val path = Path()
-                        val last = scopeSamples.lastIndex
-                        for (i in scopeSamples.indices) {
-                            val x = size.width * i / last
-                            val y = midY - scopeSamples[i].coerceIn(-1f, 1f) * amp
-                            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                        }
-                        drawPath(path, color = DisplayFg, style = Stroke(width = 1.5.dp.toPx()))
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.TopStart),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "${ChordTheory.keyName(keyIndex)}  " + when {
-                                heldDegrees.size >= 2 -> {
-                                    val bass = chordLabel(keyIndex, heldDegrees.first(), Quality.DEFAULT, scale)
-                                    val upper = chordLabel(keyIndex, heldDegrees.last(), quality, scale)
-                                    "$upper/$bass"
-                                }
-                                heldDegrees.size == 1 ->
-                                    chordLabel(keyIndex, heldDegrees.first(), quality, scale)
-                                else -> "press a chord"
-                            },
-                            color = DisplayFg,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                        Text(
-                            text = "OSC · ${mode.label.uppercase()}",
-                            color = DisplayFg.copy(alpha = 0.75f),
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column {
-                            val flash = randomFlash
-                            if (flash != null) {
-                                Text(
-                                    text = flash,
-                                    color = DisplayFg,
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                                Text(
-                                    text = "hold menu + click stick = roll again",
-                                    color = DisplayFg.copy(alpha = 0.75f),
-                                    fontSize = 12.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                            } else when (menu) {
-                                Menu.KEY -> {
-                                    Text(
-                                        text = "KEY ${ChordTheory.keyName(keyIndex)}",
-                                        color = DisplayFg,
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                    Text(
-                                        text = "L/R key · U/D oct ${if (octave >= 0) "+" else ""}$octave",
-                                        color = DisplayFg.copy(alpha = 0.75f),
-                                        fontSize = 12.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                }
-                                Menu.SOUND -> {
-                                    Text(
-                                        text = preset.name.uppercase(),
-                                        color = DisplayFg,
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                    Text(
-                                        text = "L/R sound · U fx (${fxType.label}) · D env · C exit",
-                                        color = DisplayFg.copy(alpha = 0.75f),
-                                        fontSize = 12.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                }
-                                Menu.MODE -> {
-                                    Text(
-                                        text = buildString {
-                                            append(mode.label.uppercase())
-                                            when (mode) {
-                                                PlayMode.ARP -> {
-                                                    append(" ")
-                                                    append(arpOrder.label)
-                                                    append(" ")
-                                                    append(arpRateMs)
-                                                    append("ms")
-                                                }
-                                                PlayMode.REPEAT -> {
-                                                    append(" ")
-                                                    append(repeatDiv.label)
-                                                }
-                                                PlayMode.SEQ -> {
-                                                    @Suppress("UNUSED_EXPRESSION") seqTick
-                                                    append(" ")
-                                                    if (sequencer.playing) append("▶ ")
-                                                    append(sequencer.patternLabel())
-                                                }
-                                                PlayMode.DRUMS -> {
-                                                    append(" ")
-                                                    append(drumKit.label)
-                                                }
-                                                PlayMode.LOOPS -> {
-                                                    append(" ")
-                                                    append(loopGenre.label)
-                                                }
-                                                else -> Unit
-                                            }
-                                        },
-                                        color = DisplayFg,
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                    Text(
-                                        text = when (mode) {
-                                            PlayMode.ARP -> "L/R mode · U/D rate · C exit"
-                                            PlayMode.REPEAT -> "L/R mode · U/D div · C exit"
-                                            PlayMode.SEQ -> "L/R mode · U play · D clear · C exit"
-                                            PlayMode.DRUMS -> "L/R mode · U/D kit · C exit"
-                                            PlayMode.LOOPS -> "L/R mode · U/D genre · C exit"
-                                            else -> "L/R mode · C exit"
-                                        },
-                                        color = DisplayFg.copy(alpha = 0.75f),
-                                        fontSize = 12.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                }
-                                Menu.PRESET -> {
-                                    Text(
-                                        text = (0..3).joinToString("  ") { i ->
-                                            (if (i == presetSel) ">" else "") +
-                                                "P${i + 1}" +
-                                                (if (slotData[i] != null) "*" else "")
-                                        },
-                                        color = DisplayFg,
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                    Text(
-                                        text = when {
-                                            presetConfirm == PresetConfirm.SAVE ->
-                                                "SAVE P${presetSel + 1}? · up = yes · down = no"
-                                            presetConfirm == PresetConfirm.LOAD ->
-                                                "LOAD P${presetSel + 1}? · up = yes · down = no"
-                                            else ->
-                                                presetStatus ?: "L/R slot · up save · down load"
-                                        },
-                                        color = DisplayFg.copy(alpha = 0.75f),
-                                        fontSize = 12.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                }
-                                Menu.NONE -> {
-                                    Text(
-                                        text = ChordTheory.keyName(keyIndex),
-                                        color = DisplayFg,
-                                        fontSize = 28.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                    Text(
-                                        text = when {
-                                            heldDegrees.size >= 2 -> {
-                                                val bass = chordLabel(keyIndex, heldDegrees.first(), Quality.DEFAULT, scale)
-                                                val upper = chordLabel(keyIndex, heldDegrees.last(), quality, scale)
-                                                "$upper/$bass"
-                                            }
-                                            heldDegrees.size == 1 -> {
-                                                val d = heldDegrees.first()
-                                                chordLabel(keyIndex, d, quality, scale)
-                                            }
-                                            else -> "press a chord"
-                                        },
-                                        color = DisplayFg.copy(alpha = 0.75f),
-                                        fontSize = 13.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                }
-                            }
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            if (menu == Menu.NONE) {
-                                Text(
-                                    text = "${quality.name} · ${scale.label}",
-                                    color = DisplayFg,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                                Text(
-                                    text = buildString {
-                                        append(mode.label)
-                                        when (mode) {
-                                            PlayMode.ARP -> {
-                                                append(" ")
-                                                append(arpOrder.label)
-                                                append(" ")
-                                                append(arpRateMs)
-                                                append("ms")
-                                            }
-                                            PlayMode.REPEAT -> {
-                                                append(" ")
-                                                append(repeatDiv.label)
-                                            }
-                                            PlayMode.SEQ -> {
-                                                @Suppress("UNUSED_EXPRESSION") seqTick
-                                                append(" ")
-                                                if (sequencer.playing) append("▶")
-                                                append(sequencer.patternLabel())
-                                            }
-                                            PlayMode.DRUMS -> {
-                                                append(" ")
-                                                append(drumKit.label)
-                                            }
-                                            PlayMode.LOOPS -> {
-                                                append(" ")
-                                                append(loopGenre.label)
-                                            }
-                                            PlayMode.MIC -> {
-                                                append(" ")
-                                                if (recording) {
-                                                    append("REC ")
-                                                    append(recTick / 10)
-                                                    append(".")
-                                                    append(recTick % 10)
-                                                } else {
-                                                    append("hold1 rec")
-                                                }
-                                            }
-                                            else -> Unit
-                                        }
-                                        if (micStatus != null) {
-                                            append(" ")
-                                            append(micStatus)
-                                        }
-                                        if (fxStatus != null) {
-                                            append(" ")
-                                            append(fxStatus)
-                                        }
-                                        append(" · ")
-                                        append(ChordTheory.inversionName(inversion))
-                                        if (fxType != FxType.OFF) {
-                                            append(" · ")
-                                            append(fxType.label)
-                                        }
-                                        if (bpm > 0) {
-                                            append(" · ")
-                                            append(bpm)
-                                            append("bpm")
-                                        }
-                                        if (vocoderOn) {
-                                            append(" · VOC")
-                                        }
-                                    },
-                                    color = DisplayFg.copy(alpha = 0.75f),
-                                    fontSize = 12.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                            } else {
-                                Text(
-                                    text = scale.label,
-                                    color = DisplayFg.copy(alpha = 0.6f),
-                                    fontSize = 12.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            OledDisplay(
+                scopeTick = { scopeTick },
+                seqTick = { seqTick },
+                scopeSamples = scopeSamples,
+                sequencer = sequencer,
+                oscView = oscView,
+                menu = menu,
+                randomFlash = randomFlash,
+                mode = mode,
+                keyIndex = keyIndex,
+                octave = octave,
+                heldDegrees = heldDegrees,
+                quality = quality,
+                scale = scale,
+                presetName = preset.name,
+                fxType = fxType,
+                presetSel = presetSel,
+                slotData = slotData,
+                presetConfirm = presetConfirm,
+                presetStatus = presetStatus,
+                arpOrder = arpOrder,
+                arpRateMs = arpRateMs,
+                repeatDiv = repeatDiv,
+                drumKit = drumKit,
+                loopGenre = loopGenre,
+                recording = recording,
+                recTick = recTick,
+                micStatus = micStatus,
+                fxStatus = fxStatus,
+                inversion = inversion,
+                bpm = bpm,
+                vocoderOn = vocoderOn,
+                onCycleInversion = {
+                    haptic()
+                    inversion = (inversion + 1) % 4
+                    persist()
+                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
+                },
+                onResetInversion = {
+                    haptic()
+                    inversion = 0
+                    persist()
+                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
+                },
+                modifier = Modifier.weight(1f),
+            )
             // —— 3 hardware menu buttons: Key · Sound · Mode ——
             Row(
                 modifier = Modifier.weight(1.2f),

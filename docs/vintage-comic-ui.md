@@ -30,7 +30,6 @@ audio/MIDI/touch logic, state handling and gesture targets are untouched.
 | `YellowBtn` (+ pressed) | `#D49E34` / `#B27F20` | Sound button |
 | `RedBtn` (+ pressed) | `#C2513B` / `#9B3B2A` | Mode button, danger, stick highlight |
 | `CoralContrast` | `#EFE3C8` | text/icons on coral |
-| pad badge tints | `#F4DF9B` `#EEDBB2` `#DCE3C7` `#EEDBB2` `#CBE0DF` `#F2C9B8` `#E6D4E8` | degree chips 1–7 (reference preview) |
 
 ## Assets — why only three PNGs
 
@@ -115,6 +114,9 @@ navigation:
   chord line and the `Play · R · Reverb` line sit in separate bands, and both
   right-column lines are capped at one line with ellipsis so long statuses can
   never wrap down into the chord line.
+- **Degree badges removed** — the tinted number chips on chord pads are gone
+  (the pad shows only the chord name), and the `pad badge tints` palette row
+  goes with them.
 
 ## Verify
 

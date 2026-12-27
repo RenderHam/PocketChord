@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -341,17 +340,6 @@ internal fun FnKey(
     }
 }
 
-/** Per-degree badge tints from the reference preview (pad label chips). */
-private val DegreeBadgeTints = mapOf(
-    1 to Color(0xFFF4DF9B),
-    2 to Color(0xFFEEDBB2),
-    3 to Color(0xFFDCE3C7),
-    4 to Color(0xFFEEDBB2),
-    5 to Color(0xFFCBE0DF),
-    6 to Color(0xFFF2C9B8),
-    7 to Color(0xFFE6D4E8),
-)
-
 @Composable
 internal fun PadButton(
     degree: Int,
@@ -426,32 +414,12 @@ internal fun PadButton(
                 .semantics { contentDescription = "Chord degree $degree, $chord" },
             contentAlignment = Alignment.Center,
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 36.dp, height = 24.dp)
-                        .background(
-                            DegreeBadgeTints[degree] ?: CreamPressed,
-                            RoundedCornerShape(6.dp),
-                        )
-                        .border(1.5.dp, Ink.copy(alpha = 0.22f), RoundedCornerShape(6.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = degree.toString(),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Ink,
-                    )
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = chord,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Ink,
-                )
-            }
+            Text(
+                text = chord,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = Ink,
+            )
         }
     }
 }

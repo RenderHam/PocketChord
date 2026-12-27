@@ -96,6 +96,7 @@ import com.renderham.pocketchord.ui.LoopChip
 import com.renderham.pocketchord.ui.LooperStatus
 import com.renderham.pocketchord.ui.StopChip
 import com.renderham.pocketchord.ui.OledDisplay
+import com.renderham.pocketchord.ui.ChipRow
 import com.renderham.pocketchord.theory.ArpGrid
 import com.renderham.pocketchord.theory.ArpOrder
 import com.renderham.pocketchord.theory.ChordTheory
@@ -1577,132 +1578,38 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                // One fixed chip replaces the scrolling row of 12 scale chips.
-                Box(
-                    modifier = Modifier
-                        .width(60.dp)
-                        .height(30.dp)
-                        .background(
-                            color = Ink,
-                            shape = RoundedCornerShape(8.dp),
+                ChipRow(
+                    scale = scale,
+                    voiceLead = voiceLead,
+                    glide = settings.glide,
+                    vocoderOn = vocoderOn,
+                    oscView = oscView,
+                    onScaleTap = {
+                        haptic()
+                        stopAllAudio()
+                        scale = Scale.entries[(scale.ordinal + 1) % Scale.entries.size]
+                        persist()
+                    },
+                    onVoiceLeadTap = {
+                        haptic()
+                        voiceLead = !voiceLead
+                        persist()
+                    },
+                    onGlideTap = {
+                        haptic()
+                        val entries = GlideLevel.entries
+                        settings = settings.copy(
+                            glide = entries[(settings.glide.ordinal + 1) % entries.size],
                         )
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = {
-                                haptic()
-                                stopAllAudio()
-                                scale = Scale.entries[(scale.ordinal + 1) % Scale.entries.size]
-                                persist()
-                            })
-                        }
-                        .semantics { contentDescription = "Scale ${scale.label}, tap to cycle" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = scale.label,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .width(64.dp)
-                        .height(30.dp)
-                        .background(
-                            color = if (voiceLead) Ink else Cream,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = {
-                                haptic()
-                                voiceLead = !voiceLead
-                                persist()
-                            })
-                        }
-                        .semantics { contentDescription = "Voice leading toggle" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "V.Lead",
-                        fontSize = 12.sp,
-                        fontWeight = if (voiceLead) FontWeight.Bold else FontWeight.Medium,
-                        color = if (voiceLead) Color.White else Ink,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .width(56.dp)
-                        .height(30.dp)
-                        .background(
-                            color = if (settings.glide != GlideLevel.OFF) Ink else Cream,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = {
-                                haptic()
-                                val entries = GlideLevel.entries
-                                settings = settings.copy(
-                                    glide = entries[(settings.glide.ordinal + 1) % entries.size],
-                                )
-                                settings.save(prefs)
-                            })
-                        }
-                        .semantics { contentDescription = "Glide level ${settings.glide.label}, tap to cycle" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = if (settings.glide == GlideLevel.OFF) "Glide" else settings.glide.label,
-                        fontSize = 12.sp,
-                        fontWeight = if (settings.glide != GlideLevel.OFF) FontWeight.Bold else FontWeight.Medium,
-                        color = if (settings.glide != GlideLevel.OFF) Color.White else Ink,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .width(48.dp)
-                        .height(30.dp)
-                        .background(
-                            color = if (vocoderOn) Ink else Cream,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = { toggleVocoder() })
-                        }
-                        .semantics { contentDescription = "Vocoder toggle" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "VOC",
-                        fontSize = 12.sp,
-                        fontWeight = if (vocoderOn) FontWeight.Bold else FontWeight.Medium,
-                        color = if (vocoderOn) Color.White else Ink,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .width(48.dp)
-                        .height(30.dp)
-                        .background(
-                            color = if (oscView) Ink else Cream,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = {
-                                haptic()
-                                oscView = !oscView
-                                persist()
-                            })
-                        }
-                        .semantics { contentDescription = "Oscilloscope view toggle" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "OSC",
-                        fontSize = 12.sp,
-                        fontWeight = if (oscView) FontWeight.Bold else FontWeight.Medium,
-                        color = if (oscView) Color.White else Ink,
-                    )
-                }
+                        settings.save(prefs)
+                    },
+                    onVocTap = { toggleVocoder() },
+                    onOscTap = {
+                        haptic()
+                        oscView = !oscView
+                        persist()
+                    },
+                )
                 // Looper transport (blueprint §6A): own scope via LoopChip().
                 LoopChip(
                     tick = { loopTick },

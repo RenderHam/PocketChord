@@ -91,6 +91,7 @@ import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.audio.SampleStore
 import com.renderham.pocketchord.audio.TapTempo
 import com.renderham.pocketchord.preset.PresetSnapshot
+import com.renderham.pocketchord.ui.PadsRow
 import com.renderham.pocketchord.theory.ArpGrid
 import com.renderham.pocketchord.theory.ArpOrder
 import com.renderham.pocketchord.theory.ChordTheory
@@ -284,7 +285,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun chordLabel(key: Int, degree: Int, quality: Quality, scale: Scale): String {
+internal fun chordLabel(key: Int, degree: Int, quality: Quality, scale: Scale): String {
     val root = ChordTheory.KEY_NAMES[ChordTheory.degreeRoot(key, degree, scale)]
     val suffix = when (quality) {
         Quality.DEFAULT -> {
@@ -1722,61 +1723,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // —— Pads: hardware order 2·4·6 / 1·3·5·7 (own scope, S2b) ——
-        @Composable
-        fun RowScope.Pads() {
-            val padLabel: (Int) -> String = { d ->
-                when {
-                    mode == PlayMode.DRUMS || mode == PlayMode.LOOPS -> DrumSynth.voiceForDegree(d).label
-                    mode == PlayMode.MIC && d == 1 -> if (recording) "STOP" else "REC"
-                    else -> chordLabel(keyIndex, d, quality, scale)
-                }
-            }
-            val padHeld: (Int) -> Boolean = { d ->
-                if (mode == PlayMode.MIC) recording && d == 1 else d in heldDegrees
-            }
-            Column(
-                modifier = Modifier
-                    .weight(2f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    for (d in listOf(2, 4, 6)) {
-                        PadButton(
-                            degree = d,
-                            chord = padLabel(d),
-                            held = padHeld(d),
-                            modifier = Modifier.weight(1f),
-                            onPress = { pressDegree(d) },
-                            onRelease = { releaseDegree(d) },
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1.25f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    for (d in listOf(1, 3, 5, 7)) {
-                        PadButton(
-                            degree = d,
-                            chord = padLabel(d),
-                            held = padHeld(d),
-                            modifier = Modifier.weight(1f),
-                            onPress = { pressDegree(d) },
-                            onRelease = { releaseDegree(d) },
-                        )
-                    }
-                }
-            }
-        }
         // —— Main: controls left, big pads right (hardware photo) ——
         Row(
             modifier = Modifier
@@ -1874,7 +1820,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                     },
                 )
             }
-            Pads()
+            PadsRow(
+                mode, recording, heldDegrees, keyIndex, quality, scale,
+                onPress = { pressDegree(it) },
+                onRelease = { releaseDegree(it) },
+            )
         }
 
         Spacer(modifier = Modifier.height(6.dp))

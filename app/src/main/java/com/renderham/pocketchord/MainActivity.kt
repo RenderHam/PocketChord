@@ -103,6 +103,7 @@ import com.renderham.pocketchord.ui.OledDisplay
 import com.renderham.pocketchord.ui.FnKeyRow
 import com.renderham.pocketchord.ui.GearButton
 import com.renderham.pocketchord.ui.LogoColumn
+import com.renderham.pocketchord.ui.ControlsColumn
 import com.renderham.pocketchord.ui.ChipRow
 import com.renderham.pocketchord.theory.ArpGrid
 import com.renderham.pocketchord.theory.ArpOrder
@@ -1387,108 +1388,43 @@ transport.startSeqPlayback(
                 .weight(1f),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Left: volume + tap, knob at the bottom (hardware photo).
-            Column(
+            ControlsColumn(
+                volume = volume,
+                bpm = bpm,
+                joyHighlight = when (menu) {
+                    Menu.NONE -> when (quality) {
+                        Quality.DEFAULT -> null
+                        Quality.MAJOR, Quality.MINOR -> JoyDir.N
+                        Quality.DOM7 -> JoyDir.NE
+                        Quality.MAJ7 -> JoyDir.E
+                        Quality.NINE -> JoyDir.SE
+                        Quality.SUS4 -> JoyDir.S
+                        Quality.SIXTH -> JoyDir.SW
+                        Quality.DIM -> JoyDir.W
+                        Quality.AUG -> JoyDir.NW
+                    }
+                    else -> null
+                },
+                onVolumeChange = { v ->
+                    volume = v
+                    engine.setVolume(v)
+                },
+                onVolumeFinished = { persist() },
+                onTapTempo = { onTapTempo() },
+                onDir = { onJoy(it) },
+                onKnobHold = {
+                    if (menu == Menu.NONE && mode == PlayMode.ARP) {
+                        haptic()
+                        val vals = ArpOrder.entries
+                        arpOrder = vals[(arpOrder.ordinal + 1) % vals.size]
+                        persist()
+                        refreshHeldChord()
+                    }
+                },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Bottom,
-            ) {
-                // —— Volume + tap tempo ——
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = "Vol",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Ink,
-                        modifier = Modifier.semantics { contentDescription = "Volume" },
-                    )
-                    Slider(
-                        value = volume,
-                        onValueChange = { v ->
-                            volume = v
-                            engine.setVolume(v)
-                        },
-                        onValueChangeFinished = { persist() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .semantics { contentDescription = "Volume slider" },
-                        colors = SliderDefaults.colors(
-                            thumbColor = Ink,
-                            activeTrackColor = Ink,
-                            inactiveTrackColor = CreamPressed,
-                        ),
-                    )
-                    Text(
-                        text = "${(volume * 100).toInt()}%",
-                        fontSize = 13.sp,
-                        color = Ink,
-                        modifier = Modifier.width(44.dp),
-                        textAlign = TextAlign.End,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .height(34.dp),
-                    ) {
-                        HardShadow(shape = RoundedCornerShape(8.dp), offset = 2.dp)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .background(
-                                    color = if (bpm > 0) Ink else Cream,
-                                    shape = RoundedCornerShape(8.dp),
-                                )
-                                .border(2.dp, Ink, RoundedCornerShape(8.dp))
-                                .pointerInput(Unit) {
-                                    detectTapGestures(onTap = { onTapTempo() })
-                                }
-                                .semantics { contentDescription = "Tap tempo" }
-                                .padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = if (bpm > 0) "TAP $bpm" else "TAP",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (bpm > 0) Cream else Ink,
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                // —— Real drag joystick ——
-                Joystick(
-                    onDir = { onJoy(it) },
-                    highlight = when (menu) {
-                        Menu.NONE -> when (quality) {
-                            Quality.DEFAULT -> null
-                            Quality.MAJOR, Quality.MINOR -> JoyDir.N
-                            Quality.DOM7 -> JoyDir.NE
-                            Quality.MAJ7 -> JoyDir.E
-                            Quality.NINE -> JoyDir.SE
-                            Quality.SUS4 -> JoyDir.S
-                            Quality.SIXTH -> JoyDir.SW
-                            Quality.DIM -> JoyDir.W
-                            Quality.AUG -> JoyDir.NW
-                        }
-                        else -> null
-                    },
-                    onKnobHold = {
-                        if (menu == Menu.NONE && mode == PlayMode.ARP) {
-                            haptic()
-                            val vals = ArpOrder.entries
-                            arpOrder = vals[(arpOrder.ordinal + 1) % vals.size]
-                            persist()
-                            refreshHeldChord()
-                        }
-                    },
-                )
-            }
+            )
             PadsRow(
                 mode, recording, heldDegrees, keyIndex, quality, scale,
                 onPress = { pressDegree(it) },

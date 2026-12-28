@@ -479,6 +479,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     var heldFreqs by voicingCtl.heldFreqs
     var droneFreqs by voicingCtl.droneFreqs
     var lastMidis by voicingCtl.lastMidis
+    joyCtl.voicingCtl = voicingCtl
 
     fun stopAllAudio() {
         if (recording) recordingCtl.stop(commit = false)

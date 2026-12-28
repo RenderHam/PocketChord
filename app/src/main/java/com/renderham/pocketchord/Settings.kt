@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.pointer.pointerInput
@@ -301,6 +302,21 @@ internal fun SettingsScreen(
         Spacer(modifier = Modifier.height(10.dp))
         SectionLabel("DANGER")
         FactoryResetRow(onConfirm = onFactoryReset)
+
+        // Milestone footer: written once the stability plan shipped (S0–S7).
+        val versionName = remember {
+            runCatching {
+                val ctx = LocalContext.current
+                ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
+            }.getOrNull() ?: "?"
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = "HiChord v$versionName · stability plan shipped ★ S0–S7",
+            fontSize = 11.sp,
+            color = Ink.copy(alpha = 0.45f),
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
     }
 }
 

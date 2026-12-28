@@ -304,9 +304,9 @@ internal fun SettingsScreen(
         FactoryResetRow(onConfirm = onFactoryReset)
 
         // Milestone footer: written once the stability plan shipped (S0–S7).
-        val versionName = remember {
+        val ctx = LocalContext.current
+        val versionName = remember(ctx) {
             runCatching {
-                val ctx = LocalContext.current
                 ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
             }.getOrNull() ?: "?"
         }

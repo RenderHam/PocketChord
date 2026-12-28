@@ -100,6 +100,9 @@ import com.renderham.pocketchord.ui.LoopChip
 import com.renderham.pocketchord.ui.LooperStatus
 import com.renderham.pocketchord.ui.StopChip
 import com.renderham.pocketchord.ui.OledDisplay
+import com.renderham.pocketchord.ui.FnKeyRow
+import com.renderham.pocketchord.ui.GearButton
+import com.renderham.pocketchord.ui.LogoColumn
 import com.renderham.pocketchord.ui.ChipRow
 import com.renderham.pocketchord.theory.ArpGrid
 import com.renderham.pocketchord.theory.ArpOrder
@@ -1271,20 +1274,7 @@ transport.startSeqPlayback(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Left: logo over the speaker grill (hardware top-left).
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = "HiChord",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.SansSerif,
-                    color = Ink,
-                )
-                SpeakerGrill(modifier = Modifier.size(44.dp))
-            }
+            LogoColumn()
             // —— OLED ——
             OledDisplay(
                 scopeTick = { scopeTick },
@@ -1333,97 +1323,59 @@ transport.startSeqPlayback(
                 modifier = Modifier.weight(1f),
             )
             // —— 3 hardware menu buttons: Key · Sound · Mode ——
-            Row(
-                modifier = Modifier.weight(1.2f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FnKey(
-                    label = "Key",
-                    value = ChordTheory.keyName(keyIndex),
-                    color = GreyBtn,
-                    pressedColor = GreyBtnPressed,
-                    textColor = Ink,
-                    active = menu == Menu.KEY,
-                    modifier = Modifier.weight(1f),
-                    onTap = {
+            FnKeyRow(
+                keyName = ChordTheory.keyName(keyIndex),
+                presetName = preset.name,
+                modeLabel = mode.label,
+                keyActive = menu == Menu.KEY,
+                soundActive = menu == Menu.SOUND,
+                modeActive = menu == Menu.MODE,
+                onKeyTap = {
+                    haptic()
+                    menu = Menu.NONE
+                    applyKey((keyIndex + 1) % 12)
+                    persist()
+                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
+                },
+                onKeyLongPress = { toggleMenu(Menu.KEY) },
+                onKeyDown = { keyHeld = true },
+                onKeyUp = { keyHeld = false },
+                onSoundTap = {
+                    if (!comboGuard) {
                         haptic()
                         menu = Menu.NONE
-                        applyKey((keyIndex + 1) % 12)
+                        presetIndex = (presetIndex + 1) % soundCount
                         persist()
-                        if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
-                    },
-                    onLongPress = { toggleMenu(Menu.KEY) },
-                    onDown = { keyHeld = true },
-                    onUp = { keyHeld = false },
-                )
-                FnKey(
-                    label = "Sound",
-                    value = preset.name,
-                    color = YellowBtn,
-                    pressedColor = YellowBtnPressed,
-                    textColor = Ink,
-                    active = menu == Menu.SOUND,
-                    modifier = Modifier.weight(1f),
-                    onTap = {
-                        if (!comboGuard) {
-                            haptic()
-                            menu = Menu.NONE
-                            presetIndex = (presetIndex + 1) % soundCount
-                            persist()
-                        }
-                    },
-                    onLongPress = { toggleMenu(Menu.SOUND) },
-                    onDown = {
-                        soundHeld = true
-                        if (modeHeld) presetCtl.openPresetMenu()
-                    },
-                    onUp = { soundHeld = false },
-                )
-                FnKey(
-                    label = "Mode",
-                    value = mode.label,
-                    color = RedBtn,
-                    pressedColor = RedBtnPressed,
-                    textColor = CoralContrast,
-                    active = menu == Menu.MODE,
-                    modifier = Modifier.weight(1f),
-                    onTap = {
-                        if (!comboGuard) {
-                            haptic()
-                            menu = Menu.NONE
-                            stopAllAudio()
-                            val vals = PlayMode.entries
-                            mode = vals[(mode.ordinal + 1) % vals.size]
-                            persist()
-                        }
-                    },
-                    onLongPress = { toggleMenu(Menu.MODE) },
-                    onDown = {
-                        modeHeld = true
-                        if (soundHeld) presetCtl.openPresetMenu()
-                    },
-                    onUp = { modeHeld = false },
-                )
-            }
-            // Settings gear (app-only; not on the hardware).
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .background(Ink, RoundedCornerShape(50))
-                    .clickable {
-                        haptic()
-                        settingsOpen = true
                     }
-                    .semantics { contentDescription = "Settings" },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Settings,
-                    contentDescription = null,
-                    tint = Cream,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+                },
+                onSoundLongPress = { toggleMenu(Menu.SOUND) },
+                onSoundDown = {
+                    soundHeld = true
+                    if (modeHeld) presetCtl.openPresetMenu()
+                },
+                onSoundUp = { soundHeld = false },
+                onModeTap = {
+                    if (!comboGuard) {
+                        haptic()
+                        menu = Menu.NONE
+                        stopAllAudio()
+                        val vals = PlayMode.entries
+                        mode = vals[(mode.ordinal + 1) % vals.size]
+                        persist()
+                    }
+                },
+                onModeLongPress = { toggleMenu(Menu.MODE) },
+                onModeDown = {
+                    modeHeld = true
+                    if (soundHeld) presetCtl.openPresetMenu()
+                },
+                onModeUp = { modeHeld = false },
+            )
+            // Settings gear (app-only; not on the hardware).
+            GearButton(onClick = {
+                haptic()
+                settingsOpen = true
+            })
         }
 
         Spacer(modifier = Modifier.height(6.dp))

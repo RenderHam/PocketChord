@@ -51,32 +51,34 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 // —— Vintage sun-faded comic palette (ink-and-parchment; docs/vintage-comic-ui.md) ——
+// Values resolve through the active theme (Theme.kt): a theme switch swaps
+// AppTheme.current and every token reader follows — no call-site changes.
 
 /** Pad / chip / button face cream. */
-internal val Cream = Color(0xFFE8D9BC)
+internal val Cream: Color get() = AppTheme.current.palette.cream
 /** Pressed cream (pad held, button down). */
-internal val CreamPressed = Color(0xFFD1BE9B)
+internal val CreamPressed: Color get() = AppTheme.current.palette.creamPressed
 /** Outer shell parchment. */
-internal val Shell = Color(0xFFE4D5B5)
+internal val Shell: Color get() = AppTheme.current.palette.shell
 /** Ink outline, hard shadow, glyphs on cream. */
-internal val Ink = Color(0xFF231F1D)
+internal val Ink: Color get() = AppTheme.current.palette.ink
 /** Faded LCD glass. */
-internal val DisplayBg = Color(0xFF26312B)
+internal val DisplayBg: Color get() = AppTheme.current.palette.displayBg
 /** Faded LCD glyphs. */
-internal val DisplayFg = Color(0xFF9BC2AC)
+internal val DisplayFg: Color get() = AppTheme.current.palette.displayFg
 /** LCD bezel inset ring. */
-internal val DisplayRing = Color(0xFF4A5B51)
+internal val DisplayRing: Color get() = AppTheme.current.palette.displayRing
 /** Key button — slate mode fill (rest / pressed). */
-internal val GreyBtn = Color(0xFF7F8F94)
-internal val GreyBtnPressed = Color(0xFF647378)
+internal val GreyBtn: Color get() = AppTheme.current.palette.greyBtn
+internal val GreyBtnPressed: Color get() = AppTheme.current.palette.greyBtnPressed
 /** Sound button — yellow mode fill (rest / pressed). */
-internal val YellowBtn = Color(0xFFD49E34)
-internal val YellowBtnPressed = Color(0xFFB27F20)
+internal val YellowBtn: Color get() = AppTheme.current.palette.yellowBtn
+internal val YellowBtnPressed: Color get() = AppTheme.current.palette.yellowBtnPressed
 /** Mode button + danger — coral mode fill (rest / pressed). */
-internal val RedBtn = Color(0xFFC2513B)
-internal val RedBtnPressed = Color(0xFF9B3B2A)
+internal val RedBtn: Color get() = AppTheme.current.palette.redBtn
+internal val RedBtnPressed: Color get() = AppTheme.current.palette.redBtnPressed
 /** Coral contrast label/icon tint. */
-internal val CoralContrast = Color(0xFFEFE3C8)
+internal val CoralContrast: Color get() = AppTheme.current.palette.coralContrast
 
 /**
  * Hard comic drop shadow behind a control face: an ink copy of the shape

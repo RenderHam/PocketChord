@@ -31,6 +31,13 @@ audio/MIDI/touch logic, state handling and gesture targets are untouched.
 | `RedBtn` (+ pressed) | `#C2513B` / `#9B3B2A` | Mode button, danger, stick highlight |
 | `CoralContrast` | `#EFE3C8` | text/icons on coral |
 
+### Themes
+
+Palette tokens are not constants: each `Components.kt` accessor resolves
+through the active `ThemeId` (`Theme.kt`) — a `VintagePalette` + settings
+label held in snapshot state (`AppTheme.current`). `VINTAGE` is exactly the
+table above; adding a theme is one new enum entry and no call-site changes.
+
 ## Assets — why only three PNGs
 
 The app is 100% Jetpack Compose. `painterResource()` decodes plain PNG and

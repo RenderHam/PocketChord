@@ -11,7 +11,6 @@ import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
@@ -21,17 +20,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,12 +39,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,37 +54,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import androidx.metrics.performance.JankStats
 import com.renderham.pocketchord.audio.ArmResult
 import com.renderham.pocketchord.audio.AudioEngine
-import com.renderham.pocketchord.audio.DrumKit
-import com.renderham.pocketchord.audio.DrumPatterns
-import com.renderham.pocketchord.audio.DrumSynth
-import com.renderham.pocketchord.audio.DrumVoice
-import com.renderham.pocketchord.audio.EnvelopePreset
 import com.renderham.pocketchord.audio.FxType
-import com.renderham.pocketchord.audio.LoopGenre
 import com.renderham.pocketchord.audio.LoopState
-import com.renderham.pocketchord.audio.LoopStore
-import com.renderham.pocketchord.audio.PitchDetector
 import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.audio.SampleStore
 import com.renderham.pocketchord.audio.TapTempo
-import com.renderham.pocketchord.preset.PresetSnapshot
 import com.renderham.pocketchord.ui.PadsRow
 import com.renderham.pocketchord.ui.LoopChip
 import com.renderham.pocketchord.ui.LooperStatus
@@ -108,14 +83,9 @@ import com.renderham.pocketchord.theory.ArpGrid
 import com.renderham.pocketchord.theory.ArpOrder
 import com.renderham.pocketchord.theory.ChordTheory
 import com.renderham.pocketchord.theory.Quality
-import com.renderham.pocketchord.theory.Randomizer
 import com.renderham.pocketchord.theory.Scale
-import com.renderham.pocketchord.theory.StepSequencer
 import com.renderham.pocketchord.theory.VoiceLead
 import java.util.concurrent.atomic.AtomicLong
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Set once per process so activity recreation cannot stack crash handlers. */
@@ -123,38 +93,6 @@ private var crashClipboardArmed = false
 
 /** Points drawn by the display oscilloscope (~17 ms of output at 44.1 kHz). */
 private const val SCOPE_POINTS = 768
-
-/** Top-level play modes (hardware Mode menu). */
-enum class PlayMode(val label: String) {
-    PLAY("Play"),
-    STRUM("Strum"),
-    LEAD("Lead"),
-    ARP("Arp"),
-    DRONE("Drone"),
-    REPEAT("Repeat"),
-    SEQ("Seq"),
-    DRUMS("Drums"),
-    LOOPS("Loops"),
-    MIC("MIC"),
-}
-
-/** Clock subdivisions for Repeat mode (beats per step = quarter-note multiples). */
-enum class RepeatDiv(val label: String, val beats: Float) {
-    Q("1/4", 1f),
-    E("1/8", 0.5f),
-    S("1/16", 0.25f),
-    ET("1/8T", 1f / 3f),
-    ST("1/16T", 1f / 6f),
-}
-
-/** Transient menus opened by the three colored buttons; joystick then navigates. */
-enum class Menu { NONE, KEY, SOUND, MODE, PRESET }
-
-/** Preset-slot confirmation step: ask first, per the manual (up = yes, down = no). */
-enum class PresetConfirm { SAVE, LOAD }
-
-/** Joystick 8-way + center. */
-enum class JoyDir { NW, N, NE, W, C, E, SW, S, SE }
 
 class MainActivity : ComponentActivity() {
     private var engine: AudioEngine? = null
@@ -303,25 +241,6 @@ class MainActivity : ComponentActivity() {
         engine = null
         super.onDestroy()
     }
-}
-
-internal fun chordLabel(key: Int, degree: Int, quality: Quality, scale: Scale): String {
-    val root = ChordTheory.KEY_NAMES[ChordTheory.degreeRoot(key, degree, scale)]
-    val suffix = when (quality) {
-        Quality.DEFAULT -> {
-            val t = ChordTheory.diatonicTriad(scale, degree)
-            when {
-                t[1] == 3 && t[2] == 6 -> "°"
-                t[1] == 4 && t[2] == 8 -> "+"
-                t[1] == 3 -> "m"
-                else -> ""
-            }
-        }
-        Quality.MAJOR -> ""; Quality.MINOR -> "m"; Quality.DOM7 -> "7"
-        Quality.MAJ7 -> "maj7"; Quality.NINE -> "9"; Quality.SUS4 -> "sus4"
-        Quality.SIXTH -> "6"; Quality.DIM -> "°"; Quality.AUG -> "+"
-    }
-    return root + suffix
 }
 
 @Composable

@@ -172,6 +172,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         armCrashClipboard()
         super.onCreate(savedInstanceState)
+        PerfProbeServer.ensureStarted() // S0b: loopback stats channel for tools/perf_log.py
+        engine = AudioEngine().also { it.start() }
+        requestAudioFocus()
+        val prefs = getSharedPreferences("pocketchord", Context.MODE_PRIVATE)
+        // AppViewModel loads prefs (incl. set_theme) in its init, so the
+        // tint below reads the persisted palette on first launch.
+        val appVm = ViewModelProvider(this)[AppViewModel::class.java]
         // Bars blend into the Shell: the nav strip takes the Shell tint (the
         // color API is deprecated at targetSdk 35 but still paints 3-button
         // nav; where it's ignored, the Shell drawn behind the bars shows
@@ -179,11 +186,6 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = Shell.toArgb()
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
             .isAppearanceLightNavigationBars = true
-        PerfProbeServer.ensureStarted() // S0b: loopback stats channel for tools/perf_log.py
-        engine = AudioEngine().also { it.start() }
-        requestAudioFocus()
-        val prefs = getSharedPreferences("pocketchord", Context.MODE_PRIVATE)
-        val appVm = ViewModelProvider(this)[AppViewModel::class.java]
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -1028,6 +1030,12 @@ transport.startSeqPlayback(
     val statusBarHost = LocalActivity.current as? MainActivity
     LaunchedEffect(settings.hideStatusBar) {
         statusBarHost?.applyStatusBar(settings.hideStatusBar)
+    }
+
+    // Settings THEME row: the nav strip is a window API, not Compose —
+    // re-tint it whenever the active theme changes.
+    LaunchedEffect(settings.theme) {
+        statusBarHost?.window?.navigationBarColor = Shell.toArgb()
     }
 
     // OSC view: feed the engine's output ring, sample it at ~30 fps.

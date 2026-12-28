@@ -37,6 +37,9 @@ Palette tokens are not constants: each `Components.kt` accessor resolves
 through the active `ThemeId` (`Theme.kt`) — a `VintagePalette` + settings
 label held in snapshot state (`AppTheme.current`). `VINTAGE` is exactly the
 table above; adding a theme is one new enum entry and no call-site changes.
+The choice persists as the `set_theme` pref (loaded before the first frame
+by `AppViewModel`) and the settings screen's THEME row cycles the registry;
+the nav-strip tint follows the active theme.
 
 ## Assets — why only three PNGs
 

@@ -33,7 +33,6 @@ class JoystickController(
     private val recordingCtl: RecordingController,
     private val haptic: () -> Unit,
     private val persist: () -> Unit,
-    private val stopAllAudio: () -> Unit,
 ) {
     /** Wired by the screen right after construction (declared later there).
      *  Safe: gestures can only fire after the first composition completes. */
@@ -41,6 +40,9 @@ class JoystickController(
 
     /** Wired by the screen right after construction (declared later there). */
     lateinit var voicingCtl: VoicingController
+
+    /** Stop-all-audio side effect, wired after its screen definition. */
+    lateinit var stopAllAudioAction: () -> Unit
 
     /** Currently open hardware menu. */
     val menu = mutableStateOf(Menu.NONE)
@@ -139,13 +141,13 @@ class JoystickController(
                 JoyDir.W -> {
                     val vals = PlayMode.entries
                     vm.mode.value = vals[(vm.mode.value.ordinal + vals.size - 1) % vals.size]
-                    stopAllAudio()
+                    stopAllAudioAction()
                     persist()
                 }
                 JoyDir.E -> {
                     val vals = PlayMode.entries
                     vm.mode.value = vals[(vm.mode.value.ordinal + 1) % vals.size]
-                    stopAllAudio()
+                    stopAllAudioAction()
                     persist()
                 }
                 JoyDir.N -> {
@@ -294,7 +296,7 @@ class JoystickController(
         if (menu.value != Menu.NONE) {
             mixerOpen.value = false // menus take the stick back
             // opening a menu stops drone latch so navigation is predictable
-            if (vm.mode.value == PlayMode.DRONE) stopAllAudio()
+            if (vm.mode.value == PlayMode.DRONE) stopAllAudioAction()
             if (recordingCtl.recording.value) recordingCtl.stop(commit = false)
         }
     }

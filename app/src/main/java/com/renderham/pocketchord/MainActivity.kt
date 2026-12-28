@@ -427,6 +427,28 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     var recTick by recordingCtl.recTick
     var micStatus by recordingCtl.micStatus
 
+    val joyCtl = remember {
+        JoystickController(
+            prefs = prefs,
+            engine = engine,
+            vm = vm,
+            inversionState = inversionState,
+            fxStatusState = fxStatusState,
+            transport = transport,
+            recordingCtl = recordingCtl,
+            haptic = { haptic() },
+            persist = { persist() },
+        )
+    }
+    var menu by joyCtl.menu
+    var mixerOpen by joyCtl.mixerOpen
+    var mixerSel by joyCtl.mixerSel
+    var loopTrack by joyCtl.loopTrack
+    var keyHeld by joyCtl.keyHeld
+    var soundHeld by joyCtl.soundHeld
+    var modeHeld by joyCtl.modeHeld
+    var comboGuard by joyCtl.comboGuard
+
     fun withMicPermission(action: () -> Unit) {
         if (ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
@@ -467,31 +489,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
         transport.stopSeqPlayback()
         voicingCtl.releaseHeldNotes()
     }
+    joyCtl.stopAllAudioAction = { stopAllAudio() }
 
     // Joystick dispatch (S7): menu/mixer/hold state owned by the controller.
-    val joyCtl = remember {
-        JoystickController(
-            prefs = prefs,
-            engine = engine,
-            vm = vm,
-            inversionState = inversionState,
-            fxStatusState = fxStatusState,
-            transport = transport,
-            recordingCtl = recordingCtl,
-            haptic = { haptic() },
-            persist = { persist() },
-            stopAllAudio = { stopAllAudio() },
-        )
-    }
-    var menu by joyCtl.menu
-    var mixerOpen by joyCtl.mixerOpen
-    var mixerSel by joyCtl.mixerSel
-    var loopTrack by joyCtl.loopTrack
-    var keyHeld by joyCtl.keyHeld
-    var soundHeld by joyCtl.soundHeld
-    var modeHeld by joyCtl.modeHeld
-    var comboGuard by joyCtl.comboGuard
-
     fun applyVocoderFxPolicy() {
         if (fxType in AudioEngine.VOCODER_BYPASS) {
             fxType = FxType.OFF

@@ -764,13 +764,22 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                     haptic()
                     inversion = (inversion + 1) % 4
                     persist()
-                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) voicingCtl.refreshVoicing()
+                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) {
+                        // Explicit inversion request must sound exactly (R/1st/2nd/3rd):
+                        // clear voice-leading memory so choose() can't re-invert it
+                        // back toward the previous voicing.
+                        lastMidis = IntArray(0)
+                        voicingCtl.refreshVoicing()
+                    }
                 },
                 onResetInversion = {
                     haptic()
                     inversion = 0
                     persist()
-                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) voicingCtl.refreshVoicing()
+                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) {
+                        lastMidis = IntArray(0)
+                        voicingCtl.refreshVoicing()
+                    }
                 },
                 modifier = Modifier.weight(1f),
             )

@@ -351,10 +351,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     var scale by vm.scale
     val inversionState = remember { mutableIntStateOf(0) }
     var inversion by inversionState
-    var heldDegrees by remember { mutableStateOf(listOf<Int>()) }
-    var heldFreqs by remember { mutableStateOf(FloatArray(0)) }
-    var droneFreqs by remember { mutableStateOf(FloatArray(0)) }
-    var lastMidis by remember { mutableStateOf(IntArray(0)) }
     var volume by vm.volume
     var fxType by vm.fxType
     var voiceLead by vm.voiceLead
@@ -389,7 +385,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     var loopTrack by remember { mutableIntStateOf(0) } // LOOP transport target
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    var strumJob by remember { mutableStateOf<Job?>(null) }
     // Transport (S7): arp/repeat/seq jobs + sequencer owned by the controller.
     val transport = remember { TransportController(engine, scope) }
     var seqTick by transport.seqTick // UI refresh counter while playing
@@ -464,6 +459,26 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
             micLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
+
+    // Voicing (S7): held-pad state + chord refresh owned by the controller.
+    val voicingCtl = remember {
+        VoicingController(
+            engine = engine,
+            scope = scope,
+            vm = vm,
+            inversionState = inversionState,
+            transport = transport,
+            haptic = { haptic() },
+            menuOpen = { menu != Menu.NONE },
+            closeMenu = { menu = Menu.NONE },
+            startRecording = { withMicPermission { recordingCtl.start() } },
+            stopRecording = { recordingCtl.stop(commit = true) },
+        )
+    }
+    var heldDegrees by voicingCtl.heldDegrees
+    var heldFreqs by voicingCtl.heldFreqs
+    var droneFreqs by voicingCtl.droneFreqs
+    var lastMidis by voicingCtl.lastMidis
 
     fun applyVocoderFxPolicy() {
         if (fxType in AudioEngine.VOCODER_BYPASS) {
@@ -577,187 +592,11 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     fun stopAllAudio() {
         if (recording) recordingCtl.stop(commit = false)
         engine.samplerAllOff()
-        strumJob?.cancel()
-        strumJob = null
+        voicingCtl.cancelStrum()
         transport.stopArp()
         transport.stopRepeat()
         transport.stopSeqPlayback()
-        heldFreqs.forEach { engine.noteOff(it) }
-        droneFreqs.forEach { engine.noteOff(it) }
-        heldFreqs = FloatArray(0)
-        droneFreqs = FloatArray(0)
-        heldDegrees = listOf<Int>()
-        lastMidis = IntArray(0)
-    }
-
-    fun buildTarget(): FloatArray {
-        val base = 48 + octave * 12
-        var midis = when {
-            heldDegrees.isEmpty() -> return FloatArray(0)
-            mode == PlayMode.LEAD -> {
-                // Monophonic: root of the (last) pressed degree
-                val d = heldDegrees.last()
-                intArrayOf(
-                    ChordTheory.chordMidis(
-                        keyIndex, d, quality,
-                        baseMidi = base, inversion = 0, scale = scale,
-                    ).first(),
-                )
-            }
-            heldDegrees.size == 1 -> {
-                ChordTheory.chordMidis(
-                    keyIndex, heldDegrees.first(), quality,
-                    baseMidi = base, inversion = inversion, scale = scale,
-                )
-            }
-            else -> ChordTheory.slashMidis(
-                key = keyIndex,
-                bassDegree = heldDegrees.first(),
-                upperDegree = heldDegrees.last(),
-                quality = quality,
-                inversion = inversion,
-                scale = scale,
-            ).map { it + (base - 48) }.toIntArray()
-        }
-        if (voiceLead && mode != PlayMode.LEAD) {
-            midis = VoiceLead.choose(midis, lastMidis)
-        }
-        lastMidis = midis
-        // Manual BASS setting: low note under single-degree chords (a two-button
-        // slash chord already carries its own bass from the held button).
-        if (settings.bass != BassMode.OFF && heldDegrees.size == 1 && mode != PlayMode.LEAD) {
-            midis = ChordVoicing.withBass(
-                midis, heldDegrees.first(), octave, keyIndex, scale, settings.bass, quality,
-            )
-        }
-        return midis.map { ChordTheory.midiToFreq(it) }.toFloatArray()
-    }
-
-    fun refreshVoicing() {
-        strumJob?.cancel()
-        strumJob = null
-
-        if (mode == PlayMode.ARP) {
-            transport.stopArp()
-            transport.stopRepeat()
-            transport.stopSeq()
-            heldFreqs.forEach { engine.noteOff(it) }
-            heldFreqs = FloatArray(0)
-            val target = buildTarget()
-            if (target.isEmpty()) return
-            heldFreqs = target
-            transport.startArp(target, arpOrder, arpGrid, arpRateMs)
-            return
-        }
-
-        if (mode == PlayMode.REPEAT) {
-            transport.stopRepeat()
-            transport.stopArp()
-            transport.stopSeq()
-            heldFreqs.forEach { engine.noteOff(it) }
-            heldFreqs = FloatArray(0)
-            val target = buildTarget()
-            if (target.isEmpty()) return
-            heldFreqs = target
-            transport.startRepeat(target, bpm, repeatDiv)
-            return
-        }
-
-        if (mode == PlayMode.SEQ) {
-            // Playback owns the audio clock; live pads only preview when stopped.
-            transport.stopArp()
-            transport.stopRepeat()
-            if (sequencer.playing) return
-            val target = buildTarget()
-            val toStop = heldFreqs.filter { f -> target.none { it == f } }
-            val toStart = target.filter { f -> heldFreqs.none { it == f } }
-            toStop.forEach { engine.noteOff(it) }
-            heldFreqs = target
-            toStart.forEach { engine.noteOn(it) }
-            return
-        }
-
-        if (mode == PlayMode.DRONE) {
-            // Latch: new chord replaces drone; release does not stop audio.
-            val target = buildTarget()
-            if (target.isEmpty()) return
-            droneFreqs.forEach { engine.noteOff(it) }
-            heldFreqs.forEach { engine.noteOff(it) }
-            target.forEach { engine.noteOn(it) }
-            droneFreqs = target
-            heldFreqs = target
-            return
-        }
-
-        val target = buildTarget()
-        val toStop = heldFreqs.filter { f -> target.none { it == f } }
-        val toStart = target.filter { f -> heldFreqs.none { it == f } }
-        toStop.forEach { engine.noteOff(it) }
-        heldFreqs = target
-
-        when {
-            toStart.isEmpty() -> Unit
-            mode == PlayMode.STRUM && toStart.size > 1 -> {
-                // Ascending roll — audible guitar-style strum
-                val sorted = toStart.sorted()
-                strumJob = scope.launch {
-                    for (f in sorted) {
-                        engine.noteOn(f)
-                        delay(settings.strumMs.toLong())
-                    }
-                }
-            }
-            else -> toStart.forEach { engine.noteOn(it) }
-        }
-    }
-
-    fun pressDegree(degree: Int) {
-        engine?.probe?.noteTouched() // S0 latency stamp (finger down)
-        if (mode == PlayMode.DRUMS || mode == PlayMode.LOOPS) {
-            haptic()
-            if (menu != Menu.NONE) menu = Menu.NONE
-            engine.drumHit(DrumSynth.voiceForDegree(degree), drumKit)
-            return
-        }
-        if (mode == PlayMode.MIC) {
-            haptic()
-            if (menu != Menu.NONE) {
-                menu = Menu.NONE
-                return
-            }
-            if (degree == 1) withMicPermission { recordingCtl.start() }
-            return
-        }
-        if (degree in heldDegrees) return
-        haptic()
-        if (menu != Menu.NONE) menu = Menu.NONE
-        val firstPad = heldDegrees.isEmpty()
-        heldDegrees = heldDegrees + degree
-        if (mode == PlayMode.SEQ && firstPad && !sequencer.playing) {
-            sequencer.write(degree)
-            seqTick++
-        }
-        refreshVoicing()
-    }
-
-    fun releaseDegree(degree: Int) {
-        if (mode == PlayMode.DRUMS || mode == PlayMode.LOOPS) return // one-shot hits
-        if (mode == PlayMode.MIC) {
-            if (degree == 1) recordingCtl.stop(commit = true)
-            return
-        }
-        if (degree !in heldDegrees) return
-        heldDegrees = heldDegrees - degree
-        if (mode == PlayMode.DRONE) {
-            // keep latched sound; only rebuild if other pads still held
-            if (heldDegrees.isNotEmpty()) refreshVoicing()
-            return
-        }
-        refreshVoicing()
-    }
-
-    fun refreshHeldChord() {
-        if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
+        voicingCtl.releaseHeldNotes()
     }
 
     // Presets + dice (S7): snapshot/slot/random logic owned by the controller.
@@ -769,7 +608,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
             inversionState = inversionState,
             persist = { persist() },
             stopAllAudio = { stopAllAudio() },
-            refreshHeldChord = { refreshHeldChord() },
+            refreshHeldChord = { voicingCtl.refreshHeldChord() },
             haptic = { haptic() },
             setFxLimited = { t, f -> setFxLimited(t, f) },
             setMenu = { menu = it },
@@ -869,13 +708,13 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                         PlayMode.ARP -> {
                             arpRateMs = (arpRateMs - 20).coerceAtLeast(50)
                             persist()
-                            if (heldDegrees.isNotEmpty()) refreshVoicing()
+                            if (heldDegrees.isNotEmpty()) voicingCtl.refreshVoicing()
                         }
                         PlayMode.REPEAT -> {
                             val vals = RepeatDiv.entries
                             repeatDiv = vals[(repeatDiv.ordinal + vals.size - 1) % vals.size]
                             persist()
-                            if (heldDegrees.isNotEmpty()) refreshVoicing()
+                            if (heldDegrees.isNotEmpty()) voicingCtl.refreshVoicing()
                         }
                         PlayMode.SEQ -> {
                             if (sequencer.playing) {
@@ -912,13 +751,13 @@ transport.startSeqPlayback(
                         PlayMode.ARP -> {
                             arpRateMs = (arpRateMs + 20).coerceAtMost(500)
                             persist()
-                            if (heldDegrees.isNotEmpty()) refreshVoicing()
+                            if (heldDegrees.isNotEmpty()) voicingCtl.refreshVoicing()
                         }
                         PlayMode.REPEAT -> {
                             val vals = RepeatDiv.entries
                             repeatDiv = vals[(repeatDiv.ordinal + 1) % vals.size]
                             persist()
-                            if (heldDegrees.isNotEmpty()) refreshVoicing()
+                            if (heldDegrees.isNotEmpty()) voicingCtl.refreshVoicing()
                         }
                         PlayMode.SEQ -> {
                             transport.stopSeqPlayback()
@@ -983,8 +822,8 @@ transport.startSeqPlayback(
             Menu.NONE -> {
                 quality = qualityForDir(dir, quality)
                 persist()
-                if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
-                if (mode == PlayMode.DRONE && droneFreqs.isNotEmpty()) refreshVoicing()
+                if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) voicingCtl.refreshVoicing()
+                if (mode == PlayMode.DRONE && droneFreqs.isNotEmpty()) voicingCtl.refreshVoicing()
             }
         }
     }
@@ -1047,7 +886,7 @@ transport.startSeqPlayback(
 
     // Re-gate Repeat when the clock or subdivision changes while a chord is held.
     LaunchedEffect(bpm, repeatDiv) {
-        if (mode == PlayMode.REPEAT && heldDegrees.isNotEmpty()) refreshVoicing()
+        if (mode == PlayMode.REPEAT && heldDegrees.isNotEmpty()) voicingCtl.refreshVoicing()
     }
 
     // Restart sequencer on the new clock without losing the pattern.
@@ -1313,13 +1152,13 @@ transport.startSeqPlayback(
                     haptic()
                     inversion = (inversion + 1) % 4
                     persist()
-                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
+                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) voicingCtl.refreshVoicing()
                 },
                 onResetInversion = {
                     haptic()
                     inversion = 0
                     persist()
-                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
+                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) voicingCtl.refreshVoicing()
                 },
                 modifier = Modifier.weight(1f),
             )
@@ -1336,7 +1175,7 @@ transport.startSeqPlayback(
                     menu = Menu.NONE
                     applyKey((keyIndex + 1) % 12)
                     persist()
-                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
+                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) voicingCtl.refreshVoicing()
                 },
                 onKeyLongPress = { toggleMenu(Menu.KEY) },
                 onKeyDown = { keyHeld = true },
@@ -1418,7 +1257,7 @@ transport.startSeqPlayback(
                         val vals = ArpOrder.entries
                         arpOrder = vals[(arpOrder.ordinal + 1) % vals.size]
                         persist()
-                        refreshHeldChord()
+                        voicingCtl.refreshHeldChord()
                     }
                 },
                 modifier = Modifier
@@ -1427,8 +1266,8 @@ transport.startSeqPlayback(
             )
             PadsRow(
                 mode, recording, heldDegrees, keyIndex, quality, scale,
-                onPress = { pressDegree(it) },
-                onRelease = { releaseDegree(it) },
+                onPress = { voicingCtl.pressDegree(it) },
+                onRelease = { voicingCtl.releaseDegree(it) },
             )
         }
 

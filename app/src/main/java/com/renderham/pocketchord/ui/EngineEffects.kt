@@ -21,10 +21,10 @@ import com.renderham.pocketchord.audio.DrumPatterns
 import com.renderham.pocketchord.audio.EnvelopePreset
 import com.renderham.pocketchord.audio.FxType
 import com.renderham.pocketchord.audio.LoopGenre
+import com.renderham.pocketchord.audio.LoopStore
 import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.audio.SampleStore
 import com.renderham.pocketchord.audio.TapTempo
-import com.renderham.pocketchord.theory.LoopStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch

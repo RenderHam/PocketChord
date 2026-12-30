@@ -22,7 +22,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -39,7 +38,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -648,10 +646,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
         modifier = Modifier
             .fillMaxSize()
             .background(Shell)
-            // Frame hugs the screen edge so the status bar sits *inside* the
-            // window (no gap when it's visible); insets still pad the content
-            // so no UI ever overlaps the bars.
-            .border(3.dp, Ink, RoundedCornerShape(14.dp))
+            // The shell hugs the screen edge — no device frame outline — so
+            // the status bar sits *inside* the window (no gap when it's
+            // visible); insets still pad the content so no UI ever overlaps
+            // the bars.
             .windowInsetsPadding(WindowInsets.systemBars)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

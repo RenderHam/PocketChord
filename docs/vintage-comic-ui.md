@@ -116,8 +116,10 @@ navigation:
 - **OLED text no longer clipped** — the migration's bezel chain left the
   3-line block with 46 dp inside the 68 dp box (pre-migration: 52 dp), which
   cut "press a chord"; text padding vertical 8 → 5 dp restores 52 dp.
-- **System bars blend with the window** — the ink frame is drawn outside
-  `windowInsetsPadding`, so a visible status bar sits *inside* the window
+- **System bars blend with the window** — the shell is drawn outside
+  `windowInsetsPadding` (edge to edge, with no device-frame outline — the
+  3 dp rounded ink border was removed on 2026-12-31), so a visible status
+  bar sits *inside* the window
   instead of leaving a gap above it; content stays inset, so no UI ever
   overlaps the bars (hiding the status bar in settings still works). The
   3-button nav strip takes the `Shell` tint via `window.navigationBarColor`

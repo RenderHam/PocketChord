@@ -45,6 +45,11 @@ choice persists as the `set_theme` pref (loaded before the first frame by
 `AppViewModel`), the settings screen's THEME row cycles the registry, and the
 nav-strip tint follows the active theme.
 
+| Theme | Look |
+|---|---|
+| `GRUVBOX` (default) | gruvbox light — parchment keys, dark ink, amber LCD |
+| `MIKU` | Hatsune Miku — graphite shell and keys, cool-white ink (outlines and hard shadows read as backlight), her official image color `#39C5BB` (piapro.net) for the LCD glyphs and Key fill, pink + red accents; system-bar icons go light on the dark shell |
+
 ## Assets — why only three PNGs per theme
 
 The app is 100% Jetpack Compose. `painterResource()` decodes plain PNG and

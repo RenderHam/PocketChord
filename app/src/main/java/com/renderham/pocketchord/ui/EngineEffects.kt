@@ -6,7 +6,6 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import com.renderham.pocketchord.AppSettings
 import com.renderham.pocketchord.MainActivity
@@ -14,9 +13,9 @@ import com.renderham.pocketchord.Menu
 import com.renderham.pocketchord.PlayMode
 import com.renderham.pocketchord.PresetConfirm
 import com.renderham.pocketchord.RepeatDiv
-import com.renderham.pocketchord.Shell
 import com.renderham.pocketchord.TransportController
 import com.renderham.pocketchord.VoicingController
+import com.renderham.pocketchord.applyThemeBars
 import com.renderham.pocketchord.audio.AudioEngine
 import com.renderham.pocketchord.audio.DrumKit
 import com.renderham.pocketchord.audio.DrumPatterns
@@ -126,10 +125,10 @@ fun EngineEffects(
         statusBarHost?.applyStatusBar(settings.hideStatusBar)
     }
 
-    // Settings THEME row: the nav strip is a window API, not Compose —
-    // re-tint it whenever the active theme changes.
+    // Settings THEME row: system-bar chrome is a window API, not Compose —
+    // re-apply it (nav tint + icon appearance) on every theme change.
     LaunchedEffect(settings.theme) {
-        activity.window.navigationBarColor = Shell.toArgb()
+        activity.window.applyThemeBars()
     }
 
     // OSC view: feed the engine's output ring, sample it at ~30 fps.

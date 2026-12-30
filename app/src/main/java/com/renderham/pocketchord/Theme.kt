@@ -70,6 +70,37 @@ enum class ThemeId(val label: String, val palette: VintagePalette, val art: Joys
             capPressed = R.drawable.joystick_cap_pressed_gruvbox,
         ),
     ),
+
+    /**
+     * Hatsune Miku: a dark theme built on her official image color
+     * (`#39C5BB`, piapro.net). Graphite shell and key faces, cool-white ink
+     * (outlines and hard shadows read as backlight), teal LCD glyphs and Key
+     * fill, pink and red accents. System-bar icons go light on this shell.
+     */
+    MIKU(
+        label = "MIKU",
+        palette = VintagePalette(
+            shell = Color(0xFF1B1D21),
+            cream = Color(0xFF26292E),
+            creamPressed = Color(0xFF32363C),
+            ink = Color(0xFFE3F2F0),
+            displayBg = Color(0xFF0C1516),
+            displayFg = Color(0xFF39C5BB),      // official image color
+            displayRing = Color(0xFF1F3D3C),
+            greyBtn = Color(0xFF1F8C86),       // deep teal — light ink text stays readable
+            greyBtnPressed = Color(0xFF166E69),
+            yellowBtn = Color(0xFFC7529B),     // pink accent
+            yellowBtnPressed = Color(0xFFA5417F),
+            redBtn = Color(0xFFD64550),        // the red "01"
+            redBtnPressed = Color(0xFFA83640),
+            coralContrast = Color(0xFFFFF1F3),
+        ),
+        art = JoystickArt(
+            ring = R.drawable.joystick_ring_miku,
+            capRest = R.drawable.joystick_cap_rest_miku,
+            capPressed = R.drawable.joystick_cap_pressed_miku,
+        ),
+    ),
 }
 
 /**

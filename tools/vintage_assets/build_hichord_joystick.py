@@ -15,6 +15,7 @@ from PIL import Image, ImageDraw
 # The ink / cream / cream-pressed triple each theme renders with (Theme.kt).
 PALETTES = {
     "gruvbox": {"ink": "#282828", "cream": "#fbf1c7", "cream_pressed": "#d5c4a1"},
+    "miku": {"ink": "#e3f2f0", "cream": "#26292e", "cream_pressed": "#32363c"},
 }
 SCALE = 3
 TRANSPARENT = (0, 0, 0, 0)

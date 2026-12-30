@@ -28,7 +28,7 @@ KOTLIN_DIR = REPO / "app/src/main/java"
 # Files the Compose UI loads via painterResource — one generated set per
 # theme, kept in sync with Theme.kt and build_hichord_joystick.py.
 # Dimensions come from the generator's IHDR.
-THEMES = ("gruvbox",)
+THEMES = ("gruvbox", "miku")
 EXPECTED_PNGS = {
     **{f"joystick_ring_{theme}.png": (240, 240) for theme in THEMES},
     **{f"joystick_cap_rest_{theme}.png": (96, 96) for theme in THEMES},

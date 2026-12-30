@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.HapticFeedbackConstants
+import android.view.Window
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
@@ -54,6 +55,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.semantics
@@ -94,6 +96,23 @@ private var crashClipboardArmed = false
 /** Points drawn by the display oscilloscope (~17 ms of output at 44.1 kHz). */
 private const val SCOPE_POINTS = 768
 
+/**
+ * System-bar chrome for the active theme: the nav strip takes the Shell tint
+ * (the color API is deprecated at targetSdk 35 but still paints 3-button nav;
+ * where it's ignored, the Shell drawn behind the bars shows through), and the
+ * bar icons go dark only on a light shell — a dark theme such as MIKU keeps
+ * them light. Re-applied on every theme switch (ui/EngineEffects).
+ */
+@Suppress("DEPRECATION")
+internal fun Window.applyThemeBars() {
+    navigationBarColor = Shell.toArgb()
+    val lightShell = Shell.luminance() > 0.5f
+    androidx.core.view.WindowCompat.getInsetsController(this, decorView).apply {
+        isAppearanceLightNavigationBars = lightShell
+        isAppearanceLightStatusBars = lightShell
+    }
+}
+
 class MainActivity : ComponentActivity() {
     private var engine: AudioEngine? = null
     private var audioManager: AudioManager? = null
@@ -118,15 +137,9 @@ class MainActivity : ComponentActivity() {
         requestAudioFocus()
         val prefs = getSharedPreferences("pocketchord", Context.MODE_PRIVATE)
         // AppViewModel loads prefs (incl. set_theme) in its init, so the
-        // tint below reads the persisted palette on first launch.
+        // system bars below read the persisted palette on first launch.
         val appVm = ViewModelProvider(this)[AppViewModel::class.java]
-        // Bars blend into the Shell: the nav strip takes the Shell tint (the
-        // color API is deprecated at targetSdk 35 but still paints 3-button
-        // nav; where it's ignored, the Shell drawn behind the bars shows
-        // through) and its buttons go dark so they read on cream.
-        window.navigationBarColor = Shell.toArgb()
-        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
-            .isAppearanceLightNavigationBars = true
+        window.applyThemeBars()
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {

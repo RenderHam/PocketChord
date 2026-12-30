@@ -3,14 +3,11 @@ package com.renderham.pocketchord.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,11 +30,13 @@ import com.renderham.pocketchord.audio.Looper
 import java.io.File
 
 /**
- * Looper status line + mixer overlay (S7e; formerly local funs in
- * MainActivity). Own recomposition scope (S2b/F6): reads the 10 Hz tick via
- * [tick] inside, so the chip row below doesn't redraw every tick — the
- * provider lambda must be invoked during composition to subscribe this
- * scope only. All state arrives as values; gestures leave via callbacks.
+ * Looper status line (S7e; formerly a local fun in MainActivity): the loop
+ * transport readout or the context hint — and the mixer's hints while the
+ * mixer is open (its cells then sit in the chip row, see [MixerRow]). Own
+ * recomposition scope (S2b/F6): reads the 10 Hz tick via [tick] inside, so
+ * the chip row below doesn't redraw every tick — the provider lambda must
+ * be invoked during composition to subscribe this scope only. All state
+ * arrives as values.
  */
 @Composable
 fun LooperStatus(
@@ -48,13 +47,8 @@ fun LooperStatus(
     loopStatus: String?,
     mixerOpen: Boolean,
     menu: Menu,
-    mixerSel: Int,
-    metroOn: Boolean,
     mode: PlayMode,
-    filesDir: File,
     stateLabel: (Int) -> String,
-    onToggleMetro: () -> Unit,
-    onHaptic: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     @Suppress("UNUSED_EXPRESSION") tick()
@@ -84,127 +78,134 @@ fun LooperStatus(
         if (cappedNow) append(" CAPPED")
         loopStatus?.let { append(" · $it") }
     }
-    if (mixerOpen && menu == Menu.NONE) {
-        // Mixer overlay (blueprint §6B): 7 cells; stick picks + levels.
-        Column(modifier = modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                for (i in 0..6) {
-                    val isMetro = i == 6
-                    val sel = mixerSel == i
-                    val tr = if (isMetro) null else looper.tracks[i]
-                    val empty = isMetro || tr?.state == LoopState.EMPTY
-                    val label = if (isMetro) "MET" else "T${i + 1}"
-                    val dim = if (isMetro) !metroOn else tr?.muted == true
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(30.dp),
-                    ) {
-                        // Pill styling: hard shadow kept while active
-                        // (reference .pill keeps box-shadow when active).
-                        HardShadow(shape = RoundedCornerShape(8.dp), offset = 2.dp)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    color = if (sel) Ink else Cream,
-                                    shape = RoundedCornerShape(8.dp),
-                                )
-                                .border(2.dp, Ink, RoundedCornerShape(8.dp))
-                                .pointerInput(i) {
-                                    detectTapGestures(
-                                        onTap = {
-                                            onHaptic()
-                                            if (isMetro) {
-                                                onToggleMetro()
-                                            } else {
-                                                looper.toggleMute(i)
-                                            }
-                                        },
-                                        onLongPress = {
-                                            onHaptic()
-                                            if (isMetro) {
-                                                looper.wipe(filesDir)
-                                            } else {
-                                                looper.clear(i)
-                                                looper.saveTo(filesDir)
-                                            }
-                                        },
-                                    )
-                                }
-                                .semantics {
-                                    contentDescription =
-                                        if (isMetro) "Metronome" else "Loop track ${i + 1}"
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = when {
-                                    isMetro && metroOn -> "●MET"
-                                    !empty -> "▶$label"
-                                    else -> label
-                                },
-                                fontSize = 11.sp,
-                                fontWeight = if (sel || !empty) FontWeight.Bold else FontWeight.Medium,
-                                color = when {
-                                    sel -> Cream
-                                    dim -> Ink.copy(alpha = 0.35f)
-                                    else -> Ink
-                                },
-                            )
-                        }
+    Text(
+        modifier = modifier,
+        text = when {
+            // While the mixer is open its cells sit in the chip row; this line
+            // carries the mixer's hints (after the loop status, if a take exists).
+            mixerOpen && menu == Menu.NONE -> buildString {
+                if (loopStateNow != LoopState.EMPTY || loopStatus != null) {
+                    append(loopLine)
+                    append(" · ")
+                }
+                append("←/→ track · ↑/↓ level · tap mute · hold clear · click closes")
+            }
+            menu == Menu.NONE -> {
+                // Loop transport status wins the hint line while a take exists.
+                if (loopStateNow != LoopState.EMPTY || loopStatus != null) {
+                    loopLine
+                } else {
+                    when {
+                        mode == PlayMode.MIC -> "hold pad 1 = record (≤3s) · auto-tunes to C"
+                        mode == PlayMode.ARP -> "drag stick = quality · tap knob = reset · hold knob = arp order"
+                        else -> "drag stick = quality · knob tap = reset"
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = buildString {
-                    if (loopStateNow != LoopState.EMPTY || loopStatus != null) {
-                        append(loopLine)
-                        append(" · ")
-                    }
-                    append("←/→ track · ↑/↓ level · tap mute · hold clear · click closes")
-                },
-                fontSize = 11.sp,
-                color = Ink.copy(alpha = 0.5f),
-            )
-        }
-    } else {
-        Text(
-            modifier = modifier,
-            text = when (menu) {
-                Menu.NONE -> {
-                    // Loop transport status wins the hint line while a take exists.
-                    if (loopStateNow != LoopState.EMPTY || loopStatus != null) {
-                        loopLine
-                    } else {
-                        when {
-                            mode == PlayMode.MIC -> "hold pad 1 = record (≤3s) · auto-tunes to C"
-                            mode == PlayMode.ARP -> "drag stick = quality · tap knob = reset · hold knob = arp order"
-                            else -> "drag stick = quality · knob tap = reset"
-                        }
-                    }
-                }
-                Menu.KEY -> "stick ←/→ key · ↑/↓ oct · hold Key+click = random all"
-                Menu.SOUND -> "stick ←/→ sound · ↑ fx · ↓ env · hold Sound+click = rand sound"
-                Menu.MODE -> when (mode) {
-                    PlayMode.ARP -> "stick ←/→ mode · ↑/↓ rate · hold Mode+click = rand pattern"
-                    PlayMode.REPEAT -> "stick ←/→ mode · ↑/↓ div · hold Mode+click = rand pattern"
-                    PlayMode.SEQ -> "stick ←/→ mode · ↑ play · ↓ clear · hold Mode+click = rand"
-                    PlayMode.DRUMS -> "stick ←/→ mode · ↑/↓ kit · hold Mode+click = rand pattern"
-                    PlayMode.LOOPS -> "stick ←/→ mode · ↑/↓ genre · hold Mode+click = rand"
-                    else -> "stick ←/→ mode · hold Mode+click = rand pattern"
-                }
-                Menu.PRESET -> "stick ←/→ slot · ↑ save · ↓ load · click = close"
-            },
-            fontSize = 11.sp,
-            color = Ink.copy(alpha = 0.5f),
-        )
-    }
+            menu == Menu.KEY -> "stick ←/→ key · ↑/↓ oct · hold Key+click = random all"
+            menu == Menu.SOUND -> "stick ←/→ sound · ↑ fx · ↓ env · hold Sound+click = rand sound"
+            menu == Menu.MODE -> when (mode) {
+                PlayMode.ARP -> "stick ←/→ mode · ↑/↓ rate · hold Mode+click = rand pattern"
+                PlayMode.REPEAT -> "stick ←/→ mode · ↑/↓ div · hold Mode+click = rand pattern"
+                PlayMode.SEQ -> "stick ←/→ mode · ↑ play · ↓ clear · hold Mode+click = rand"
+                PlayMode.DRUMS -> "stick ←/→ mode · ↑/↓ kit · hold Mode+click = rand pattern"
+                PlayMode.LOOPS -> "stick ←/→ mode · ↑/↓ genre · hold Mode+click = rand"
+                else -> "stick ←/→ mode · hold Mode+click = rand pattern"
+            }
+            menu == Menu.PRESET -> "stick ←/→ slot · ↑ save · ↓ load · click = close"
+            else -> ""
+        },
+        fontSize = 11.sp,
+        color = Ink.copy(alpha = 0.5f),
+    )
     Spacer(modifier = Modifier.height(4.dp))
+}
+
+/**
+ * Mixer cells (blueprint §6B): T1–T6 and MET as fixed 44 dp pills that take
+ * the place of the mode chips in the bottom row while the mixer is open —
+ * same 30 dp row, so the pads and joystick above never shrink. Tap toggles
+ * mute (metronome on/off for MET), hold clears the track (wipes the store
+ * for MET). Own tick scope (S2b): cell state refreshes at the 10 Hz tick.
+ */
+@Composable
+fun MixerRow(
+    tick: () -> Int,
+    looper: Looper,
+    mixerSel: Int,
+    metroOn: Boolean,
+    filesDir: File,
+    onToggleMetro: () -> Unit,
+    onHaptic: () -> Unit,
+) {
+    @Suppress("UNUSED_EXPRESSION") tick()
+    for (i in 0..6) {
+        val isMetro = i == 6
+        val sel = mixerSel == i
+        val tr = if (isMetro) null else looper.tracks[i]
+        val empty = isMetro || tr?.state == LoopState.EMPTY
+        val label = if (isMetro) "MET" else "T${i + 1}"
+        val dim = if (isMetro) !metroOn else tr?.muted == true
+        Box(
+            modifier = Modifier
+                .width(44.dp)
+                .height(30.dp),
+        ) {
+            // Pill styling: hard shadow kept while active
+            // (reference .pill keeps box-shadow when active).
+            HardShadow(shape = RoundedCornerShape(8.dp), offset = 2.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        color = if (sel) Ink else Cream,
+                        shape = RoundedCornerShape(8.dp),
+                    )
+                    .border(2.dp, Ink, RoundedCornerShape(8.dp))
+                    .pointerInput(i) {
+                        detectTapGestures(
+                            onTap = {
+                                onHaptic()
+                                if (isMetro) {
+                                    onToggleMetro()
+                                } else {
+                                    looper.toggleMute(i)
+                                }
+                            },
+                            onLongPress = {
+                                onHaptic()
+                                if (isMetro) {
+                                    looper.wipe(filesDir)
+                                } else {
+                                    looper.clear(i)
+                                    looper.saveTo(filesDir)
+                                }
+                            },
+                        )
+                    }
+                    .semantics {
+                        contentDescription =
+                            if (isMetro) "Metronome" else "Loop track ${i + 1}"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = when {
+                        isMetro && metroOn -> "●MET"
+                        !empty -> "▶$label"
+                        else -> label
+                    },
+                    fontSize = 11.sp,
+                    fontWeight = if (sel || !empty) FontWeight.Bold else FontWeight.Medium,
+                    color = when {
+                        sel -> Cream
+                        dim -> Ink.copy(alpha = 0.35f)
+                        else -> Ink
+                    },
+                )
+            }
+        }
+    }
 }
 
 /**

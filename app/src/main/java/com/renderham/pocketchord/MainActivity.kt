@@ -106,7 +106,9 @@ private const val SCOPE_POINTS = 768
 @Suppress("DEPRECATION")
 internal fun Window.applyThemeBars() {
     navigationBarColor = Shell.toArgb()
-    val lightShell = Shell.luminance() > 0.5f
+    // 0.179 is the crossover where dark icons on the shell start beating
+    // light ones in contrast (a mid-luminance teal shell reads best dark).
+    val lightShell = Shell.luminance() > 0.179f
     androidx.core.view.WindowCompat.getInsetsController(this, decorView).apply {
         isAppearanceLightNavigationBars = lightShell
         isAppearanceLightStatusBars = lightShell

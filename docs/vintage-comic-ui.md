@@ -13,8 +13,10 @@ audio/MIDI/touch logic, state handling and gesture targets are untouched.
    (`HardShadow` in `Components.kt`). Controls that press (pads, FnKeys) drop
    their shadow while held and slide 2 dp into the freed space: matches the
    reference `pad_*_pressed` art, which has no baked shadow.
-3. **Active = inversion** — chips/pills flip to ink face + cream text and keep
-   their shadow (reference `.pill.active { background: #231F1D; color: #E8D9BC }`).
+3. **Active = inversion** — chips/pills flip to the theme's active face and
+   take the rest face as text (`ChipFaceActive` / `ChipFace`: ink face +
+   cream text on GRUVBOX, mint face + ink text on MIKU) and keep their
+   shadow.
 4. **Pressed faces darken**, never elevation: `Cream` → `CreamPressed`;
    each mode fill ships a darker pressed pair.
 
@@ -33,6 +35,9 @@ The default `GRUVBOX` theme. Swatch names are from
 | `YellowBtn` (+ pressed) | neutral yellow / faded yellow | `#D79921` / `#B57614` | Sound button |
 | `RedBtn` (+ pressed) | neutral red / faded red | `#CC241D` / `#9D0006` | Mode button, danger, stick highlight |
 | `CoralContrast` | light0 | `#FBF1C7` | text/icons on coral |
+| `YellowContrast` | dark0 | `#282828` | text on the Sound button |
+| `ChipFace` / `ChipFaceActive` | light0 / dark0 | `#FBF1C7` / `#282828` | chip faces at rest / active (text is the other one) |
+| `Accent` | dark0 | `#282828` | pad / FnKey corner sketches, volume slider active track |
 
 ### Themes
 
@@ -48,7 +53,7 @@ nav-strip tint follows the active theme.
 | Theme | Look |
 |---|---|
 | `GRUVBOX` (default) | gruvbox light — parchment keys, dark ink, amber LCD |
-| `MIKU` | Hatsune Miku — graphite shell and keys, cool-white ink (outlines and hard shadows read as backlight), her official image color `#39C5BB` (piapro.net) for the LCD glyphs and Key fill, pink + red accents; system-bar icons go light on the dark shell |
+| `MIKU` | Hatsune Miku (after the reference mock) — teal shell, light-mint keys, black-teal ink, pale Key, black Sound with mint text, pink Mode / STOP / corner sketches / volume track, dark chips with mint text whose active one turns mint, black LCD with mint glyphs. System-bar icons stay dark on the teal shell. |
 
 ## Assets — why only three PNGs per theme
 

@@ -26,6 +26,13 @@ data class VintagePalette(
     val redBtn: Color,
     val redBtnPressed: Color,
     val coralContrast: Color,
+    /** Text on the Sound button ([yellowBtn]) — ink on a light fill, light on a dark one. */
+    val yellowContrast: Color,
+    /** Chip faces at rest and while active; the text on a chip is always the other one. */
+    val chipFace: Color,
+    val chipFaceActive: Color,
+    /** Line accent: pad / FnKey corner sketches and the volume slider's active track. */
+    val accent: Color,
 )
 
 /**
@@ -44,7 +51,7 @@ enum class ThemeId(val label: String, val palette: VintagePalette, val art: Joys
      * Gruvbox light (morhetz/gruvbox): the app's default look. Light
      * backgrounds for shell and key faces, dark0 as ink, dark1 glass with
      * amber glyphs, neutral accents that darken to their faded siblings when
-     * pressed.
+     * pressed. Chips rest cream and invert to ink.
      */
     GRUVBOX(
         label = "GRUVBOX",
@@ -63,6 +70,10 @@ enum class ThemeId(val label: String, val palette: VintagePalette, val art: Joys
             redBtn = Color(0xFFCC241D),          // neutral red
             redBtnPressed = Color(0xFF9D0006),  // faded red
             coralContrast = Color(0xFFFBF1C7),  // light0
+            yellowContrast = Color(0xFF282828), // dark0
+            chipFace = Color(0xFFFBF1C7),       // light0
+            chipFaceActive = Color(0xFF282828), // dark0
+            accent = Color(0xFF282828),          // dark0
         ),
         art = JoystickArt(
             ring = R.drawable.joystick_ring_gruvbox,
@@ -72,28 +83,33 @@ enum class ThemeId(val label: String, val palette: VintagePalette, val art: Joys
     ),
 
     /**
-     * Hatsune Miku: a dark theme built on her official image color
-     * (`#39C5BB`, piapro.net). Graphite shell and key faces, cool-white ink
-     * (outlines and hard shadows read as backlight), teal LCD glyphs and Key
-     * fill, pink and red accents. System-bar icons go light on this shell.
+     * Hatsune Miku, recolored after the reference mock: a teal shell, light
+     * mint key faces and black-teal ink, built on her official image color
+     * (`#39C5BB`, piapro.net). Pale Key, black Sound with mint text, pink
+     * Mode / STOP / corner sketches / volume track, dark chips whose active
+     * one turns mint, a black LCD with mint glyphs.
      */
     MIKU(
         label = "MIKU",
         palette = VintagePalette(
-            shell = Color(0xFF1B1D21),
-            cream = Color(0xFF26292E),
-            creamPressed = Color(0xFF32363C),
-            ink = Color(0xFFE3F2F0),
-            displayBg = Color(0xFF0C1516),
-            displayFg = Color(0xFF39C5BB),      // official image color
-            displayRing = Color(0xFF1F3D3C),
-            greyBtn = Color(0xFF1F8C86),       // deep teal — light ink text stays readable
-            greyBtnPressed = Color(0xFF166E69),
-            yellowBtn = Color(0xFFC7529B),     // pink accent
-            yellowBtnPressed = Color(0xFFA5417F),
-            redBtn = Color(0xFFD64550),        // the red "01"
-            redBtnPressed = Color(0xFFA83640),
-            coralContrast = Color(0xFFFFF1F3),
+            shell = Color(0xFF2DC4B5),
+            cream = Color(0xFF8CDED8),
+            creamPressed = Color(0xFF4CC5BB),
+            ink = Color(0xFF0B2121),
+            displayBg = Color(0xFF0B1D1D),
+            displayFg = Color(0xFF95ECDB),
+            displayRing = Color(0xFF063A36),
+            greyBtn = Color(0xFFC8D1D8),
+            greyBtnPressed = Color(0xFFA9B8C2),
+            yellowBtn = Color(0xFF122E2B),
+            yellowBtnPressed = Color(0xFF1B3D39),
+            redBtn = Color(0xFFEA307A),
+            redBtnPressed = Color(0xFFC42566),
+            coralContrast = Color(0xFFF4FCFB),
+            yellowContrast = Color(0xFF8CDED8),
+            chipFace = Color(0xFF0B2121),
+            chipFaceActive = Color(0xFF8CDED8),
+            accent = Color(0xFFEA307A),
         ),
         art = JoystickArt(
             ring = R.drawable.joystick_ring_miku,
@@ -106,8 +122,8 @@ enum class ThemeId(val label: String, val palette: VintagePalette, val art: Joys
 /**
  * Active theme in snapshot state: every token getter reads [current] during
  * composition (and the draw phase), so a switch repaints the app from the
- * settings THEME row. Set from prefs before the first frame (AppViewModel);
- * the nav-bar tint follows in ui/EngineEffects.
+ * settings THEME row. Loaded from prefs before the first frame (AppViewModel)
+ * and pushed again on every change (ui/EngineEffects).
  */
 internal object AppTheme {
     var current: ThemeId by mutableStateOf(ThemeId.GRUVBOX)

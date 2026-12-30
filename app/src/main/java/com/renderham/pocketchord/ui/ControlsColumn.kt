@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.renderham.pocketchord.Accent
 import com.renderham.pocketchord.Cream
 import com.renderham.pocketchord.CreamPressed
 import com.renderham.pocketchord.HardShadow
@@ -79,7 +80,7 @@ fun ControlsColumn(
                     .semantics { contentDescription = "Volume slider" },
                 colors = SliderDefaults.colors(
                     thumbColor = Ink,
-                    activeTrackColor = Ink,
+                    activeTrackColor = Accent,
                     inactiveTrackColor = CreamPressed,
                 ),
             )

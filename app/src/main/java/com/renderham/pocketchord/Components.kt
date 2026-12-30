@@ -79,6 +79,14 @@ internal val RedBtn: Color get() = AppTheme.current.palette.redBtn
 internal val RedBtnPressed: Color get() = AppTheme.current.palette.redBtnPressed
 /** Coral contrast label/icon tint. */
 internal val CoralContrast: Color get() = AppTheme.current.palette.coralContrast
+/** Text on the Sound button. */
+internal val YellowContrast: Color get() = AppTheme.current.palette.yellowContrast
+/** Chip face at rest (its text is [ChipFaceActive]). */
+internal val ChipFace: Color get() = AppTheme.current.palette.chipFace
+/** Chip face while active (its text is [ChipFace]). */
+internal val ChipFaceActive: Color get() = AppTheme.current.palette.chipFaceActive
+/** Line accent: pad / FnKey corner sketches, volume slider active track. */
+internal val Accent: Color get() = AppTheme.current.palette.accent
 
 /**
  * Hard comic drop shadow behind a control face: an ink copy of the shape
@@ -288,13 +296,13 @@ internal fun FnKey(
                     for (i in 0..2) {
                         val depth = (6f + i * 3.75f).dp.toPx()
                         drawLine(
-                            Ink.copy(alpha = strong),
+                            Accent.copy(alpha = strong),
                             Offset(size.width - depth, size.height - inset),
                             Offset(size.width - inset, size.height - depth),
                             strokeWidth = width,
                         )
                         drawLine(
-                            Ink.copy(alpha = faint),
+                            Accent.copy(alpha = faint),
                             Offset(inset, depth),
                             Offset(depth, inset),
                             strokeWidth = width,
@@ -371,7 +379,7 @@ internal fun PadButton(
                 // bottom-right, four short "\" ticks at the other corners.
                 .drawBehind {
                     val stroke = if (held) 0.65f else 0.76f
-                    val color = Ink.copy(alpha = stroke)
+                    val color = Accent.copy(alpha = stroke)
                     val width = 1.25.dp.toPx()
                     val inset = 4.dp.toPx()
                     for (d in floatArrayOf(4.5f, 8f, 11.5f, 15f, 18.5f, 22f)) {
@@ -427,9 +435,12 @@ internal fun PadButton(
 
 /**
  * Bottom-strip pill chip (vintage comic styling): fixed width so chips can
- * never compress, hard 2 dp ink shadow, ink outline, cream rest face that
- * inverts to ink while [active]. The containing row scrolls horizontally so
- * every chip stays reachable on narrow screens.
+ * never compress, hard 2 dp ink shadow, ink outline. Face and text come
+ * from the theme: [ChipFace] with [ChipFaceActive] text at rest, swapped
+ * while [active] (GRUVBOX: cream → ink; MIKU: ink → mint). [accent] pins
+ * the chip to the coral fill with its contrast text (the transport STOP).
+ * The containing row scrolls horizontally so every chip stays reachable on
+ * narrow screens; [label] receives the text color to draw with.
  */
 @Composable
 internal fun ComicChip(
@@ -439,11 +450,28 @@ internal fun ComicChip(
     onTap: () -> Unit,
     onHold: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
-    label: @Composable () -> Unit,
+    accent: Boolean = false,
+    label: @Composable (text: Color) -> Unit,
 ) {
     val shape = RoundedCornerShape(8.dp)
     val onTapState = rememberUpdatedState(onTap)
     val onHoldState = rememberUpdatedState(onHold)
+    val face: Color
+    val text: Color
+    when {
+        accent -> {
+            face = RedBtn
+            text = CoralContrast
+        }
+        active -> {
+            face = ChipFaceActive
+            text = ChipFace
+        }
+        else -> {
+            face = ChipFace
+            text = ChipFaceActive
+        }
+    }
     Box(
         modifier = modifier.width(width).height(30.dp),
         contentAlignment = Alignment.Center,
@@ -452,7 +480,7 @@ internal fun ComicChip(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (active) Ink else Cream, shape)
+                .background(face, shape)
                 .border(2.dp, Ink, shape)
                 .pointerInput(Unit) {
                     val hold = onHoldState.value
@@ -468,7 +496,7 @@ internal fun ComicChip(
                 .semantics { contentDescription = description },
             contentAlignment = Alignment.Center,
         ) {
-            label()
+            label(text)
         }
     }
 }

@@ -562,13 +562,13 @@ private fun FactoryResetRow(onConfirm: () -> Unit) {
             text = "FACTORY RESET",
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (armed) Cream else Ink,
+            color = if (armed) CoralContrast else Ink,
         )
         Text(
             text = if (armed) "TAP AGAIN TO ERASE ALL" else "▸ ERASE",
             fontSize = if (armed) 12.sp else 14.sp,
             fontWeight = FontWeight.Bold,
-            color = if (armed) Cream else Ink,
+            color = if (armed) CoralContrast else Ink,
         )
     }
 }

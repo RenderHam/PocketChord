@@ -11,7 +11,6 @@ import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
@@ -21,17 +20,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,17 +39,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,55 +54,38 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import androidx.metrics.performance.JankStats
 import com.renderham.pocketchord.audio.ArmResult
 import com.renderham.pocketchord.audio.AudioEngine
-import com.renderham.pocketchord.audio.DrumKit
-import com.renderham.pocketchord.audio.DrumPatterns
-import com.renderham.pocketchord.audio.DrumSynth
-import com.renderham.pocketchord.audio.DrumVoice
-import com.renderham.pocketchord.audio.EnvelopePreset
 import com.renderham.pocketchord.audio.FxType
-import com.renderham.pocketchord.audio.LoopGenre
 import com.renderham.pocketchord.audio.LoopState
-import com.renderham.pocketchord.audio.LoopStore
-import com.renderham.pocketchord.audio.PitchDetector
 import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.audio.SampleStore
 import com.renderham.pocketchord.audio.TapTempo
-import com.renderham.pocketchord.preset.PresetSnapshot
 import com.renderham.pocketchord.ui.PadsRow
 import com.renderham.pocketchord.ui.LoopChip
 import com.renderham.pocketchord.ui.LooperStatus
 import com.renderham.pocketchord.ui.StopChip
 import com.renderham.pocketchord.ui.OledDisplay
+import com.renderham.pocketchord.ui.FnKeyRow
+import com.renderham.pocketchord.ui.GearButton
+import com.renderham.pocketchord.ui.LogoColumn
+import com.renderham.pocketchord.ui.ControlsColumn
+import com.renderham.pocketchord.ui.EngineEffects
 import com.renderham.pocketchord.ui.ChipRow
 import com.renderham.pocketchord.theory.ArpGrid
 import com.renderham.pocketchord.theory.ArpOrder
 import com.renderham.pocketchord.theory.ChordTheory
 import com.renderham.pocketchord.theory.Quality
-import com.renderham.pocketchord.theory.Randomizer
 import com.renderham.pocketchord.theory.Scale
-import com.renderham.pocketchord.theory.StepSequencer
 import com.renderham.pocketchord.theory.VoiceLead
 import java.util.concurrent.atomic.AtomicLong
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Set once per process so activity recreation cannot stack crash handlers. */
@@ -120,38 +93,6 @@ private var crashClipboardArmed = false
 
 /** Points drawn by the display oscilloscope (~17 ms of output at 44.1 kHz). */
 private const val SCOPE_POINTS = 768
-
-/** Top-level play modes (hardware Mode menu). */
-enum class PlayMode(val label: String) {
-    PLAY("Play"),
-    STRUM("Strum"),
-    LEAD("Lead"),
-    ARP("Arp"),
-    DRONE("Drone"),
-    REPEAT("Repeat"),
-    SEQ("Seq"),
-    DRUMS("Drums"),
-    LOOPS("Loops"),
-    MIC("MIC"),
-}
-
-/** Clock subdivisions for Repeat mode (beats per step = quarter-note multiples). */
-enum class RepeatDiv(val label: String, val beats: Float) {
-    Q("1/4", 1f),
-    E("1/8", 0.5f),
-    S("1/16", 0.25f),
-    ET("1/8T", 1f / 3f),
-    ST("1/16T", 1f / 6f),
-}
-
-/** Transient menus opened by the three colored buttons; joystick then navigates. */
-enum class Menu { NONE, KEY, SOUND, MODE, PRESET }
-
-/** Preset-slot confirmation step: ask first, per the manual (up = yes, down = no). */
-enum class PresetConfirm { SAVE, LOAD }
-
-/** Joystick 8-way + center. */
-enum class JoyDir { NW, N, NE, W, C, E, SW, S, SE }
 
 class MainActivity : ComponentActivity() {
     private var engine: AudioEngine? = null
@@ -304,39 +245,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-internal fun chordLabel(key: Int, degree: Int, quality: Quality, scale: Scale): String {
-    val root = ChordTheory.KEY_NAMES[ChordTheory.degreeRoot(key, degree, scale)]
-    val suffix = when (quality) {
-        Quality.DEFAULT -> {
-            val t = ChordTheory.diatonicTriad(scale, degree)
-            when {
-                t[1] == 3 && t[2] == 6 -> "°"
-                t[1] == 4 && t[2] == 8 -> "+"
-                t[1] == 3 -> "m"
-                else -> ""
-            }
-        }
-        Quality.MAJOR -> ""; Quality.MINOR -> "m"; Quality.DOM7 -> "7"
-        Quality.MAJ7 -> "maj7"; Quality.NINE -> "9"; Quality.SUS4 -> "sus4"
-        Quality.SIXTH -> "6"; Quality.DIM -> "°"; Quality.AUG -> "+"
-    }
-    return root + suffix
-}
-
-/** Joystick direction → quality by voicing bank (hardware banks). */
-/** Joystick direction → quality (hardware Default mapping — HiChord has no bank remap). */
-private fun qualityForDir(dir: JoyDir, current: Quality): Quality = when (dir) {
-    JoyDir.NW -> Quality.AUG
-    JoyDir.N -> if (current == Quality.MINOR) Quality.MAJOR else Quality.MINOR
-    JoyDir.NE -> Quality.DOM7
-    JoyDir.E -> Quality.MAJ7
-    JoyDir.SE -> Quality.NINE
-    JoyDir.S -> Quality.SUS4
-    JoyDir.SW -> Quality.SIXTH
-    JoyDir.W -> Quality.DIM
-    JoyDir.C -> Quality.DEFAULT
-}
-
 @Composable
 fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences, vm: AppViewModel) {
     var keyIndex by vm.keyIndex
@@ -345,14 +253,9 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     var hasSample by vm.hasSample
     var presetIndex by vm.presetIndex
     var mode by vm.mode
-    var menu by remember { mutableStateOf(Menu.NONE) }
     var scale by vm.scale
     val inversionState = remember { mutableIntStateOf(0) }
     var inversion by inversionState
-    var heldDegrees by remember { mutableStateOf(listOf<Int>()) }
-    var heldFreqs by remember { mutableStateOf(FloatArray(0)) }
-    var droneFreqs by remember { mutableStateOf(FloatArray(0)) }
-    var lastMidis by remember { mutableStateOf(IntArray(0)) }
     var volume by vm.volume
     var fxType by vm.fxType
     var voiceLead by vm.voiceLead
@@ -365,7 +268,8 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     var oscView by vm.oscView
     val scopeSamples = remember { FloatArray(SCOPE_POINTS) }
     var scopeTick by remember { mutableIntStateOf(0) }
-    var fxStatus by remember { mutableStateOf<String?>(null) }
+    val fxStatusState = remember { mutableStateOf<String?>(null) }
+    var fxStatus by fxStatusState
     /** Pending post-permission action (consumed by micLauncher below). */
     var pendingMicAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var arpOrder by vm.arpOrder
@@ -382,23 +286,15 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     /** Metronome (blueprint track 7): click on the shared bar clock. */
     var metroOn by vm.metroOn
     /** Mixer overlay: hold LOOP to open; stick picks T1–T6/MET (34b). */
-    var mixerOpen by remember { mutableStateOf(false) }
-    var mixerSel by remember { mutableIntStateOf(0) } // 0..5 = tracks, 6 = MET
-    var loopTrack by remember { mutableIntStateOf(0) } // LOOP transport target
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    var strumJob by remember { mutableStateOf<Job?>(null) }
     // Transport (S7): arp/repeat/seq jobs + sequencer owned by the controller.
     val transport = remember { TransportController(engine, scope) }
     var seqTick by transport.seqTick // UI refresh counter while playing
     val sequencer = transport.sequencer
     /** Transient dice-splash text after a menu hold+click randomizer roll. */
     /** Fn-button press tracking (menu open + button held + stick click = randomize). */
-    var keyHeld by remember { mutableStateOf(false) }
-    var soundHeld by remember { mutableStateOf(false) }
-    var modeHeld by remember { mutableStateOf(false) }
     /** Sound+Mode pressed together opened P1–P4; swallows that gesture's own taps. */
-    var comboGuard by remember { mutableStateOf(false) }
     var slotData by vm.slotData
     val soundCount = Preset.FACTORY.size + if (hasSample) 1 else 0
     val preset = if (presetIndex >= Preset.FACTORY.size) Preset.SAMPLE else Preset.FACTORY[presetIndex]
@@ -452,6 +348,28 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     var recTick by recordingCtl.recTick
     var micStatus by recordingCtl.micStatus
 
+    val joyCtl = remember {
+        JoystickController(
+            prefs = prefs,
+            engine = engine,
+            vm = vm,
+            inversionState = inversionState,
+            fxStatusState = fxStatusState,
+            transport = transport,
+            recordingCtl = recordingCtl,
+            haptic = { haptic() },
+            persist = { persist() },
+        )
+    }
+    var menu by joyCtl.menu
+    var mixerOpen by joyCtl.mixerOpen
+    var mixerSel by joyCtl.mixerSel
+    var loopTrack by joyCtl.loopTrack
+    var keyHeld by joyCtl.keyHeld
+    var soundHeld by joyCtl.soundHeld
+    var modeHeld by joyCtl.modeHeld
+    var comboGuard by joyCtl.comboGuard
+
     fun withMicPermission(action: () -> Unit) {
         if (ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
@@ -463,6 +381,39 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
         }
     }
 
+    // Voicing (S7): held-pad state + chord refresh owned by the controller.
+    val voicingCtl = remember {
+        VoicingController(
+            engine = engine,
+            scope = scope,
+            vm = vm,
+            inversionState = inversionState,
+            transport = transport,
+            haptic = { haptic() },
+            menuOpen = { menu != Menu.NONE },
+            closeMenu = { menu = Menu.NONE },
+            startRecording = { withMicPermission { recordingCtl.start() } },
+            stopRecording = { recordingCtl.stop(commit = true) },
+        )
+    }
+    var heldDegrees by voicingCtl.heldDegrees
+    var heldFreqs by voicingCtl.heldFreqs
+    var droneFreqs by voicingCtl.droneFreqs
+    var lastMidis by voicingCtl.lastMidis
+    joyCtl.voicingCtl = voicingCtl
+
+    fun stopAllAudio() {
+        if (recording) recordingCtl.stop(commit = false)
+        engine.samplerAllOff()
+        voicingCtl.cancelStrum()
+        transport.stopArp()
+        transport.stopRepeat()
+        transport.stopSeqPlayback()
+        voicingCtl.releaseHeldNotes()
+    }
+    joyCtl.stopAllAudioAction = { stopAllAudio() }
+
+    // Joystick dispatch (S7): menu/mixer/hold state owned by the controller.
     fun applyVocoderFxPolicy() {
         if (fxType in AudioEngine.VOCODER_BYPASS) {
             fxType = FxType.OFF
@@ -562,202 +513,6 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
         LoopState.EMPTY -> "·"
     }
 
-    /** Stick ↑/↓ in the overlay: selected track level (or click level on MET). */
-    fun nudgeMixerGain(dir: Int) {
-        if (mixerSel == 6) {
-            engine.setMetroGain((engine.metro.gain + dir * 0.1f).coerceIn(0f, 1f))
-        } else {
-            val tr = engine.looper.tracks[mixerSel]
-            tr.gain = (tr.gain + dir * 0.1f).coerceIn(0f, 1f)
-        }
-    }
-
-    fun stopAllAudio() {
-        if (recording) recordingCtl.stop(commit = false)
-        engine.samplerAllOff()
-        strumJob?.cancel()
-        strumJob = null
-        transport.stopArp()
-        transport.stopRepeat()
-        transport.stopSeqPlayback()
-        heldFreqs.forEach { engine.noteOff(it) }
-        droneFreqs.forEach { engine.noteOff(it) }
-        heldFreqs = FloatArray(0)
-        droneFreqs = FloatArray(0)
-        heldDegrees = listOf<Int>()
-        lastMidis = IntArray(0)
-    }
-
-    fun buildTarget(): FloatArray {
-        val base = 48 + octave * 12
-        var midis = when {
-            heldDegrees.isEmpty() -> return FloatArray(0)
-            mode == PlayMode.LEAD -> {
-                // Monophonic: root of the (last) pressed degree
-                val d = heldDegrees.last()
-                intArrayOf(
-                    ChordTheory.chordMidis(
-                        keyIndex, d, quality,
-                        baseMidi = base, inversion = 0, scale = scale,
-                    ).first(),
-                )
-            }
-            heldDegrees.size == 1 -> {
-                ChordTheory.chordMidis(
-                    keyIndex, heldDegrees.first(), quality,
-                    baseMidi = base, inversion = inversion, scale = scale,
-                )
-            }
-            else -> ChordTheory.slashMidis(
-                key = keyIndex,
-                bassDegree = heldDegrees.first(),
-                upperDegree = heldDegrees.last(),
-                quality = quality,
-                inversion = inversion,
-                scale = scale,
-            ).map { it + (base - 48) }.toIntArray()
-        }
-        if (voiceLead && mode != PlayMode.LEAD) {
-            midis = VoiceLead.choose(midis, lastMidis)
-        }
-        lastMidis = midis
-        // Manual BASS setting: low note under single-degree chords (a two-button
-        // slash chord already carries its own bass from the held button).
-        if (settings.bass != BassMode.OFF && heldDegrees.size == 1 && mode != PlayMode.LEAD) {
-            midis = ChordVoicing.withBass(
-                midis, heldDegrees.first(), octave, keyIndex, scale, settings.bass, quality,
-            )
-        }
-        return midis.map { ChordTheory.midiToFreq(it) }.toFloatArray()
-    }
-
-    fun refreshVoicing() {
-        strumJob?.cancel()
-        strumJob = null
-
-        if (mode == PlayMode.ARP) {
-            transport.stopArp()
-            transport.stopRepeat()
-            transport.stopSeq()
-            heldFreqs.forEach { engine.noteOff(it) }
-            heldFreqs = FloatArray(0)
-            val target = buildTarget()
-            if (target.isEmpty()) return
-            heldFreqs = target
-            transport.startArp(target, arpOrder, arpGrid, arpRateMs)
-            return
-        }
-
-        if (mode == PlayMode.REPEAT) {
-            transport.stopRepeat()
-            transport.stopArp()
-            transport.stopSeq()
-            heldFreqs.forEach { engine.noteOff(it) }
-            heldFreqs = FloatArray(0)
-            val target = buildTarget()
-            if (target.isEmpty()) return
-            heldFreqs = target
-            transport.startRepeat(target, bpm, repeatDiv)
-            return
-        }
-
-        if (mode == PlayMode.SEQ) {
-            // Playback owns the audio clock; live pads only preview when stopped.
-            transport.stopArp()
-            transport.stopRepeat()
-            if (sequencer.playing) return
-            val target = buildTarget()
-            val toStop = heldFreqs.filter { f -> target.none { it == f } }
-            val toStart = target.filter { f -> heldFreqs.none { it == f } }
-            toStop.forEach { engine.noteOff(it) }
-            heldFreqs = target
-            toStart.forEach { engine.noteOn(it) }
-            return
-        }
-
-        if (mode == PlayMode.DRONE) {
-            // Latch: new chord replaces drone; release does not stop audio.
-            val target = buildTarget()
-            if (target.isEmpty()) return
-            droneFreqs.forEach { engine.noteOff(it) }
-            heldFreqs.forEach { engine.noteOff(it) }
-            target.forEach { engine.noteOn(it) }
-            droneFreqs = target
-            heldFreqs = target
-            return
-        }
-
-        val target = buildTarget()
-        val toStop = heldFreqs.filter { f -> target.none { it == f } }
-        val toStart = target.filter { f -> heldFreqs.none { it == f } }
-        toStop.forEach { engine.noteOff(it) }
-        heldFreqs = target
-
-        when {
-            toStart.isEmpty() -> Unit
-            mode == PlayMode.STRUM && toStart.size > 1 -> {
-                // Ascending roll — audible guitar-style strum
-                val sorted = toStart.sorted()
-                strumJob = scope.launch {
-                    for (f in sorted) {
-                        engine.noteOn(f)
-                        delay(settings.strumMs.toLong())
-                    }
-                }
-            }
-            else -> toStart.forEach { engine.noteOn(it) }
-        }
-    }
-
-    fun pressDegree(degree: Int) {
-        engine?.probe?.noteTouched() // S0 latency stamp (finger down)
-        if (mode == PlayMode.DRUMS || mode == PlayMode.LOOPS) {
-            haptic()
-            if (menu != Menu.NONE) menu = Menu.NONE
-            engine.drumHit(DrumSynth.voiceForDegree(degree), drumKit)
-            return
-        }
-        if (mode == PlayMode.MIC) {
-            haptic()
-            if (menu != Menu.NONE) {
-                menu = Menu.NONE
-                return
-            }
-            if (degree == 1) withMicPermission { recordingCtl.start() }
-            return
-        }
-        if (degree in heldDegrees) return
-        haptic()
-        if (menu != Menu.NONE) menu = Menu.NONE
-        val firstPad = heldDegrees.isEmpty()
-        heldDegrees = heldDegrees + degree
-        if (mode == PlayMode.SEQ && firstPad && !sequencer.playing) {
-            sequencer.write(degree)
-            seqTick++
-        }
-        refreshVoicing()
-    }
-
-    fun releaseDegree(degree: Int) {
-        if (mode == PlayMode.DRUMS || mode == PlayMode.LOOPS) return // one-shot hits
-        if (mode == PlayMode.MIC) {
-            if (degree == 1) recordingCtl.stop(commit = true)
-            return
-        }
-        if (degree !in heldDegrees) return
-        heldDegrees = heldDegrees - degree
-        if (mode == PlayMode.DRONE) {
-            // keep latched sound; only rebuild if other pads still held
-            if (heldDegrees.isNotEmpty()) refreshVoicing()
-            return
-        }
-        refreshVoicing()
-    }
-
-    fun refreshHeldChord() {
-        if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
-    }
-
     // Presets + dice (S7): snapshot/slot/random logic owned by the controller.
     val presetCtl = remember {
         PresetController(
@@ -767,7 +522,7 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
             inversionState = inversionState,
             persist = { persist() },
             stopAllAudio = { stopAllAudio() },
-            refreshHeldChord = { refreshHeldChord() },
+            refreshHeldChord = { voicingCtl.refreshHeldChord() },
             haptic = { haptic() },
             setFxLimited = { t, f -> setFxLimited(t, f) },
             setMenu = { menu = it },
@@ -778,452 +533,65 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
     var presetConfirm by presetCtl.presetConfirm
     var presetStatus by presetCtl.presetStatus
     var randomFlash by presetCtl.randomFlash
+    joyCtl.presetCtl = presetCtl
 
-    fun onJoy(dir: JoyDir) {
-        haptic()
-        // Mixer overlay owns the stick while open (chords still play — D4).
-        if (mixerOpen && menu == Menu.NONE) {
-            when (dir) {
-                JoyDir.W, JoyDir.NW, JoyDir.SW -> {
-                    mixerSel = if (mixerSel == 0) 6 else mixerSel - 1
-                    if (mixerSel < 6) loopTrack = mixerSel
-                }
-                JoyDir.E, JoyDir.NE, JoyDir.SE -> {
-                    mixerSel = (mixerSel + 1) % 7
-                    if (mixerSel < 6) loopTrack = mixerSel
-                }
-                JoyDir.N -> nudgeMixerGain(+1)
-                JoyDir.S -> nudgeMixerGain(-1)
-                JoyDir.C -> {
-                    mixerOpen = false
-                    mixerSel = loopTrack
-                }
-            }
-            return
-        }
-        when (menu) {
-            Menu.KEY -> when (dir) {
-                JoyDir.W -> applyKey((keyIndex + 11) % 12)
-                JoyDir.E -> applyKey((keyIndex + 1) % 12)
-                JoyDir.N -> octave = (octave + 1).coerceAtMost(1)
-                JoyDir.S -> octave = (octave - 1).coerceAtLeast(-1)
-                JoyDir.C -> if (keyHeld) presetCtl.randomAll() else menu = Menu.NONE
-                else -> Unit
-            }
-            Menu.SOUND -> when (dir) {
-                JoyDir.W -> {
-                    presetIndex = (presetIndex + soundCount - 1) % soundCount
-                    persist()
-                }
-                JoyDir.E -> {
-                    presetIndex = (presetIndex + 1) % soundCount
-                    persist()
-                }
-                JoyDir.N -> {
-                    val vals = FxType.entries
-                    val start = fxType.ordinal
-                    var i = start
-                    var skipped = false
-                    while (true) {
-                        i = (i + 1) % vals.size
-                        val t = vals[i]
-                        if (vocoderOn && t in AudioEngine.VOCODER_BYPASS) {
-                            skipped = true
-                        } else {
-                            fxType = t
-                            persist()
-                            break
-                        }
-                        if (i == start) break
-                    }
-                    if (skipped) fxStatus = "FX LIMIT"
-                }
-                JoyDir.S -> {
-                    val vals = EnvelopePreset.entries
-                    envPreset = vals[(envPreset.ordinal + 1) % vals.size]
-                    // Named shape clears the envelope fine-tune (manual).
-                    settings = settings.copy(envAttackMs = null, envReleaseMs = null)
-                    settings.save(prefs)
-                    persist()
-                }
-                JoyDir.C -> if (soundHeld) presetCtl.randomSound() else menu = Menu.NONE
-                else -> Unit
-            }
-            Menu.MODE -> when (dir) {
-                JoyDir.W -> {
-                    val vals = PlayMode.entries
-                    mode = vals[(mode.ordinal + vals.size - 1) % vals.size]
-                    stopAllAudio()
-                    persist()
-                }
-                JoyDir.E -> {
-                    val vals = PlayMode.entries
-                    mode = vals[(mode.ordinal + 1) % vals.size]
-                    stopAllAudio()
-                    persist()
-                }
-                JoyDir.N -> {
-                    when (mode) {
-                        PlayMode.ARP -> {
-                            arpRateMs = (arpRateMs - 20).coerceAtLeast(50)
-                            persist()
-                            if (heldDegrees.isNotEmpty()) refreshVoicing()
-                        }
-                        PlayMode.REPEAT -> {
-                            val vals = RepeatDiv.entries
-                            repeatDiv = vals[(repeatDiv.ordinal + vals.size - 1) % vals.size]
-                            persist()
-                            if (heldDegrees.isNotEmpty()) refreshVoicing()
-                        }
-                        PlayMode.SEQ -> {
-                            if (sequencer.playing) {
-                                transport.stopSeqPlayback()
-                            } else {
-transport.startSeqPlayback(
-                                    bpm,
-                                    { ChordVoicing.freqsForDegree(it, octave, keyIndex, quality, inversion, scale, settings.bass) },
-                                ) {
-                                    heldFreqs.forEach { engine.noteOff(it) }
-                                    heldFreqs = FloatArray(0)
-                                }
-                            }
-                        }
-                        PlayMode.DRUMS -> {
-                            val vals = DrumKit.entries
-                            drumKit = vals[(drumKit.ordinal + vals.size - 1) % vals.size]
-                            persist()
-                        }
-                        PlayMode.LOOPS -> {
-                            val vals = LoopGenre.entries
-                            loopGenre = vals[(loopGenre.ordinal + vals.size - 1) % vals.size]
-                            persist()
-                        }
-                        PlayMode.STRUM -> {
-                            settings = settings.copy(strumMs = (settings.strumMs - 15).coerceAtLeast(15))
-                            settings.save(prefs)
-                        }
-                        else -> Unit
-                    }
-                }
-                JoyDir.S -> {
-                    when (mode) {
-                        PlayMode.ARP -> {
-                            arpRateMs = (arpRateMs + 20).coerceAtMost(500)
-                            persist()
-                            if (heldDegrees.isNotEmpty()) refreshVoicing()
-                        }
-                        PlayMode.REPEAT -> {
-                            val vals = RepeatDiv.entries
-                            repeatDiv = vals[(repeatDiv.ordinal + 1) % vals.size]
-                            persist()
-                            if (heldDegrees.isNotEmpty()) refreshVoicing()
-                        }
-                        PlayMode.SEQ -> {
-                            transport.stopSeqPlayback()
-                            sequencer.clear()
-                            seqTick++
-                        }
-                        PlayMode.DRUMS -> {
-                            val vals = DrumKit.entries
-                            drumKit = vals[(drumKit.ordinal + 1) % vals.size]
-                            persist()
-                        }
-                        PlayMode.LOOPS -> {
-                            val vals = LoopGenre.entries
-                            loopGenre = vals[(loopGenre.ordinal + 1) % vals.size]
-                            persist()
-                        }
-                        PlayMode.STRUM -> {
-                            settings = settings.copy(strumMs = (settings.strumMs + 15).coerceAtMost(150))
-                            settings.save(prefs)
-                        }
-                        else -> Unit
-                    }
-                }
-                JoyDir.C -> if (modeHeld) presetCtl.randomPattern() else menu = Menu.NONE
-                else -> Unit
-            }
-            Menu.PRESET -> when (dir) {
-                JoyDir.W -> {
-                    presetSel = (presetSel + 3) % 4
-                    presetConfirm = null
-                    presetStatus = null
-                }
-                JoyDir.E -> {
-                    presetSel = (presetSel + 1) % 4
-                    presetConfirm = null
-                    presetStatus = null
-                }
-                JoyDir.N -> when (presetConfirm) {
-                    null -> presetConfirm = PresetConfirm.SAVE
-                    PresetConfirm.SAVE -> {
-                        presetCtl.savePresetSlot()
-                        presetConfirm = null
-                    }
-                    PresetConfirm.LOAD -> {
-                        presetCtl.loadPresetSlot()
-                        presetConfirm = null
-                    }
-                }
-                JoyDir.S -> when (presetConfirm) {
-                    null -> {
-                        if (slotData[presetSel] != null) {
-                            presetConfirm = PresetConfirm.LOAD
-                        } else {
-                            presetStatus = "EMPTY"
-                        }
-                    }
-                    else -> presetConfirm = null
-                }
-                JoyDir.C -> menu = Menu.NONE
-                else -> Unit
-            }
-            Menu.NONE -> {
-                quality = qualityForDir(dir, quality)
-                persist()
-                if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
-                if (mode == PlayMode.DRONE && droneFreqs.isNotEmpty()) refreshVoicing()
-            }
-        }
-    }
-
-    fun toggleMenu(m: Menu) {
-        if (comboGuard) return
-        haptic()
-        menu = if (menu == m) Menu.NONE else m
-        if (menu != Menu.NONE) {
-            mixerOpen = false // menus take the stick back
-            // opening a menu stops drone latch so navigation is predictable
-            if (mode == PlayMode.DRONE) stopAllAudio()
-            if (recording) recordingCtl.stop(commit = false)
-        }
-    }
-
-    LaunchedEffect(presetIndex, volume, fxType, bpm, envPreset, settings) {
-        engine.setPreset(preset)
-        engine.setVolume(volume)
-        engine.setFx(fxType)
-        engine.setEnvelope(envPreset)
-        engine.setGlide(settings.glide.ms)
-        engine.setVoiceLimit(settings.voice)
-        engine.setOutLevel(settings.outLine)
-        engine.setEnvelopeTweak(
-            settings.envAttackMs?.let { it / 1000f },
-            settings.envReleaseMs?.let { it / 1000f },
-        )
-        engine.setStereo(settings.stereo)
-        engine.configureVocoder(
-            settings.formantSt,
-            settings.bandQ,
-            settings.gate,
-            settings.vocAttackMs,
-            settings.vocReleaseMs,
-            settings.noiseLevel,
-        )
-        engine.setBpm(bpm) // shared bar clock (looper + drum/seq phase)
-        if (bpm > 0) {
-            engine.setDelayMs(TapTempo.quarterNoteMs(bpm))
-        }
-    }
-
-    // Settings STATUS BAR row: apply on launch and on every toggle.
-    val statusBarHost = LocalActivity.current as? MainActivity
-    LaunchedEffect(settings.hideStatusBar) {
-        statusBarHost?.applyStatusBar(settings.hideStatusBar)
-    }
-
-    // Settings THEME row: the nav strip is a window API, not Compose —
-    // re-tint it whenever the active theme changes.
-    LaunchedEffect(settings.theme) {
-        statusBarHost?.window?.navigationBarColor = Shell.toArgb()
-    }
-
-    // OSC view: feed the engine's output ring, sample it at ~30 fps.
-    LaunchedEffect(oscView) {
-        engine.setScope(oscView)
-        if (!oscView) return@LaunchedEffect
-        while (true) {
-            engine.scope.readInto(scopeSamples)
-            scopeTick++
-            delay(33)
-        }
-    }
-
-    // Re-gate Repeat when the clock or subdivision changes while a chord is held.
-    LaunchedEffect(bpm, repeatDiv) {
-        if (mode == PlayMode.REPEAT && heldDegrees.isNotEmpty()) refreshVoicing()
-    }
-
-    // Restart sequencer on the new clock without losing the pattern.
-    LaunchedEffect(bpm) {
-        if (mode == PlayMode.SEQ && sequencer.playing) {
-            transport.startSeqPlayback(
-                bpm,
-                { ChordVoicing.freqsForDegree(it, octave, keyIndex, quality, inversion, scale, settings.bass) },
-            ) {
-                heldFreqs.forEach { engine.noteOff(it) }
-                heldFreqs = FloatArray(0)
-            }
-        }
-    }
-
-    // Drum Loops: bar of 16ths at TAP BPM while mode is active.
-    // Phase-offset entry: when the bar clock runs, join the pattern at the
-    // step the grid is already on (instant start, downbeat-aligned).
-    LaunchedEffect(mode, loopGenre, bpm) {
-        if (mode != PlayMode.LOOPS) return@LaunchedEffect
-        val steps = DrumPatterns.stepsFor(loopGenre)
-        val stepMs = TapTempo.subdivisionMs(bpm, DrumPatterns.BEATS_PER_STEP).toLong()
-        var start = 0
-        if (engine.clock.running) {
-            val entry = engine.clock.patternEntry(steps.size)
-            start = entry.index
-            val waitMs = (entry.waitFraction * stepMs).toLong()
-            if (waitMs > 0) delay(waitMs)
-        }
-        while (true) {
-            for (i in steps.indices) {
-                val step = steps[(start + i) % steps.size]
-                for ((voice, vel) in step) {
-                    engine.drumHit(voice, drumKit, vel)
-                }
-                delay(stepMs)
-            }
-        }
-    }
-
-    // Mode change (or leaving the screen) always stops Seq and releases its notes.
-    DisposableEffect(mode) {
-        onDispose { transport.stopSeqPlayback() }
-    }
-
-    // Dice splash clears itself after a beat ("wait for it to clear before you play").
-    LaunchedEffect(randomFlash) {
-        if (randomFlash != null) {
-            delay(1_400)
-            randomFlash = null
-        }
-    }
-
-    // The Sound+Mode combo's own tap/long-press events must not fire after it
-    // opens the preset menu; re-arm once both fingers are up and events settle.
-    LaunchedEffect(soundHeld, modeHeld) {
-        if (comboGuard && !soundHeld && !modeHeld) {
-            delay(150)
-            if (!soundHeld && !modeHeld) comboGuard = false
-        }
-    }
-
-    // Preset confirmations (SAVED / LOADED / EMPTY) flash for a beat.
-    LaunchedEffect(presetStatus) {
-        if (presetStatus != null) {
-            delay(1_500)
-            presetStatus = null
-        }
-    }
-
-    // The preset menu closes itself after 5s without input (per the manual).
-    LaunchedEffect(menu, presetSel, presetConfirm) {
-        if (menu == Menu.PRESET) {
-            delay(5_000)
-            if (menu == Menu.PRESET) menu = Menu.NONE
-        }
-    }
-
-    // Restore the vocoder mic if it was on when the app was closed.
-    LaunchedEffect(Unit) {
-        if (vocoderOn) {
-            val granted = ContextCompat.checkSelfPermission(
-                activity,
-                Manifest.permission.RECORD_AUDIO,
-            ) == PackageManager.PERMISSION_GRANTED
-            vocoderOn = granted && engine.setVocoder(true)
-            if (vocoderOn) applyVocoderFxPolicy()
-            persist()
-        }
-    }
-
-    // Restore the last mic take (survives power-off) off the main thread.
-    LaunchedEffect(Unit) {
-        launch(Dispatchers.IO) {
-            val saved = SampleStore.load(activity.filesDir)
-            if (saved != null) engine.loadSample(saved.first, saved.second)
-        }
-    }
-
-    // Restore the looper session off the main thread; arm taps wait on storeReady.
-    LaunchedEffect(Unit) {
-        launch(Dispatchers.IO) {
-            val session = LoopStore.load(activity.filesDir)
-            if (session != null) engine.looper.importSession(session)
-            engine.looper.storeReady = true
-        }
-    }
-    LaunchedEffect(metroOn) { engine.setMetro(metroOn) }
-
-    // 10 Hz looper tick (S2b): refresh transport UI only while the looper
-    // needs it — playing, mixer open, session loading, cap flash. Idle
-    // frames skip loopTick so the screen stops redrawing 10×/s; the
-    // close-event save drain runs every frame either way (no UI state).
-    LaunchedEffect(Unit) {
-        var wasActive = true
-        while (true) {
-            val active =
-                engine.looper.anyActive() ||
-                    mixerOpen ||
-                    !engine.looper.storeReady ||
-                    System.currentTimeMillis() < engine.looper.cappedUntil
-            if (active || wasActive) loopTick++
-            wasActive = active
-            if (engine.looper.closeEvents.getAndSet(0) > 0) {
-                engine.looper.saveTo(activity.filesDir)
-            }
-            delay(100)
-        }
-    }
-    LaunchedEffect(loopStatus) {
-        val status = loopStatus ?: return@LaunchedEffect
-        delay(2_000)
-        if (loopStatus == status) loopStatus = null
-    }
-
-    // REC timer while pad 1 is held; mic status flashes for 2 s.
-    LaunchedEffect(recording) {
-        while (recording) {
-            delay(100)
-            recTick++
-        }
-    }
-    LaunchedEffect(micStatus) {
-        val status = micStatus ?: return@LaunchedEffect
-        delay(2_000)
-        if (micStatus == status) micStatus = null
-    }
-    LaunchedEffect(fxStatus) {
-        val status = fxStatus ?: return@LaunchedEffect
-        delay(2_000)
-        if (fxStatus == status) fxStatus = null
-    }
-
-    DisposableEffect(engine) {
-        engine.onFocusLoss = { stopAllAudio() }
-        activity.onPauseHook = {
-            if (recording) recordingCtl.stop(commit = false)
-            engine.setVocoder(false)
-            engine.looper.saveTo(activity.filesDir)
-        }
-        activity.onResumeHook = {
-            if (vocoderOn && !engine.setVocoder(true)) {
-                vocoderOn = false
-                persist()
-            }
-        }
-        onDispose {
-            engine.onFocusLoss = null
-            activity.onPauseHook = null
-            activity.onResumeHook = null
-        }
-    }
+    EngineEffects(
+        engine = engine,
+        activity = activity,
+        transport = transport,
+        voicingCtl = voicingCtl,
+        preset = preset,
+        presetIndex = presetIndex,
+        volume = volume,
+        fxType = fxType,
+        bpm = bpm,
+        envPreset = envPreset,
+        settings = settings,
+        metroOn = metroOn,
+        oscView = oscView,
+        mode = mode,
+        repeatDiv = repeatDiv,
+        loopGenre = loopGenre,
+        presetStatus = presetStatus,
+        menu = menu,
+        presetSel = presetSel,
+        presetConfirm = presetConfirm,
+        randomFlash = randomFlash,
+        loopStatus = loopStatus,
+        micStatus = micStatus,
+        fxStatus = fxStatus,
+        recording = recording,
+        soundHeld = soundHeld,
+        modeHeld = modeHeld,
+        comboGuard = comboGuard,
+        scopeSamples = scopeSamples,
+        mixerOpen = { mixerOpen },
+        drumKit = { drumKit },
+        hasHeld = { heldDegrees.isNotEmpty() },
+        vocoderOn = { vocoderOn },
+        seqVoicing = {
+            ChordVoicing.freqsForDegree(it, octave, keyIndex, quality, inversion, scale, settings.bass)
+        },
+        clearHeldFreqs = {
+            heldFreqs.forEach { engine.noteOff(it) }
+            heldFreqs = FloatArray(0)
+        },
+        onScopeTick = { scopeTick++ },
+        onLoopTick = { loopTick++ },
+        onRecTick = { recTick++ },
+        clearLoopStatus = { if (loopStatus == it) loopStatus = null },
+        clearMicStatus = { if (micStatus == it) micStatus = null },
+        clearFxStatus = { if (fxStatus == it) fxStatus = null },
+        clearRandomFlash = { randomFlash = null },
+        clearPresetStatus = { presetStatus = null },
+        clearComboGuard = { comboGuard = false },
+        closeMenu = { menu = Menu.NONE },
+        onVocoderOnChange = { vocoderOn = it },
+        applyVocoderFxPolicy = { applyVocoderFxPolicy() },
+        persist = { persist() },
+        stopAllAudio = { stopAllAudio() },
+        stopRecordingIfActive = { if (recording) recordingCtl.stop(commit = false) },
+    )
 
     // Corner gear → app configuration screen (voice, glide, bass, strum, vocoder…).
     if (settingsOpen) {
@@ -1279,20 +647,7 @@ transport.startSeqPlayback(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Left: logo over the speaker grill (hardware top-left).
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = "HiChord",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.SansSerif,
-                    color = Ink,
-                )
-                SpeakerGrill(modifier = Modifier.size(44.dp))
-            }
+            LogoColumn()
             // —— OLED ——
             OledDisplay(
                 scopeTick = { scopeTick },
@@ -1330,108 +685,79 @@ transport.startSeqPlayback(
                     haptic()
                     inversion = (inversion + 1) % 4
                     persist()
-                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
+                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) {
+                        // Explicit inversion request must sound exactly (R/1st/2nd/3rd):
+                        // clear voice-leading memory so choose() can't re-invert it
+                        // back toward the previous voicing.
+                        lastMidis = IntArray(0)
+                        voicingCtl.refreshVoicing()
+                    }
                 },
                 onResetInversion = {
                     haptic()
                     inversion = 0
                     persist()
-                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
+                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) {
+                        lastMidis = IntArray(0)
+                        voicingCtl.refreshVoicing()
+                    }
                 },
                 modifier = Modifier.weight(1f),
             )
             // —— 3 hardware menu buttons: Key · Sound · Mode ——
-            Row(
-                modifier = Modifier.weight(1.2f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FnKey(
-                    label = "Key",
-                    value = ChordTheory.keyName(keyIndex),
-                    color = GreyBtn,
-                    pressedColor = GreyBtnPressed,
-                    textColor = Ink,
-                    active = menu == Menu.KEY,
-                    modifier = Modifier.weight(1f),
-                    onTap = {
+            FnKeyRow(
+                keyName = ChordTheory.keyName(keyIndex),
+                presetName = preset.name,
+                modeLabel = mode.label,
+                keyActive = menu == Menu.KEY,
+                soundActive = menu == Menu.SOUND,
+                modeActive = menu == Menu.MODE,
+                onKeyTap = {
+                    haptic()
+                    menu = Menu.NONE
+                    applyKey((keyIndex + 1) % 12)
+                    persist()
+                    if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) voicingCtl.refreshVoicing()
+                },
+                onKeyLongPress = { joyCtl.toggleMenu(Menu.KEY) },
+                onKeyDown = { keyHeld = true },
+                onKeyUp = { keyHeld = false },
+                onSoundTap = {
+                    if (!comboGuard) {
                         haptic()
                         menu = Menu.NONE
-                        applyKey((keyIndex + 1) % 12)
+                        presetIndex = (presetIndex + 1) % soundCount
                         persist()
-                        if (heldDegrees.isNotEmpty() && mode != PlayMode.DRONE) refreshVoicing()
-                    },
-                    onLongPress = { toggleMenu(Menu.KEY) },
-                    onDown = { keyHeld = true },
-                    onUp = { keyHeld = false },
-                )
-                FnKey(
-                    label = "Sound",
-                    value = preset.name,
-                    color = YellowBtn,
-                    pressedColor = YellowBtnPressed,
-                    textColor = Ink,
-                    active = menu == Menu.SOUND,
-                    modifier = Modifier.weight(1f),
-                    onTap = {
-                        if (!comboGuard) {
-                            haptic()
-                            menu = Menu.NONE
-                            presetIndex = (presetIndex + 1) % soundCount
-                            persist()
-                        }
-                    },
-                    onLongPress = { toggleMenu(Menu.SOUND) },
-                    onDown = {
-                        soundHeld = true
-                        if (modeHeld) presetCtl.openPresetMenu()
-                    },
-                    onUp = { soundHeld = false },
-                )
-                FnKey(
-                    label = "Mode",
-                    value = mode.label,
-                    color = RedBtn,
-                    pressedColor = RedBtnPressed,
-                    textColor = CoralContrast,
-                    active = menu == Menu.MODE,
-                    modifier = Modifier.weight(1f),
-                    onTap = {
-                        if (!comboGuard) {
-                            haptic()
-                            menu = Menu.NONE
-                            stopAllAudio()
-                            val vals = PlayMode.entries
-                            mode = vals[(mode.ordinal + 1) % vals.size]
-                            persist()
-                        }
-                    },
-                    onLongPress = { toggleMenu(Menu.MODE) },
-                    onDown = {
-                        modeHeld = true
-                        if (soundHeld) presetCtl.openPresetMenu()
-                    },
-                    onUp = { modeHeld = false },
-                )
-            }
-            // Settings gear (app-only; not on the hardware).
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .background(Ink, RoundedCornerShape(50))
-                    .clickable {
-                        haptic()
-                        settingsOpen = true
                     }
-                    .semantics { contentDescription = "Settings" },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Settings,
-                    contentDescription = null,
-                    tint = Cream,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+                },
+                onSoundLongPress = { joyCtl.toggleMenu(Menu.SOUND) },
+                onSoundDown = {
+                    soundHeld = true
+                    if (modeHeld) presetCtl.openPresetMenu()
+                },
+                onSoundUp = { soundHeld = false },
+                onModeTap = {
+                    if (!comboGuard) {
+                        haptic()
+                        menu = Menu.NONE
+                        stopAllAudio()
+                        val vals = PlayMode.entries
+                        mode = vals[(mode.ordinal + 1) % vals.size]
+                        persist()
+                    }
+                },
+                onModeLongPress = { joyCtl.toggleMenu(Menu.MODE) },
+                onModeDown = {
+                    modeHeld = true
+                    if (soundHeld) presetCtl.openPresetMenu()
+                },
+                onModeUp = { modeHeld = false },
+            )
+            // Settings gear (app-only; not on the hardware).
+            GearButton(onClick = {
+                haptic()
+                settingsOpen = true
+            })
         }
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -1443,112 +769,47 @@ transport.startSeqPlayback(
                 .weight(1f),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Left: volume + tap, knob at the bottom (hardware photo).
-            Column(
+            ControlsColumn(
+                volume = volume,
+                bpm = bpm,
+                joyHighlight = when (menu) {
+                    Menu.NONE -> when (quality) {
+                        Quality.DEFAULT -> null
+                        Quality.MAJOR, Quality.MINOR -> JoyDir.N
+                        Quality.DOM7 -> JoyDir.NE
+                        Quality.MAJ7 -> JoyDir.E
+                        Quality.NINE -> JoyDir.SE
+                        Quality.SUS4 -> JoyDir.S
+                        Quality.SIXTH -> JoyDir.SW
+                        Quality.DIM -> JoyDir.W
+                        Quality.AUG -> JoyDir.NW
+                    }
+                    else -> null
+                },
+                onVolumeChange = { v ->
+                    volume = v
+                    engine.setVolume(v)
+                },
+                onVolumeFinished = { persist() },
+                onTapTempo = { onTapTempo() },
+                onDir = { joyCtl.onJoy(it) },
+                onKnobHold = {
+                    if (menu == Menu.NONE && mode == PlayMode.ARP) {
+                        haptic()
+                        val vals = ArpOrder.entries
+                        arpOrder = vals[(arpOrder.ordinal + 1) % vals.size]
+                        persist()
+                        voicingCtl.refreshHeldChord()
+                    }
+                },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Bottom,
-            ) {
-                // —— Volume + tap tempo ——
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = "Vol",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Ink,
-                        modifier = Modifier.semantics { contentDescription = "Volume" },
-                    )
-                    Slider(
-                        value = volume,
-                        onValueChange = { v ->
-                            volume = v
-                            engine.setVolume(v)
-                        },
-                        onValueChangeFinished = { persist() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .semantics { contentDescription = "Volume slider" },
-                        colors = SliderDefaults.colors(
-                            thumbColor = Ink,
-                            activeTrackColor = Ink,
-                            inactiveTrackColor = CreamPressed,
-                        ),
-                    )
-                    Text(
-                        text = "${(volume * 100).toInt()}%",
-                        fontSize = 13.sp,
-                        color = Ink,
-                        modifier = Modifier.width(44.dp),
-                        textAlign = TextAlign.End,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .height(34.dp),
-                    ) {
-                        HardShadow(shape = RoundedCornerShape(8.dp), offset = 2.dp)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .background(
-                                    color = if (bpm > 0) Ink else Cream,
-                                    shape = RoundedCornerShape(8.dp),
-                                )
-                                .border(2.dp, Ink, RoundedCornerShape(8.dp))
-                                .pointerInput(Unit) {
-                                    detectTapGestures(onTap = { onTapTempo() })
-                                }
-                                .semantics { contentDescription = "Tap tempo" }
-                                .padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = if (bpm > 0) "TAP $bpm" else "TAP",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (bpm > 0) Cream else Ink,
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                // —— Real drag joystick ——
-                Joystick(
-                    onDir = { onJoy(it) },
-                    highlight = when (menu) {
-                        Menu.NONE -> when (quality) {
-                            Quality.DEFAULT -> null
-                            Quality.MAJOR, Quality.MINOR -> JoyDir.N
-                            Quality.DOM7 -> JoyDir.NE
-                            Quality.MAJ7 -> JoyDir.E
-                            Quality.NINE -> JoyDir.SE
-                            Quality.SUS4 -> JoyDir.S
-                            Quality.SIXTH -> JoyDir.SW
-                            Quality.DIM -> JoyDir.W
-                            Quality.AUG -> JoyDir.NW
-                        }
-                        else -> null
-                    },
-                    onKnobHold = {
-                        if (menu == Menu.NONE && mode == PlayMode.ARP) {
-                            haptic()
-                            val vals = ArpOrder.entries
-                            arpOrder = vals[(arpOrder.ordinal + 1) % vals.size]
-                            persist()
-                            refreshHeldChord()
-                        }
-                    },
-                )
-            }
+            )
             PadsRow(
                 mode, recording, heldDegrees, keyIndex, quality, scale,
-                onPress = { pressDegree(it) },
-                onRelease = { releaseDegree(it) },
+                onPress = { voicingCtl.pressDegree(it) },
+                onRelease = { voicingCtl.releaseDegree(it) },
             )
         }
 

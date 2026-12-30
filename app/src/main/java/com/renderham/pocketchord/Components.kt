@@ -180,10 +180,12 @@ internal fun Joystick(
             .semantics { contentDescription = "Joystick — drag for direction, tap knob to reset" },
         contentAlignment = Alignment.Center,
     ) {
-        // Ring art (cardinal ticks, pointers, hatching) from the
-        // vintage asset pipeline — square source, fits the square cell.
+        // Ring art (cardinal ticks, pointers, hatching) from the vintage asset
+        // pipeline — square source, fits the square cell. One generated set
+        // per theme: the art bakes the palette's ink and cream.
+        val art = AppTheme.current.art
         Image(
-            painter = painterResource(R.drawable.joystick_ring),
+            painter = painterResource(art.ring),
             contentDescription = null,
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Fit,
@@ -236,10 +238,7 @@ internal fun Joystick(
             contentAlignment = Alignment.Center,
         ) {
             Image(
-                painter = painterResource(
-                    if (pressed) R.drawable.joystick_cap_pressed
-                    else R.drawable.joystick_cap_rest
-                ),
+                painter = painterResource(if (pressed) art.capPressed else art.capRest),
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit,

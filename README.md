@@ -2,7 +2,7 @@
 
 Android software version of the [HiChord](https://hichord.shop/) chord synthesizer: press a pad, hear a perfect chord.
 
-**Style:** vintage sun-faded comic — parchment shell, ink outlines, hard offset shadows, muted mode fills ([details](docs/vintage-comic-ui.md)).
+**Style:** vintage sun-faded comic — parchment shell, ink outlines, hard offset shadows, Gruvbox mode fills ([details](docs/vintage-comic-ui.md)).
 
 **Status: v0.6.43 (S1 confirmed: ~15 ms touch→handoff, 0 underruns; S2 UI jank shipped; S3 complete: R8, current toolchain, Baseline Profile; S4 ViewModel; S5 engine command queue — F13 closed; v0.6.24 audit fixes; S6 DSP hotspots; S7a TransportController; S7b RecordingController; S7c PresetController; S7d PadsRow; S7e LooperBar; S7f OledDisplay; S7g ChipRow; vintage-comic UI merged v0.6.33; S7h ChordVoicing; S7i TopBar; S7j ControlsColumn; S7k VoicingController; S7l EngineEffects; S7m JoystickController; v0.6.40 joystick crash fix; v0.6.41 inversion-sound fix; S7n final trims; milestone doc + settings footer)** — see [`PLAN.md`](PLAN.md) and [`AGENTS.md`](AGENTS.md).
 

@@ -81,7 +81,7 @@ data class AppSettings(
     val outLine: Boolean = false,
     val stereo: Boolean = false,
     val hideStatusBar: Boolean = false,
-    val theme: ThemeId = ThemeId.VINTAGE,
+    val theme: ThemeId = ThemeId.GRUVBOX,
     val strumMs: Int = 45,
     val envAttackMs: Float? = null,
     val envReleaseMs: Float? = null,
@@ -134,8 +134,8 @@ data class AppSettings(
                 stereo = prefs.getBoolean("set_stereo", false),
                 hideStatusBar = prefs.getBoolean("set_hidesb", false),
                 theme = runCatching {
-                    ThemeId.valueOf(prefs.getString("set_theme", ThemeId.VINTAGE.name)!!)
-                }.getOrDefault(ThemeId.VINTAGE),
+                    ThemeId.valueOf(prefs.getString("set_theme", ThemeId.GRUVBOX.name)!!)
+                }.getOrDefault(ThemeId.GRUVBOX),
                 strumMs = prefs.getInt("set_strum", 45).coerceIn(15, 150),
                 envAttackMs = prefs.getFloat("set_atk", -1f).takeIf { it > 0f }
                     ?.coerceIn(0.1f, 5000f),

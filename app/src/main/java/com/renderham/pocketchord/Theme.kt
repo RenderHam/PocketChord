@@ -28,26 +28,46 @@ data class VintagePalette(
     val coralContrast: Color,
 )
 
-/** Selectable app themes: [label] in settings, [palette] behind every token read. */
-enum class ThemeId(val label: String, val palette: VintagePalette) {
-    /** The shipped sun-faded comic look — the palette documented in the docs. */
-    VINTAGE(
-        label = "VINTAGE",
+/**
+ * Joystick art for one theme: the generated ring/cap PNGs
+ * (`tools/vintage_assets/build_hichord_joystick.py`, one set per palette —
+ * the art bakes the theme's ink and cream, so it can't be tinted at runtime).
+ */
+data class JoystickArt(val ring: Int, val capRest: Int, val capPressed: Int)
+
+/**
+ * Built-in themes: [label] in settings, [palette] behind every token read,
+ * [art] for the joystick.
+ */
+enum class ThemeId(val label: String, val palette: VintagePalette, val art: JoystickArt) {
+    /**
+     * Gruvbox light (morhetz/gruvbox): the app's default look. Light
+     * backgrounds for shell and key faces, dark0 as ink, dark1 glass with
+     * amber glyphs, neutral accents that darken to their faded siblings when
+     * pressed.
+     */
+    GRUVBOX(
+        label = "GRUVBOX",
         palette = VintagePalette(
-            shell = Color(0xFFE4D5B5),
-            cream = Color(0xFFE8D9BC),
-            creamPressed = Color(0xFFD1BE9B),
-            ink = Color(0xFF231F1D),
-            displayBg = Color(0xFF26312B),
-            displayFg = Color(0xFF9BC2AC),
-            displayRing = Color(0xFF4A5B51),
-            greyBtn = Color(0xFF7F8F94),
-            greyBtnPressed = Color(0xFF647378),
-            yellowBtn = Color(0xFFD49E34),
-            yellowBtnPressed = Color(0xFFB27F20),
-            redBtn = Color(0xFFC2513B),
-            redBtnPressed = Color(0xFF9B3B2A),
-            coralContrast = Color(0xFFEFE3C8),
+            shell = Color(0xFFEBDBB2),          // light1 (bg1)
+            cream = Color(0xFFFBF1C7),          // light0 (bg0)
+            creamPressed = Color(0xFFD5C4A1),   // light2 (bg2)
+            ink = Color(0xFF282828),            // dark0 — light-mode fg0
+            displayBg = Color(0xFF3C3836),       // dark1
+            displayFg = Color(0xFFD79921),      // neutral yellow — amber LCD
+            displayRing = Color(0xFF665C54),    // dark3
+            greyBtn = Color(0xFF83A598),         // bright blue (slate aqua)
+            greyBtnPressed = Color(0xFF458588), // neutral blue
+            yellowBtn = Color(0xFFD79921),      // neutral yellow
+            yellowBtnPressed = Color(0xFFB57614), // faded yellow
+            redBtn = Color(0xFFCC241D),          // neutral red
+            redBtnPressed = Color(0xFF9D0006),  // faded red
+            coralContrast = Color(0xFFFBF1C7),  // light0
+        ),
+        art = JoystickArt(
+            ring = R.drawable.joystick_ring_gruvbox,
+            capRest = R.drawable.joystick_cap_rest_gruvbox,
+            capPressed = R.drawable.joystick_cap_pressed_gruvbox,
         ),
     ),
 }
@@ -56,8 +76,8 @@ enum class ThemeId(val label: String, val palette: VintagePalette) {
  * Active theme in snapshot state: every token getter reads [current] during
  * composition (and the draw phase), so a switch repaints the app from the
  * settings THEME row. Set from prefs before the first frame (AppViewModel);
- * the nav-bar tint follows in MainActivity.
+ * the nav-bar tint follows in ui/EngineEffects.
  */
 internal object AppTheme {
-    var current: ThemeId by mutableStateOf(ThemeId.VINTAGE)
+    var current: ThemeId by mutableStateOf(ThemeId.GRUVBOX)
 }

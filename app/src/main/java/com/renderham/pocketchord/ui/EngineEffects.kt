@@ -8,6 +8,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.content.ContextCompat
 import com.renderham.pocketchord.AppSettings
+import com.renderham.pocketchord.AppTheme
 import com.renderham.pocketchord.MainActivity
 import com.renderham.pocketchord.Menu
 import com.renderham.pocketchord.PlayMode
@@ -125,9 +126,11 @@ fun EngineEffects(
         statusBarHost?.applyStatusBar(settings.hideStatusBar)
     }
 
-    // Settings THEME row: system-bar chrome is a window API, not Compose —
-    // re-apply it (nav tint + icon appearance) on every theme change.
+    // Settings THEME row: push the selection into the live theme — every
+    // token getter and the joystick art read AppTheme.current — then refresh
+    // the system-bar chrome, a window API that Compose can't repaint.
     LaunchedEffect(settings.theme) {
+        AppTheme.current = settings.theme
         activity.window.applyThemeBars()
     }
 

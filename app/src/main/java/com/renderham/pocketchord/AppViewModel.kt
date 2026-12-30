@@ -95,6 +95,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         bpm.value = prefs.getInt("bpm", 0)
         metroOn.value = prefs.getBoolean("metro", false)
         settings.value = AppSettings.load(prefs)
+        AppTheme.current = settings.value.theme
         slotData.value = List(4) { i -> prefs.getString("userPreset${i + 1}", null) }
     }
 

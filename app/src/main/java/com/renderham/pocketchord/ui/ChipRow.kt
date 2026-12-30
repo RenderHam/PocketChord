@@ -7,17 +7,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.renderham.pocketchord.ComicChip
-import com.renderham.pocketchord.Cream
 import com.renderham.pocketchord.GlideLevel
-import com.renderham.pocketchord.Ink
 import com.renderham.pocketchord.theory.Scale
 
 /**
  * Bottom chip row (S7g): Scale (tap cycles all 12) + V.Lead + Glide + VOC +
  * OSC toggles. Pure presentation in the parent Row's scope — values arrive
  * as params, taps leave via callbacks (all state/audio logic screen-side).
- * Each chip is a vintage [ComicChip] pill (hard shadow, ink outline, cream
- * face inverting to ink while active) inside the screen's scrolling row.
+ * Each chip is a vintage [ComicChip] pill whose face and text colors come
+ * from the active theme, inside the screen's scrolling row.
  */
 @Composable
 fun RowScope.ChipRow(
@@ -38,12 +36,12 @@ fun RowScope.ChipRow(
         width = 60.dp,
         description = "Scale ${scale.label}, tap to cycle",
         onTap = { onScaleTap() },
-    ) {
+    ) { text ->
         Text(
             text = scale.label,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            color = Cream,
+            color = text,
         )
     }
     ComicChip(
@@ -51,12 +49,12 @@ fun RowScope.ChipRow(
         width = 64.dp,
         description = "Voice leading toggle",
         onTap = { onVoiceLeadTap() },
-    ) {
+    ) { text ->
         Text(
             text = "V.Lead",
             fontSize = 12.sp,
             fontWeight = if (voiceLead) FontWeight.Bold else FontWeight.Medium,
-            color = if (voiceLead) Cream else Ink,
+            color = text,
         )
     }
     ComicChip(
@@ -64,12 +62,12 @@ fun RowScope.ChipRow(
         width = 56.dp,
         description = "Glide level ${glide.label}, tap to cycle",
         onTap = { onGlideTap() },
-    ) {
+    ) { text ->
         Text(
             text = if (glide == GlideLevel.OFF) "Glide" else glide.label,
             fontSize = 12.sp,
             fontWeight = if (glide != GlideLevel.OFF) FontWeight.Bold else FontWeight.Medium,
-            color = if (glide != GlideLevel.OFF) Cream else Ink,
+            color = text,
         )
     }
     ComicChip(
@@ -77,12 +75,12 @@ fun RowScope.ChipRow(
         width = 48.dp,
         description = "Vocoder toggle",
         onTap = { onVocTap() },
-    ) {
+    ) { text ->
         Text(
             text = "VOC",
             fontSize = 12.sp,
             fontWeight = if (vocoderOn) FontWeight.Bold else FontWeight.Medium,
-            color = if (vocoderOn) Cream else Ink,
+            color = text,
         )
     }
     ComicChip(
@@ -90,12 +88,12 @@ fun RowScope.ChipRow(
         width = 48.dp,
         description = "Oscilloscope view toggle",
         onTap = { onOscTap() },
-    ) {
+    ) { text ->
         Text(
             text = "OSC",
             fontSize = 12.sp,
             fontWeight = if (oscView) FontWeight.Bold else FontWeight.Medium,
-            color = if (oscView) Cream else Ink,
+            color = text,
         )
     }
 }

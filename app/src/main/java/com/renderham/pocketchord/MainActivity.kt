@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.HapticFeedbackConstants
+import android.view.Window
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
@@ -21,7 +22,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +53,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.semantics
@@ -94,6 +94,25 @@ private var crashClipboardArmed = false
 /** Points drawn by the display oscilloscope (~17 ms of output at 44.1 kHz). */
 private const val SCOPE_POINTS = 768
 
+/**
+ * System-bar chrome for the active theme: the nav strip takes the Shell tint
+ * (the color API is deprecated at targetSdk 35 but still paints 3-button nav;
+ * where it's ignored, the Shell drawn behind the bars shows through), and the
+ * bar icons go dark only on a light shell — a dark theme such as MIKU keeps
+ * them light. Re-applied on every theme switch (ui/EngineEffects).
+ */
+@Suppress("DEPRECATION")
+internal fun Window.applyThemeBars() {
+    navigationBarColor = Shell.toArgb()
+    // 0.179 is the crossover where dark icons on the shell start beating
+    // light ones in contrast (a mid-luminance teal shell reads best dark).
+    val lightShell = Shell.luminance() > 0.179f
+    androidx.core.view.WindowCompat.getInsetsController(this, decorView).apply {
+        isAppearanceLightNavigationBars = lightShell
+        isAppearanceLightStatusBars = lightShell
+    }
+}
+
 class MainActivity : ComponentActivity() {
     private var engine: AudioEngine? = null
     private var audioManager: AudioManager? = null
@@ -113,18 +132,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         armCrashClipboard()
         super.onCreate(savedInstanceState)
-        // Bars blend into the Shell: the nav strip takes the Shell tint (the
-        // color API is deprecated at targetSdk 35 but still paints 3-button
-        // nav; where it's ignored, the Shell drawn behind the bars shows
-        // through) and its buttons go dark so they read on cream.
-        window.navigationBarColor = Shell.toArgb()
-        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
-            .isAppearanceLightNavigationBars = true
         PerfProbeServer.ensureStarted() // S0b: loopback stats channel for tools/perf_log.py
         engine = AudioEngine().also { it.start() }
         requestAudioFocus()
         val prefs = getSharedPreferences("pocketchord", Context.MODE_PRIVATE)
+        // AppViewModel loads prefs (incl. set_theme) in its init, so the
+        // system bars below read the persisted palette on first launch.
         val appVm = ViewModelProvider(this)[AppViewModel::class.java]
+        window.applyThemeBars()
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -631,10 +646,10 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
         modifier = Modifier
             .fillMaxSize()
             .background(Shell)
-            // Frame hugs the screen edge so the status bar sits *inside* the
-            // window (no gap when it's visible); insets still pad the content
-            // so no UI ever overlaps the bars.
-            .border(3.dp, Ink, RoundedCornerShape(14.dp))
+            // The shell hugs the screen edge — no device frame outline — so
+            // the status bar sits *inside* the window (no gap when it's
+            // visible); insets still pad the content so no UI ever overlaps
+            // the bars.
             .windowInsetsPadding(WindowInsets.systemBars)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

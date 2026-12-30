@@ -25,12 +25,14 @@ REPO = Path(__file__).resolve().parents[2]
 DRAWABLE_DIR = REPO / "app/src/main/res/drawable"
 KOTLIN_DIR = REPO / "app/src/main/java"
 
-# Files the Compose UI loads via painterResource(R.drawable.<name>) — keep in
-# sync with Components.kt. Dimensions come from the generator's IHDR.
+# Files the Compose UI loads via painterResource — one generated set per
+# theme, kept in sync with Theme.kt and build_hichord_joystick.py.
+# Dimensions come from the generator's IHDR.
+THEMES = ("gruvbox", "miku")
 EXPECTED_PNGS = {
-    "joystick_ring.png": (240, 240),
-    "joystick_cap_rest.png": (96, 96),
-    "joystick_cap_pressed.png": (96, 96),
+    **{f"joystick_ring_{theme}.png": (240, 240) for theme in THEMES},
+    **{f"joystick_cap_rest_{theme}.png": (96, 96) for theme in THEMES},
+    **{f"joystick_cap_pressed_{theme}.png": (96, 96) for theme in THEMES},
 }
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"

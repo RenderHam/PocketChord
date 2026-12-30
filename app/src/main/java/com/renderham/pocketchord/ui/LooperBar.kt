@@ -230,12 +230,12 @@ fun LoopChip(
         onTap = { onTap() },
         onHold = { onLongPress() },
         modifier = modifier,
-    ) {
+    ) { text ->
         Text(
             text = "LOOP",
             fontSize = 12.sp,
             fontWeight = if (loopActive) FontWeight.Bold else FontWeight.Medium,
-            color = if (loopActive) Cream else Ink,
+            color = text,
         )
     }
 }
@@ -279,12 +279,13 @@ fun StopChip(
             )
         },
         modifier = modifier,
-    ) {
+        accent = true,
+    ) { text ->
         Text(
             text = if (loopAnyStopped) "PLAY" else "STOP",
             fontSize = 12.sp,
             fontWeight = if (loopAnyActive || loopAnyStopped) FontWeight.Bold else FontWeight.Medium,
-            color = if (loopAnyActive || loopAnyStopped) Cream else Ink,
+            color = text,
         )
     }
 }

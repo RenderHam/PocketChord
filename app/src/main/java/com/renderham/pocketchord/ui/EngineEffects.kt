@@ -8,6 +8,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.content.ContextCompat
 import com.renderham.pocketchord.AppSettings
+import com.renderham.pocketchord.AppTheme
 import com.renderham.pocketchord.MainActivity
 import com.renderham.pocketchord.Menu
 import com.renderham.pocketchord.PlayMode
@@ -15,6 +16,7 @@ import com.renderham.pocketchord.PresetConfirm
 import com.renderham.pocketchord.RepeatDiv
 import com.renderham.pocketchord.TransportController
 import com.renderham.pocketchord.VoicingController
+import com.renderham.pocketchord.applyThemeBars
 import com.renderham.pocketchord.audio.AudioEngine
 import com.renderham.pocketchord.audio.DrumKit
 import com.renderham.pocketchord.audio.DrumPatterns
@@ -122,6 +124,14 @@ fun EngineEffects(
     val statusBarHost = LocalActivity.current as? MainActivity
     LaunchedEffect(settings.hideStatusBar) {
         statusBarHost?.applyStatusBar(settings.hideStatusBar)
+    }
+
+    // Settings THEME row: push the selection into the live theme — every
+    // token getter and the joystick art read AppTheme.current — then refresh
+    // the system-bar chrome, a window API that Compose can't repaint.
+    LaunchedEffect(settings.theme) {
+        AppTheme.current = settings.theme
+        activity.window.applyThemeBars()
     }
 
     // OSC view: feed the engine's output ring, sample it at ~30 fps.

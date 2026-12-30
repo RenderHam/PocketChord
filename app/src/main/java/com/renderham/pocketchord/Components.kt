@@ -51,32 +51,42 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 // —— Vintage sun-faded comic palette (ink-and-parchment; docs/vintage-comic-ui.md) ——
+// Values resolve through the active theme (Theme.kt): a theme switch swaps
+// AppTheme.current and every token reader follows — no call-site changes.
 
 /** Pad / chip / button face cream. */
-internal val Cream = Color(0xFFE8D9BC)
+internal val Cream: Color get() = AppTheme.current.palette.cream
 /** Pressed cream (pad held, button down). */
-internal val CreamPressed = Color(0xFFD1BE9B)
+internal val CreamPressed: Color get() = AppTheme.current.palette.creamPressed
 /** Outer shell parchment. */
-internal val Shell = Color(0xFFE4D5B5)
+internal val Shell: Color get() = AppTheme.current.palette.shell
 /** Ink outline, hard shadow, glyphs on cream. */
-internal val Ink = Color(0xFF231F1D)
+internal val Ink: Color get() = AppTheme.current.palette.ink
 /** Faded LCD glass. */
-internal val DisplayBg = Color(0xFF26312B)
+internal val DisplayBg: Color get() = AppTheme.current.palette.displayBg
 /** Faded LCD glyphs. */
-internal val DisplayFg = Color(0xFF9BC2AC)
+internal val DisplayFg: Color get() = AppTheme.current.palette.displayFg
 /** LCD bezel inset ring. */
-internal val DisplayRing = Color(0xFF4A5B51)
+internal val DisplayRing: Color get() = AppTheme.current.palette.displayRing
 /** Key button — slate mode fill (rest / pressed). */
-internal val GreyBtn = Color(0xFF7F8F94)
-internal val GreyBtnPressed = Color(0xFF647378)
+internal val GreyBtn: Color get() = AppTheme.current.palette.greyBtn
+internal val GreyBtnPressed: Color get() = AppTheme.current.palette.greyBtnPressed
 /** Sound button — yellow mode fill (rest / pressed). */
-internal val YellowBtn = Color(0xFFD49E34)
-internal val YellowBtnPressed = Color(0xFFB27F20)
+internal val YellowBtn: Color get() = AppTheme.current.palette.yellowBtn
+internal val YellowBtnPressed: Color get() = AppTheme.current.palette.yellowBtnPressed
 /** Mode button + danger — coral mode fill (rest / pressed). */
-internal val RedBtn = Color(0xFFC2513B)
-internal val RedBtnPressed = Color(0xFF9B3B2A)
+internal val RedBtn: Color get() = AppTheme.current.palette.redBtn
+internal val RedBtnPressed: Color get() = AppTheme.current.palette.redBtnPressed
 /** Coral contrast label/icon tint. */
-internal val CoralContrast = Color(0xFFEFE3C8)
+internal val CoralContrast: Color get() = AppTheme.current.palette.coralContrast
+/** Text on the Sound button. */
+internal val YellowContrast: Color get() = AppTheme.current.palette.yellowContrast
+/** Chip face at rest (its text is [ChipFaceActive]). */
+internal val ChipFace: Color get() = AppTheme.current.palette.chipFace
+/** Chip face while active (its text is [ChipFace]). */
+internal val ChipFaceActive: Color get() = AppTheme.current.palette.chipFaceActive
+/** Line accent: pad / FnKey corner sketches, volume slider active track. */
+internal val Accent: Color get() = AppTheme.current.palette.accent
 
 /**
  * Hard comic drop shadow behind a control face: an ink copy of the shape
@@ -178,10 +188,12 @@ internal fun Joystick(
             .semantics { contentDescription = "Joystick — drag for direction, tap knob to reset" },
         contentAlignment = Alignment.Center,
     ) {
-        // Ring art (cardinal ticks, pointers, hatching) from the
-        // vintage asset pipeline — square source, fits the square cell.
+        // Ring art (cardinal ticks, pointers, hatching) from the vintage asset
+        // pipeline — square source, fits the square cell. One generated set
+        // per theme: the art bakes the palette's ink and cream.
+        val art = AppTheme.current.art
         Image(
-            painter = painterResource(R.drawable.joystick_ring),
+            painter = painterResource(art.ring),
             contentDescription = null,
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Fit,
@@ -234,10 +246,7 @@ internal fun Joystick(
             contentAlignment = Alignment.Center,
         ) {
             Image(
-                painter = painterResource(
-                    if (pressed) R.drawable.joystick_cap_pressed
-                    else R.drawable.joystick_cap_rest
-                ),
+                painter = painterResource(if (pressed) art.capPressed else art.capRest),
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit,
@@ -287,13 +296,13 @@ internal fun FnKey(
                     for (i in 0..2) {
                         val depth = (6f + i * 3.75f).dp.toPx()
                         drawLine(
-                            Ink.copy(alpha = strong),
+                            Accent.copy(alpha = strong),
                             Offset(size.width - depth, size.height - inset),
                             Offset(size.width - inset, size.height - depth),
                             strokeWidth = width,
                         )
                         drawLine(
-                            Ink.copy(alpha = faint),
+                            Accent.copy(alpha = faint),
                             Offset(inset, depth),
                             Offset(depth, inset),
                             strokeWidth = width,
@@ -370,7 +379,7 @@ internal fun PadButton(
                 // bottom-right, four short "\" ticks at the other corners.
                 .drawBehind {
                     val stroke = if (held) 0.65f else 0.76f
-                    val color = Ink.copy(alpha = stroke)
+                    val color = Accent.copy(alpha = stroke)
                     val width = 1.25.dp.toPx()
                     val inset = 4.dp.toPx()
                     for (d in floatArrayOf(4.5f, 8f, 11.5f, 15f, 18.5f, 22f)) {
@@ -426,9 +435,12 @@ internal fun PadButton(
 
 /**
  * Bottom-strip pill chip (vintage comic styling): fixed width so chips can
- * never compress, hard 2 dp ink shadow, ink outline, cream rest face that
- * inverts to ink while [active]. The containing row scrolls horizontally so
- * every chip stays reachable on narrow screens.
+ * never compress, hard 2 dp ink shadow, ink outline. Face and text come
+ * from the theme: [ChipFace] with [ChipFaceActive] text at rest, swapped
+ * while [active] (GRUVBOX: cream → ink; MIKU: ink → mint). [accent] pins
+ * the chip to the coral fill with its contrast text (the transport STOP).
+ * The containing row scrolls horizontally so every chip stays reachable on
+ * narrow screens; [label] receives the text color to draw with.
  */
 @Composable
 internal fun ComicChip(
@@ -438,11 +450,28 @@ internal fun ComicChip(
     onTap: () -> Unit,
     onHold: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
-    label: @Composable () -> Unit,
+    accent: Boolean = false,
+    label: @Composable (text: Color) -> Unit,
 ) {
     val shape = RoundedCornerShape(8.dp)
     val onTapState = rememberUpdatedState(onTap)
     val onHoldState = rememberUpdatedState(onHold)
+    val face: Color
+    val text: Color
+    when {
+        accent -> {
+            face = RedBtn
+            text = CoralContrast
+        }
+        active -> {
+            face = ChipFaceActive
+            text = ChipFace
+        }
+        else -> {
+            face = ChipFace
+            text = ChipFaceActive
+        }
+    }
     Box(
         modifier = modifier.width(width).height(30.dp),
         contentAlignment = Alignment.Center,
@@ -451,7 +480,7 @@ internal fun ComicChip(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (active) Ink else Cream, shape)
+                .background(face, shape)
                 .border(2.dp, Ink, shape)
                 .pointerInput(Unit) {
                     val hold = onHoldState.value
@@ -467,7 +496,7 @@ internal fun ComicChip(
                 .semantics { contentDescription = description },
             contentAlignment = Alignment.Center,
         ) {
-            label()
+            label(text)
         }
     }
 }

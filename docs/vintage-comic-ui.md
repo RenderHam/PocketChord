@@ -1,6 +1,6 @@
 # Vintage sun-faded comic UI
 
-**Status: on branch `ui/vintage-comic-migration`** · 2026-12-26
+**Status: merged to `main`; Gruvbox is the default palette** · 2026-12-30
 
 The Compose UI is restyled to a vintage sun-faded comic look: parchment shell,
 ink outlines, hard offset shadows, muted mode fills. Purely presentational —
@@ -8,40 +8,66 @@ audio/MIDI/touch logic, state handling and gesture targets are untouched.
 
 ## Design rules
 
-1. **Ink outline everywhere** — every face gets a 2–2.5 dp `#231F1D` border.
+1. **Ink outline everywhere** — every face gets a 2–2.5 dp `Ink` border.
 2. **Hard shadow, no blur** — an ink copy of the shape offset down-right
    (`HardShadow` in `Components.kt`). Controls that press (pads, FnKeys) drop
    their shadow while held and slide 2 dp into the freed space: matches the
    reference `pad_*_pressed` art, which has no baked shadow.
-3. **Active = inversion** — chips/pills flip to ink face + cream text and keep
-   their shadow (reference `.pill.active { background: #231F1D; color: #E8D9BC }`).
-4. **Pressed faces darken**, never elevation: cream `#E8D9BC` → `#D1BE9B`;
+3. **Active = inversion** — chips/pills flip to the theme's active face and
+   take the rest face as text (`ChipFaceActive` / `ChipFace`: ink face +
+   cream text on GRUVBOX, mint face + ink text on MIKU) and keep their
+   shadow.
+4. **Pressed faces darken**, never elevation: `Cream` → `CreamPressed`;
    each mode fill ships a darker pressed pair.
 
 ## Palette (tokens in `Components.kt`)
 
-| Token | Hex | Use |
-|-------|-----|-----|
-| `Shell` | `#E4D5B5` | outer parchment |
-| `Cream` / `CreamPressed` | `#E8D9BC` / `#D1BE9B` | pad & chip faces (rest / pressed) |
-| `Ink` | `#231F1D` | outlines, hard shadows, glyphs on cream |
-| `DisplayBg` / `DisplayFg` / `DisplayRing` | `#26312B` / `#9BC2AC` / `#4A5B51` | LCD glass / glyphs / inset ring |
-| `GreyBtn` (+ pressed) | `#7F8F94` / `#647378` | Key button (slate mode fill) |
-| `YellowBtn` (+ pressed) | `#D49E34` / `#B27F20` | Sound button |
-| `RedBtn` (+ pressed) | `#C2513B` / `#9B3B2A` | Mode button, danger, stick highlight |
-| `CoralContrast` | `#EFE3C8` | text/icons on coral |
+The default `GRUVBOX` theme. Swatch names are from
+[gruvbox](https://github.com/morhetz/gruvbox) (light mode unless noted):
 
-## Assets — why only three PNGs
+| Token | Gruvbox swatch | Hex | Use |
+|-------|----------------|-----|-----|
+| `Shell` | light1 (bg1) | `#EBDBB2` | outer shell |
+| `Cream` / `CreamPressed` | light0 (bg0) / light2 (bg2) | `#FBF1C7` / `#D5C4A1` | pad & chip faces (rest / pressed) |
+| `Ink` | dark0 | `#282828` | outlines, hard shadows, glyphs on cream |
+| `DisplayBg` / `DisplayFg` / `DisplayRing` | dark1 / neutral yellow / dark3 | `#3C3836` / `#D79921` / `#665C54` | LCD glass / amber glyphs / inset ring |
+| `GreyBtn` (+ pressed) | bright blue / neutral blue | `#83A598` / `#458588` | Key button (slate mode fill) |
+| `YellowBtn` (+ pressed) | neutral yellow / faded yellow | `#D79921` / `#B57614` | Sound button |
+| `RedBtn` (+ pressed) | neutral red / faded red | `#CC241D` / `#9D0006` | Mode button, danger, stick highlight |
+| `CoralContrast` | light0 | `#FBF1C7` | text/icons on coral |
+| `YellowContrast` | dark0 | `#282828` | text on the Sound button |
+| `ChipFace` / `ChipFaceActive` | light0 / dark0 | `#FBF1C7` / `#282828` | chip faces at rest / active (text is the other one) |
+| `Accent` | dark0 | `#282828` | pad / FnKey corner sketches, volume slider active track |
+
+### Themes
+
+Palette tokens are not constants: each `Components.kt` accessor resolves
+through the active `ThemeId` (`Theme.kt`) — a `VintagePalette`, a joystick
+art set and a settings label held in snapshot state (`AppTheme.current`).
+`GRUVBOX` (the default) is exactly the table above; adding a theme is one new
+enum entry plus its generated joystick PNGs, and no call-site changes. The
+choice persists as the `set_theme` pref (loaded before the first frame by
+`AppViewModel`), the settings screen's THEME row cycles the registry, and the
+nav-strip tint follows the active theme.
+
+| Theme | Look |
+|---|---|
+| `GRUVBOX` (default) | gruvbox light — parchment keys, dark ink, amber LCD |
+| `MIKU` | Hatsune Miku (after the reference mock) — teal shell, light-mint keys, black-teal ink, pale Key, black Sound with mint text, pink Mode / STOP / corner sketches / volume track, dark chips with mint text whose active one turns mint, black LCD with mint glyphs. System-bar icons stay dark on the teal shell. |
+
+## Assets — why only three PNGs per theme
 
 The app is 100% Jetpack Compose. `painterResource()` decodes plain PNG and
 `<vector>` XML only: **9-patch stretch chunks are never applied** by
 BitmapPainter and `<selector>` StateList drawables have no consumer, so
 committing `*.9.png` or `btn_mode_*.xml` would ship dead resources.
 
-- `app/src/main/res/drawable/joystick_{ring,cap_rest,cap_pressed}.png` —
-  square art produced by the asset pipeline
-  (`tools/vintage_assets/build_hichord_joystick.py` is the in-repo reference
-  generator), loaded with `ContentScale.Fit` so it can never distort.
+- `app/src/main/res/drawable/joystick_{ring,cap_rest,cap_pressed}_<theme>.png`
+  — square art produced by the asset pipeline
+  (`tools/vintage_assets/build_hichord_joystick.py` is the in-repo generator:
+  the geometry is fixed, the colors come from each theme's ink / cream /
+  cream-pressed, so every theme commits its own set), loaded with
+  `ContentScale.Fit` so it can never distort.
 - Everything else — pads, FnKeys, chips, LCD, shell — is Compose-native:
   palette tokens, `border()` and `HardShadow`. Resolution-independent, and no
   per-device stretching (the HTML reference uses `object-fit: fill`, which
@@ -55,7 +81,7 @@ committing `*.9.png` or `btn_mode_*.xml` would ship dead resources.
 
 | Pipeline output / placeholder | Consumed by the app? | Resolution |
 |---|---|---|
-| `joystick_{ring,cap_rest,cap_pressed}.png` | **Yes** — `painterResource` in `Joystick` | committed to `res/drawable/` |
+| `joystick_{ring,cap_rest,cap_pressed}_<theme>.png` | **Yes** — `painterResource` in `Joystick` (active theme's set) | committed to `res/drawable/` |
 | `bg_hichord_speaker` | No — `SpeakerGrill` draws the dots on Canvas | none needed |
 | `ic_hichord_key/wave/clock/gear` | No — gear is `Icons.Filled.Settings`; Key/Sound/Mode are text labels | none needed |
 | LCD frame / bezel | No — ink bezel + inset ring are `border()` chains in `HiChordScreen` | none needed |
@@ -90,8 +116,10 @@ navigation:
 - **OLED text no longer clipped** — the migration's bezel chain left the
   3-line block with 46 dp inside the 68 dp box (pre-migration: 52 dp), which
   cut "press a chord"; text padding vertical 8 → 5 dp restores 52 dp.
-- **System bars blend with the window** — the ink frame is drawn outside
-  `windowInsetsPadding`, so a visible status bar sits *inside* the window
+- **System bars blend with the window** — the shell is drawn outside
+  `windowInsetsPadding` (edge to edge, with no device-frame outline — the
+  3 dp rounded ink border was removed on 2026-12-31), so a visible status
+  bar sits *inside* the window
   instead of leaving a gap above it; content stays inset, so no UI ever
   overlaps the bars (hiding the status bar in settings still works). The
   3-button nav strip takes the `Shell` tint via `window.navigationBarColor`

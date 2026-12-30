@@ -33,6 +33,7 @@ import com.renderham.pocketchord.RedBtnPressed
 import com.renderham.pocketchord.SpeakerGrill
 import com.renderham.pocketchord.YellowBtn
 import com.renderham.pocketchord.YellowBtnPressed
+import com.renderham.pocketchord.YellowContrast
 
 /** Left: logo over the speaker grill (hardware top-left). Pure leaf. */
 @Composable
@@ -102,7 +103,7 @@ fun RowScope.FnKeyRow(
             value = presetName,
             color = YellowBtn,
             pressedColor = YellowBtnPressed,
-            textColor = Ink,
+            textColor = YellowContrast,
             active = soundActive,
             modifier = Modifier.weight(1f),
             onTap = onSoundTap,

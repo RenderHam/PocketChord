@@ -24,6 +24,17 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      # One debug signing key for every run. A fresh runner otherwise generates
+      # its own ~/.android/debug.keystore each time, and Android refuses to
+      # install an APK signed with a different key over the installed app — an
+      # update then silently keeps the old version, and the workaround
+      # (uninstall first) deletes the user's presets.
+      - name: Cache debug keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-v1
+
       - name: Unit tests + lint
         run: ./gradlew check
 

@@ -63,14 +63,15 @@ glass — and differ only in what lights up:
 
 - **Status OLED** (`OledDisplay`, top bar): key, chord and scope text in
   `DisplayFg`.
-- **Dancing Miku OLED** (`MikuDisplay`, beside the joystick): a 20×21 pixel
-  figure looping A–B–A–C — arms alternate up, the twin-tails swing, one-pixel
-  hop — in `DisplayDance` (bright amber on GRUVBOX, bright cyan on MIKU). Hair
-  is the same color at 55 %, so lit arms and legs stay readable over the
-  twin-tails. The frame counter is read in the draw phase only: the dance
-  redraws without recomposing anything.
+- **Dancing Miku OLED** (`MikuDisplay`, beside the joystick): eight pixel
+  poses in `DisplayDance` (bright amber on GRUVBOX, bright cyan on MIKU),
+  played from one theme-independent sheet (`miku_dance.png`: white + alpha,
+  exactly three levels — off, dim, bright — tinted at runtime). Nearest-
+  neighbour scaling with whole-pixel cells keeps it crisp, and the frame
+  counter is read in the draw phase only, so the dance redraws without
+  recomposing anything.
 
-## Assets — why only three PNGs per theme
+## Assets — three PNGs per theme and one shared
 
 The app is 100% Jetpack Compose. `painterResource()` decodes plain PNG and
 `<vector>` XML only: **9-patch stretch chunks are never applied** by
@@ -83,6 +84,13 @@ committing `*.9.png` or `btn_mode_*.xml` would ship dead resources.
   the geometry is fixed, the colors come from each theme's ink / cream /
   cream-pressed, so every theme commits its own set), loaded with
   `ContentScale.Fit` so it can never distort.
+- `app/src/main/res/drawable-nodpi/miku_dance.png` — the dancing Miku for the
+  second OLED: eight 40×40 frames in one sheet, every pixel exactly off, dim
+  or bright (white + alpha). `tools/vintage_assets/build_miku_dance.py` builds
+  it from the AI-generated `source/miku-sheet.jpg` (it centres each frame,
+  thresholds and thickens the line art, then samples 40×40 cells of
+  coverage). `nodpi` keeps the decode 1:1 and `MikuDisplay` tints the sheet
+  in the theme's `DisplayDance` color, so one asset serves every theme.
 - Everything else — pads, FnKeys, chips, LCD, shell — is Compose-native:
   palette tokens, `border()` and `HardShadow`. Resolution-independent, and no
   per-device stretching (the HTML reference uses `object-fit: fill`, which
@@ -97,6 +105,7 @@ committing `*.9.png` or `btn_mode_*.xml` would ship dead resources.
 | Pipeline output / placeholder | Consumed by the app? | Resolution |
 |---|---|---|
 | `joystick_{ring,cap_rest,cap_pressed}_<theme>.png` | **Yes** — `painterResource` in `Joystick` (active theme's set) | committed to `res/drawable/` |
+| `miku-sheet.jpg` (AI sprite sheet, eight poses) | **Yes** — only as the source of `miku_dance.png` | kept in `tools/vintage_assets/source/`; reduced to three levels by `build_miku_dance.py` |
 | `bg_hichord_speaker` | No — `SpeakerGrill` draws the dots on Canvas | none needed |
 | `ic_hichord_key/wave/clock/gear` | No — gear is `Icons.Filled.Settings`; Key/Sound/Mode are text labels | none needed |
 | LCD frame / bezel | No — ink bezel + inset ring are `border()` chains in `HiChordScreen` | none needed |

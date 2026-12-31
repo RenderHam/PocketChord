@@ -13,127 +13,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.imageResource
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.renderham.pocketchord.DisplayBg
 import com.renderham.pocketchord.DisplayDance
 import com.renderham.pocketchord.DisplayRing
 import com.renderham.pocketchord.Ink
+import com.renderham.pocketchord.R
 import kotlinx.coroutines.delay
 
-private const val COLS = 20
-private const val ROWS = 21
-private const val FRAME_MS = 170L
-/** Hair brightness: lit arms and legs stay readable over the twin-tails. */
-private const val HAIR_ALPHA = 0.55f
+/** Poses laid out left to right in the sprite sheet (each is 40×40 px). */
+private const val FRAMES = 8
+private const val FRAME_MS = 150L
 
 /**
- * Pixel frames of the dance, [COLS]×[ROWS]: '#' lit, 'o' hair at
- * [HAIR_ALPHA], '.' off. The loop is A–B–A–C: arms alternate up, the
- * twin-tails swing, and she hops a pixel on the raised-arm poses.
- */
-private val FRAMES: List<List<String>> = listOf(
-        listOf(
-            "....................",
-            ".......oooooo.......",
-            "......oooooooo......",
-            "..oooooooooooooooo..",
-            ".ooo.o..#..#..o.ooo.",
-            ".ooo.o........o.ooo.",
-            "ooo...oooooooo...ooo",
-            "ooo......##......ooo",
-            "ooo...oo####oo...ooo",
-            "ooo.##o..##..o##.ooo",
-            "ooo##.o..##..o.##ooo",
-            "ooo#.o########o.#ooo",
-            "ooo..oooooooooo..ooo",
-            "ooo.oooooooooooo.ooo",
-            ".ooo...##..##...ooo.",
-            ".ooo...##..##...ooo.",
-            ".ooo...##..##...ooo.",
-            "..ooo..##..##..ooo..",
-            "..ooo..##..##..ooo..",
-            "...oo..##..##..oo...",
-            "......###..###......",
-        ),
-        listOf(
-            ".......oooooo.......",
-            "......oooooooo......",
-            "..oooooooooooooooo..",
-            ".ooo.o..#..#..o.o#o.",
-            ".ooo.o........o.##o.",
-            "ooo...oooooooo..#ooo",
-            "ooo......##....##ooo",
-            "ooo...oo####oo##.ooo",
-            "ooo.##o..##..o...ooo",
-            "ooo##.o..##..o...ooo",
-            "ooo#.o########o..ooo",
-            "ooo..oooooooooo..ooo",
-            "ooo.oooooooooooo.ooo",
-            "ooo....##..##....ooo",
-            "ooo....##..##....ooo",
-            "ooo....##...##...ooo",
-            ".ooo...##...##..ooo.",
-            ".ooo...##...##..ooo.",
-            "..oo...##...##..oo..",
-            "......###...###.....",
-            "....................",
-        ),
-        listOf(
-            "....................",
-            ".......oooooo.......",
-            "......oooooooo......",
-            "..oooooooooooooooo..",
-            ".ooo.o..#..#..o.ooo.",
-            ".ooo.o........o.ooo.",
-            "ooo...oooooooo...ooo",
-            "ooo......##......ooo",
-            "ooo...oo####oo...ooo",
-            "ooo.##o..##..o##.ooo",
-            "ooo##.o..##..o.##ooo",
-            "ooo#.o########o.#ooo",
-            "ooo..oooooooooo..ooo",
-            "ooo.oooooooooooo.ooo",
-            ".ooo...##..##...ooo.",
-            ".ooo...##..##...ooo.",
-            ".ooo...##..##...ooo.",
-            "..ooo..##..##..ooo..",
-            "..ooo..##..##..ooo..",
-            "...oo..##..##..oo...",
-            "......###..###......",
-        ),
-        listOf(
-            ".......oooooo.......",
-            "......oooooooo......",
-            "..oooooooooooooooo..",
-            ".o#o.o..#..#..o.ooo.",
-            ".o##.o........o.ooo.",
-            "ooo#..oooooooo...ooo",
-            ".oo##....##.....ooo.",
-            ".ooo##oo####oo..ooo.",
-            ".ooo..o..##..o##ooo.",
-            ".ooo..o..##..o.##oo.",
-            ".ooo.o########o.#oo.",
-            ".ooo.oooooooooo.ooo.",
-            ".oooooooooooooooooo.",
-            "..ooo..##..##..ooo..",
-            "..ooo..##..##..ooo..",
-            "..ooo.##...##..ooo..",
-            "...ooo##...##.ooo...",
-            "...ooo##...##.ooo...",
-            "....oo##...##.oo....",
-            ".....###...###......",
-            "....................",
-        ),
-)
-
-/**
- * Second OLED beside the joystick: a pixel Miku dancing a four-step loop.
- * Same ink bezel + inset ring as [OledDisplay]; pixels light in the theme's
- * [DisplayDance] color (bright amber on GRUVBOX, bright cyan on MIKU). The
- * frame counter is read in the draw phase only, so the loop redraws without
- * recomposing anything.
+ * Second OLED beside the joystick: a pixel Miku dancing through the eight
+ * poses of `miku_dance.png`. `tools/vintage_assets/build_miku_dance.py` turns
+ * the AI-generated sheet into a three-level white alpha mask (off, dim,
+ * bright); the sheet is tinted here in the theme's [DisplayDance] color
+ * (bright amber on GRUVBOX, bright cyan on MIKU), so one asset serves every
+ * theme. Same ink bezel + inset ring as [OledDisplay]. Nearest-neighbour
+ * scaling with whole-pixel cells keeps the pixels crisp; the frame counter
+ * is read in the draw phase only, so the dance redraws without recomposing.
  */
 @Composable
 fun MikuDisplay(modifier: Modifier = Modifier) {
@@ -141,9 +47,10 @@ fun MikuDisplay(modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) {
         while (true) {
             delay(FRAME_MS)
-            frame = (frame + 1) % FRAMES.size
+            frame = (frame + 1) % FRAMES
         }
     }
+    val sheet = ImageBitmap.imageResource(R.drawable.miku_dance)
     Box(
         modifier = modifier
             // Ink bezel → gap → faded glass → inset ring, as in OledDisplay.
@@ -153,27 +60,23 @@ fun MikuDisplay(modifier: Modifier = Modifier) {
             .border(2.dp, DisplayRing, RoundedCornerShape(7.dp))
             .padding(6.dp)
             .drawBehind {
-                val cells = FRAMES[frame]
-                val cell = minOf(size.width / COLS, size.height / ROWS)
-                val left = (size.width - cell * COLS) / 2f
-                val top = (size.height - cell * ROWS) / 2f
-                // A hairline gap between cells keeps the pixel grid readable.
-                val gap = cell * 0.12f
-                for (y in 0 until ROWS) {
-                    val line = cells[y]
-                    for (x in 0 until COLS) {
-                        val alpha = when (line[x]) {
-                            '#' -> 1f
-                            'o' -> HAIR_ALPHA
-                            else -> continue
-                        }
-                        drawRect(
-                            color = DisplayDance.copy(alpha = alpha),
-                            topLeft = Offset(left + x * cell + gap / 2, top + y * cell + gap / 2),
-                            size = Size(cell - gap, cell - gap),
-                        )
-                    }
-                }
+                val side = sheet.height
+                // Whole-pixel cells: every sprite pixel is the same size on screen.
+                val cell = minOf(size.width / side, size.height / side).toInt().coerceAtLeast(1)
+                val shown = cell * side
+                val corner = IntOffset(
+                    ((size.width - shown) / 2f).toInt(),
+                    ((size.height - shown) / 2f).toInt(),
+                )
+                drawImage(
+                    image = sheet,
+                    srcOffset = IntOffset(frame * side, 0),
+                    srcSize = IntSize(side, side),
+                    dstOffset = corner,
+                    dstSize = IntSize(shown, shown),
+                    colorFilter = ColorFilter.tint(DisplayDance),
+                    filterQuality = FilterQuality.None,
+                )
             },
     ) {}
 }

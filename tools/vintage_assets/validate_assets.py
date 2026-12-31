@@ -22,17 +22,25 @@ import zlib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-DRAWABLE_DIR = REPO / "app/src/main/res/drawable"
+# Density-independent folders the Compose UI ships art in. Pixel art that
+# must decode 1:1 (the Miku sprite sheet) lives in drawable-nodpi.
+DRAWABLE_DIRS = [
+    REPO / "app/src/main/res/drawable",
+    REPO / "app/src/main/res/drawable-nodpi",
+]
 KOTLIN_DIR = REPO / "app/src/main/java"
 
-# Files the Compose UI loads via painterResource — one generated set per
-# theme, kept in sync with Theme.kt and build_hichord_joystick.py.
-# Dimensions come from the generator's IHDR.
+# Files the Compose UI loads via painterResource / imageResource — one
+# generated joystick set per theme, kept in sync with Theme.kt and
+# build_hichord_joystick.py. Dimensions come from the generators' IHDR.
 THEMES = ("gruvbox", "miku")
 EXPECTED_PNGS = {
     **{f"joystick_ring_{theme}.png": (240, 240) for theme in THEMES},
     **{f"joystick_cap_rest_{theme}.png": (96, 96) for theme in THEMES},
     **{f"joystick_cap_pressed_{theme}.png": (96, 96) for theme in THEMES},
+    # Theme-independent: eight 40×40 frames as a three-level white alpha mask
+    # (build_miku_dance.py), tinted at runtime by MikuDisplay.
+    "miku_dance.png": (320, 40),
 }
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -83,9 +91,9 @@ def parse_png(path: Path) -> tuple[int, int, list[str]]:
 
 def check_drawables() -> list[str]:
     errors: list[str] = []
-    if not DRAWABLE_DIR.is_dir():
-        return [f"missing drawable dir: {DRAWABLE_DIR}"]
-    files = sorted(p for p in DRAWABLE_DIR.iterdir() if p.is_file())
+    if not any(d.is_dir() for d in DRAWABLE_DIRS):
+        return [f"missing drawable dirs: {[str(d) for d in DRAWABLE_DIRS]}"]
+    files = sorted(p for d in DRAWABLE_DIRS if d.is_dir() for p in d.iterdir() if p.is_file())
     names = {p.name for p in files}
 
     for name in EXPECTED_PNGS:
@@ -144,7 +152,7 @@ def main() -> int:
         return 1
     print(
         f"vintage asset validation OK: {len(EXPECTED_PNGS)} PNGs in "
-        f"{DRAWABLE_DIR.relative_to(REPO)}, all referenced from Kotlin"
+        f"{', '.join(d.name for d in DRAWABLE_DIRS)}, all referenced from Kotlin"
     )
     return 0
 

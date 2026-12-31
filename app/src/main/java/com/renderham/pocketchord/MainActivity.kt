@@ -71,6 +71,7 @@ import com.renderham.pocketchord.audio.TapTempo
 import com.renderham.pocketchord.ui.PadsRow
 import com.renderham.pocketchord.ui.LoopChip
 import com.renderham.pocketchord.ui.LooperStatus
+import com.renderham.pocketchord.ui.MixerRow
 import com.renderham.pocketchord.ui.StopChip
 import com.renderham.pocketchord.ui.OledDisplay
 import com.renderham.pocketchord.ui.FnKeyRow
@@ -837,18 +838,13 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                 loopStatus = loopStatus,
                 mixerOpen = mixerOpen,
                 menu = menu,
-                mixerSel = mixerSel,
-                metroOn = metroOn,
                 mode = mode,
-                filesDir = activity.filesDir,
                 stateLabel = { loopStateLabel(it) },
-                onToggleMetro = {
-                    metroOn = !metroOn
-                    persist()
-                },
-                onHaptic = { haptic() },
             )
             // —— Scale chip (tap cycles all 12) + V.LEAD + Glide + VOC + OSC ——
+            // While the mixer is open, its cells (T1–T6, MET) take the place of
+            // the mode chips in this same 30 dp row — the row grows no taller, so
+            // the pads and joystick above never shrink. LOOP and STOP stay put.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -857,38 +853,53 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                ChipRow(
-                    scale = scale,
-                    voiceLead = voiceLead,
-                    glide = settings.glide,
-                    vocoderOn = vocoderOn,
-                    oscView = oscView,
-                    onScaleTap = {
-                        haptic()
-                        stopAllAudio()
-                        scale = Scale.entries[(scale.ordinal + 1) % Scale.entries.size]
-                        persist()
-                    },
-                    onVoiceLeadTap = {
-                        haptic()
-                        voiceLead = !voiceLead
-                        persist()
-                    },
-                    onGlideTap = {
-                        haptic()
-                        val entries = GlideLevel.entries
-                        settings = settings.copy(
-                            glide = entries[(settings.glide.ordinal + 1) % entries.size],
-                        )
-                        settings.save(prefs)
-                    },
-                    onVocTap = { toggleVocoder() },
-                    onOscTap = {
-                        haptic()
-                        oscView = !oscView
-                        persist()
-                    },
-                )
+                if (mixerOpen && menu == Menu.NONE) {
+                    MixerRow(
+                        tick = { loopTick },
+                        looper = engine.looper,
+                        mixerSel = mixerSel,
+                        metroOn = metroOn,
+                        filesDir = activity.filesDir,
+                        onToggleMetro = {
+                            metroOn = !metroOn
+                            persist()
+                        },
+                        onHaptic = { haptic() },
+                    )
+                } else {
+                    ChipRow(
+                        scale = scale,
+                        voiceLead = voiceLead,
+                        glide = settings.glide,
+                        vocoderOn = vocoderOn,
+                        oscView = oscView,
+                        onScaleTap = {
+                            haptic()
+                            stopAllAudio()
+                            scale = Scale.entries[(scale.ordinal + 1) % Scale.entries.size]
+                            persist()
+                        },
+                        onVoiceLeadTap = {
+                            haptic()
+                            voiceLead = !voiceLead
+                            persist()
+                        },
+                        onGlideTap = {
+                            haptic()
+                            val entries = GlideLevel.entries
+                            settings = settings.copy(
+                                glide = entries[(settings.glide.ordinal + 1) % entries.size],
+                            )
+                            settings.save(prefs)
+                        },
+                        onVocTap = { toggleVocoder() },
+                        onOscTap = {
+                            haptic()
+                            oscView = !oscView
+                            persist()
+                        },
+                    )
+                }
                 // Looper transport (blueprint §6A): own scope via LoopChip().
                 LoopChip(
                     tick = { loopTick },

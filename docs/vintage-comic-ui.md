@@ -146,6 +146,16 @@ navigation:
   (the pad shows only the chord name), and the `pad badge tints` palette row
   goes with them.
 
+### Round 3 (2026-12-31)
+
+- **Mixer no longer shrinks the pads or joystick** — opening the mixer (hold
+  LOOP) used to add a ~48 dp cell strip under the pads; the fixed-height
+  screen took that height from the area above, so the pads scaled down and
+  the joystick was squeezed. The T1–T6 / MET cells now take the place of the
+  mode chips in the bottom chip row (compact 44 dp pills in the same 30 dp
+  row; LOOP and STOP stay put, so holding LOOP still closes it), and the
+  status line above carries the mixer's hints.
+
 ## Verify
 
 Local (no Android SDK required):

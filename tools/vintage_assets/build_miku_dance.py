@@ -3,16 +3,16 @@
 
 Turns the AI-generated source (source/miku-sheet.jpg: 4×2 frames of cyan
 line art on black, several near-identical shades) into one theme-independent
-asset: app/src/main/res/drawable-nodpi/miku_dance.png, eight 40×40 frames in
-a row, exactly three levels per pixel — off (alpha 0), dim (alpha 140) and
+asset: app/src/main/res/drawable-nodpi/miku_dance.png, eight 64×64 frames in
+a row, exactly three levels per pixel — off (alpha 0), dim (alpha 190) and
 bright (alpha 255) — with white RGB. The app tints it at runtime
 (MikuDisplay), so the same sheet lights amber on GRUVBOX and cyan on MIKU.
 
 Per frame: cut the 352 px cell, centre the square window on the figure's own
 bounding box (the AI drifted a few pixels between frames), take the window
-that spans the figures' vertical extent, threshold the line art, thicken it
-by one pixel so thin outlines survive downsampling, then sample 40×40 cells
-of coverage: ≥ 45 % bright, ≥ 15 % dim.
+that spans the figures' vertical extent, threshold the line art and sample
+64×64 cells of coverage — bright where the untouched art covers ≥ 45 % of a
+cell, at least dim where the art thickened by one pixel covers ≥ 20 %.
 
     python3 tools/vintage_assets/build_miku_dance.py
 """
@@ -24,11 +24,12 @@ SOURCE = Path(__file__).resolve().parent / "source" / "miku-sheet.jpg"
 TARGET = REPO / "app/src/main/res/drawable-nodpi/miku_dance.png"
 
 COLS, ROWS = 4, 2            # frame grid in the source sheet
-FRAME = 40                   # cells per frame side (the sheet is 8·FRAME wide)
+FRAME = 64                   # cells per frame side (the sheet is 8·FRAME wide)
 TOP, BOTTOM = 40, 334        # vertical window: the figures span rows 52–322
 LINE_THRESHOLD = 70          # luminance above this is line art
-BRIGHT, DIM = 0.45, 0.15     # cell coverage thresholds
-DIM_ALPHA = 140
+BRIGHT = 0.45                # cell coverage of the untouched art → bright
+DIM = 0.20                   # cell coverage of the thickened art → at least dim
+DIM_ALPHA = 190
 SUPERSAMPLE = 8              # coverage samples per cell side before thresholding
 
 
@@ -45,28 +46,45 @@ def figure_boxes(sheet: Image.Image):
 
 
 def frame_grid(sheet: Image.Image, cell_x0: int, centre: int):
-    """One FRAME×FRAME grid of 0/1/2 for the frame in [cell_x0], centred on [centre]."""
+    """One FRAME×FRAME grid of 0/1/2 for the frame in [cell_x0], centred on [centre].
+
+    Two passes over the same line art: a cell is bright where the untouched
+    art covers it (solid hair and skin), and at least dim where the art
+    thickened by one pixel covers it — that reconnects outlines thinner than
+    a cell without smearing the facial features.
+    """
     side = BOTTOM - TOP
     left = cell_x0 + centre - side // 2
-    mask = sheet.crop((left, TOP, left + side, BOTTOM)).point(
+    art = sheet.crop((left, TOP, left + side, BOTTOM)).point(
         lambda v: 255 if v > LINE_THRESHOLD else 0
-    ).filter(ImageFilter.MaxFilter(3))  # thicken the line art by one pixel
-    small = mask.resize((FRAME * SUPERSAMPLE, FRAME * SUPERSAMPLE), Image.Resampling.BOX)
-    px = small.load()
-    grid = []
-    for gy in range(FRAME):
-        row = []
-        for gx in range(FRAME):
-            lit = sum(
-                1
-                for y in range(SUPERSAMPLE)
-                for x in range(SUPERSAMPLE)
-                if px[gx * SUPERSAMPLE + x, gy * SUPERSAMPLE + y] > 100
-            )
-            coverage = lit / (SUPERSAMPLE * SUPERSAMPLE)
-            row.append(2 if coverage >= BRIGHT else 1 if coverage >= DIM else 0)
-        grid.append(row)
-    return grid
+    )
+    thickened = art.filter(ImageFilter.MaxFilter(3))
+
+    def coverage(mask: Image.Image):
+        small = mask.resize((FRAME * SUPERSAMPLE, FRAME * SUPERSAMPLE), Image.Resampling.BOX)
+        px = small.load()
+        return [
+            [
+                sum(
+                    1
+                    for y in range(SUPERSAMPLE)
+                    for x in range(SUPERSAMPLE)
+                    if px[gx * SUPERSAMPLE + x, gy * SUPERSAMPLE + y] > 100
+                )
+                / (SUPERSAMPLE * SUPERSAMPLE)
+                for gx in range(FRAME)
+            ]
+            for gy in range(FRAME)
+        ]
+
+    base, grown = coverage(art), coverage(thickened)
+    return [
+        [
+            2 if base[gy][gx] >= BRIGHT else 1 if grown[gy][gx] >= DIM else 0
+            for gx in range(FRAME)
+        ]
+        for gy in range(FRAME)
+    ]
 
 
 def main() -> None:

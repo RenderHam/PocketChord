@@ -29,7 +29,7 @@ import com.renderham.pocketchord.Ink
 import com.renderham.pocketchord.R
 import kotlinx.coroutines.delay
 
-/** Poses laid out left to right in the sprite sheet (each is 40×40 px). */
+/** Poses laid out left to right in the sprite sheet (each is 64×64 px). */
 private const val FRAMES = 8
 private const val FRAME_MS = 150L
 
@@ -53,7 +53,7 @@ fun MikuDisplay(modifier: Modifier = Modifier) {
         }
     }
     // Loaded once through the platform resource APIs; drawable-nodpi keeps
-    // the decode 1:1, so the sheet is exactly 8×40 by 40 pixels.
+    // the decode 1:1, so the sheet is exactly 8×64 by 64 pixels.
     val context = LocalContext.current
     val sheet = remember(context) {
         (ResourcesCompat.getDrawable(context.resources, R.drawable.miku_dance, null) as BitmapDrawable)

@@ -85,12 +85,14 @@ committing `*.9.png` or `btn_mode_*.xml` would ship dead resources.
   cream-pressed, so every theme commits its own set), loaded with
   `ContentScale.Fit` so it can never distort.
 - `app/src/main/res/drawable-nodpi/miku_dance.png` — the dancing Miku for the
-  second OLED: eight 40×40 frames in one sheet, every pixel exactly off, dim
+  second OLED: eight 64×64 frames in one sheet, every pixel exactly off, dim
   or bright (white + alpha). `tools/vintage_assets/build_miku_dance.py` builds
   it from the AI-generated `source/miku-sheet.jpg` (it centres each frame,
-  thresholds and thickens the line art, then samples 40×40 cells of
-  coverage). `nodpi` keeps the decode 1:1 and `MikuDisplay` tints the sheet
-  in the theme's `DisplayDance` color, so one asset serves every theme.
+  thresholds the line art and samples 64×64 cells of coverage: bright where
+  the untouched art covers a cell, at least dim where the art thickened by
+  one pixel covers it, which reconnects outlines thinner than a cell).
+  `nodpi` keeps the decode 1:1 and `MikuDisplay` tints the sheet in the
+  theme's `DisplayDance` color, so one asset serves every theme.
 - Everything else — pads, FnKeys, chips, LCD, shell — is Compose-native:
   palette tokens, `border()` and `HardShadow`. Resolution-independent, and no
   per-device stretching (the HTML reference uses `object-fit: fill`, which

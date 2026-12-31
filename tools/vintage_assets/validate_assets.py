@@ -38,9 +38,9 @@ EXPECTED_PNGS = {
     **{f"joystick_ring_{theme}.png": (240, 240) for theme in THEMES},
     **{f"joystick_cap_rest_{theme}.png": (96, 96) for theme in THEMES},
     **{f"joystick_cap_pressed_{theme}.png": (96, 96) for theme in THEMES},
-    # Theme-independent: eight 40×40 frames as a three-level white alpha mask
+    # Theme-independent: eight 64×64 frames as a three-level white alpha mask
     # (build_miku_dance.py), tinted at runtime by MikuDisplay.
-    "miku_dance.png": (320, 40),
+    "miku_dance.png": (512, 64),
 }
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"

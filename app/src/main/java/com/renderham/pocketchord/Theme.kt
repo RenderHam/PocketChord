@@ -19,6 +19,8 @@ data class VintagePalette(
     val displayBg: Color,
     val displayFg: Color,
     val displayRing: Color,
+    /** Lit pixels of the dancing-Miku OLED — bright amber on GRUVBOX, bright cyan on MIKU. */
+    val displayDance: Color,
     val greyBtn: Color,
     val greyBtnPressed: Color,
     val yellowBtn: Color,
@@ -63,6 +65,7 @@ enum class ThemeId(val label: String, val palette: VintagePalette, val art: Joys
             displayBg = Color(0xFF3C3836),       // dark1
             displayFg = Color(0xFFD79921),      // neutral yellow — amber LCD
             displayRing = Color(0xFF665C54),    // dark3
+            displayDance = Color(0xFFFABD2F),    // bright yellow — amber dance pixels
             greyBtn = Color(0xFF83A598),         // bright blue (slate aqua)
             greyBtnPressed = Color(0xFF458588), // neutral blue
             yellowBtn = Color(0xFFD79921),      // neutral yellow
@@ -99,6 +102,7 @@ enum class ThemeId(val label: String, val palette: VintagePalette, val art: Joys
             displayBg = Color(0xFF0B1D1D),
             displayFg = Color(0xFF95ECDB),
             displayRing = Color(0xFF063A36),
+            displayDance = Color(0xFF7DF9F4),   // bright cyan
             greyBtn = Color(0xFFC8D1D8),
             greyBtnPressed = Color(0xFFA9B8C2),
             yellowBtn = Color(0xFF122E2B),

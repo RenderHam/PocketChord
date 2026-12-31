@@ -68,6 +68,8 @@ internal val DisplayBg: Color get() = AppTheme.current.palette.displayBg
 internal val DisplayFg: Color get() = AppTheme.current.palette.displayFg
 /** LCD bezel inset ring. */
 internal val DisplayRing: Color get() = AppTheme.current.palette.displayRing
+/** Dancing-Miku OLED pixels (bright amber / bright cyan). */
+internal val DisplayDance: Color get() = AppTheme.current.palette.displayDance
 /** Key button — slate mode fill (rest / pressed). */
 internal val GreyBtn: Color get() = AppTheme.current.palette.greyBtn
 internal val GreyBtnPressed: Color get() = AppTheme.current.palette.greyBtnPressed

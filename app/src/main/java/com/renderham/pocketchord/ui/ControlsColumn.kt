@@ -36,8 +36,9 @@ import com.renderham.pocketchord.Joystick
 import com.renderham.pocketchord.JoyDir
 
 /**
- * Left controls column (S7j): volume slider + tap tempo over the drag
- * joystick — hardware photo layout (volume + tap top, knob bottom).
+ * Left controls column (S7j): volume slider + tap tempo over a row of the
+ * drag joystick (left) and the dancing-Miku OLED (filling the rest of the
+ * row) — hardware photo layout (volume + tap top, knob bottom-left).
  * Pure presentation: values in, gestures out via callbacks; all state
  * writes (volume/persist/arp-order) stay screen-side.
  */
@@ -121,11 +122,23 @@ fun ControlsColumn(
             }
         }
         Spacer(modifier = Modifier.height(6.dp))
-        // —— Real drag joystick ——
-        Joystick(
-            onDir = onDir,
-            highlight = joyHighlight,
-            onKnobHold = onKnobHold,
-        )
+        // —— Joystick on the left, the dancing-Miku OLED filling the rest ——
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            // Real drag joystick
+            Joystick(
+                onDir = onDir,
+                highlight = joyHighlight,
+                onKnobHold = onKnobHold,
+            )
+            MikuDisplay(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(136.dp),
+            )
+        }
     }
 }

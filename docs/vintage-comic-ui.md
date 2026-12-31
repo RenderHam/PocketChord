@@ -31,6 +31,7 @@ The default `GRUVBOX` theme. Swatch names are from
 | `Cream` / `CreamPressed` | light0 (bg0) / light2 (bg2) | `#FBF1C7` / `#D5C4A1` | pad & chip faces (rest / pressed) |
 | `Ink` | dark0 | `#282828` | outlines, hard shadows, glyphs on cream |
 | `DisplayBg` / `DisplayFg` / `DisplayRing` | dark1 / neutral yellow / dark3 | `#3C3836` / `#D79921` / `#665C54` | LCD glass / amber glyphs / inset ring |
+| `DisplayDance` | bright yellow | `#FABD2F` | dancing-Miku OLED pixels |
 | `GreyBtn` (+ pressed) | bright blue / neutral blue | `#83A598` / `#458588` | Key button (slate mode fill) |
 | `YellowBtn` (+ pressed) | neutral yellow / faded yellow | `#D79921` / `#B57614` | Sound button |
 | `RedBtn` (+ pressed) | neutral red / faded red | `#CC241D` / `#9D0006` | Mode button, danger, stick highlight |
@@ -54,6 +55,20 @@ nav-strip tint follows the active theme.
 |---|---|
 | `GRUVBOX` (default) | gruvbox light — parchment keys, dark ink, amber LCD |
 | `MIKU` | Hatsune Miku (after the reference mock) — teal shell, light-mint keys, black-teal ink, pale Key, black Sound with mint text, pink Mode / STOP / corner sketches / volume track, dark chips with mint text whose active one turns mint, black LCD with mint glyphs. System-bar icons stay dark on the teal shell. |
+
+## Displays
+
+Two OLEDs share one construction — ink bezel, `DisplayRing` inset, `DisplayBg`
+glass — and differ only in what lights up:
+
+- **Status OLED** (`OledDisplay`, top bar): key, chord and scope text in
+  `DisplayFg`.
+- **Dancing Miku OLED** (`MikuDisplay`, beside the joystick): a 20×21 pixel
+  figure looping A–B–A–C — arms alternate up, the twin-tails swing, one-pixel
+  hop — in `DisplayDance` (bright amber on GRUVBOX, bright cyan on MIKU). Hair
+  is the same color at 55 %, so lit arms and legs stay readable over the
+  twin-tails. The frame counter is read in the draw phase only: the dance
+  redraws without recomposing anything.
 
 ## Assets — why only three PNGs per theme
 

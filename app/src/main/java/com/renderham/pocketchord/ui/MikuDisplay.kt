@@ -1,5 +1,6 @@
 package com.renderham.pocketchord.ui
 
+import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -15,11 +16,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.imageResource
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.core.content.res.ResourcesCompat
 import com.renderham.pocketchord.DisplayBg
 import com.renderham.pocketchord.DisplayDance
 import com.renderham.pocketchord.DisplayRing
@@ -50,7 +52,13 @@ fun MikuDisplay(modifier: Modifier = Modifier) {
             frame = (frame + 1) % FRAMES
         }
     }
-    val sheet = ImageBitmap.imageResource(R.drawable.miku_dance)
+    // Loaded once through the platform resource APIs; drawable-nodpi keeps
+    // the decode 1:1, so the sheet is exactly 8×40 by 40 pixels.
+    val context = LocalContext.current
+    val sheet = remember(context) {
+        (ResourcesCompat.getDrawable(context.resources, R.drawable.miku_dance, null) as BitmapDrawable)
+            .bitmap.asImageBitmap()
+    }
     Box(
         modifier = modifier
             // Ink bezel → gap → faded glass → inset ring, as in OledDisplay.

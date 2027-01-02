@@ -4,8 +4,10 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 class OscillatorTest {
     @Test
@@ -476,5 +478,67 @@ class SynthCoreTest {
         val soft = rmsWith(0.3f)
         assertTrue("full=$full", full > 0.01f)
         assertTrue("soft=$soft full=$full", soft < full * 0.5f)
+    }
+
+    @Test
+    fun fmPresets_renderBoundedAndDeterministic() {
+        fun render(name: String): FloatArray {
+            val synth = SynthCore(sampleRate = 44_100, maxVoices = 2)
+            synth.preset = Preset.FACTORY.first { it.name == name }
+            synth.noteOn(330f)
+            val buf = FloatArray(4096)
+            synth.render(buf)
+            return buf
+        }
+        for (name in listOf("WURLI", "PIANO")) {
+            val a = render(name)
+            val b = render(name)
+            assertArrayEquals(name, a, b, 0f)
+            assertTrue(name, a.all { it in -1f..1f })
+            assertTrue(name, a.maxOf { abs(it) } > 0.01f)
+        }
+    }
+
+    @Test
+    fun fmPresets_releaseToSilence() {
+        for (name in listOf("WURLI", "PIANO")) {
+            val synth = SynthCore(sampleRate = 1000, maxVoices = 2)
+            synth.preset = Preset.FACTORY.first { it.name == name }
+            synth.noteOn(220f)
+            val held = FloatArray(200)
+            synth.render(held)
+            assertTrue(name, held.any { abs(it) > 0.01f })
+            synth.noteOff(220f)
+            val tail = FloatArray(2000)
+            synth.render(tail)
+            assertEquals(name, 0, synth.activeVoices())
+            assertTrue(name, tail.copyOfRange(1000, 2000).all { abs(it) < 1e-3f })
+        }
+    }
+
+    @Test
+    fun hybridSamplerLayer_staysInRangeAndBlendsWithVoices() {
+        fun render(withSampler: Boolean): FloatArray {
+            val sampler = Sampler(44_100)
+            sampler.load(
+                FloatArray(44_100) { i -> sin(2.0 * PI * 440.0 * i / 44_100).toFloat() },
+                440f,
+            )
+            sampler.noteOn(440f)
+            val synth = SynthCore(
+                sampleRate = 44_100,
+                maxVoices = 4,
+                sampler = if (withSampler) sampler else null,
+            )
+            synth.noteOn(220f)
+            val buf = FloatArray(4096)
+            synth.render(buf)
+            return buf
+        }
+        val synthOnly = render(withSampler = false)
+        val hybrid = render(withSampler = true)
+        assertTrue(hybrid.all { it in -1f..1f && !it.isNaN() })
+        assertTrue(hybrid.maxOf { abs(it) } > 0.05f)
+        assertTrue(hybrid.contentEquals(synthOnly).not())
     }
 }

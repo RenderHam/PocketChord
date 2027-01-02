@@ -7,11 +7,13 @@ import kotlin.math.tanh
 
 /**
  * Pure synth core: up to [maxVoices] dual-osc voices with ADSR + pitch LFO.
+ * An optional [sampler] is layered underneath the voices (see [renderCore]).
  * Renders into float buffers — no Android dependencies (unit-testable).
  */
 class SynthCore(
     val sampleRate: Int = 44_100,
     val maxVoices: Int = 8,
+    var sampler: Sampler? = null,
 ) {
     private class Voice(
         val osc1: Oscillator,
@@ -89,6 +91,14 @@ class SynthCore(
         v.osc2.waveform = preset.waveform
         v.osc1R.waveform = preset.waveform
         v.osc2R.waveform = preset.waveform
+        v.osc1.fmRatio = preset.fmRatio
+        v.osc2.fmRatio = preset.fmRatio
+        v.osc1R.fmRatio = preset.fmRatio
+        v.osc2R.fmRatio = preset.fmRatio
+        v.osc1.fmIndex = preset.fmIndex
+        v.osc2.fmIndex = preset.fmIndex
+        v.osc1R.fmIndex = preset.fmIndex
+        v.osc2R.fmIndex = preset.fmIndex
         val e = envelopeOverride
         if (e != null) {
             v.env.attack = e.attack
@@ -178,9 +188,18 @@ class SynthCore(
     /** Stereo pair: identical voice mix, right channel detuned (STEREO_DETUNE). */
     fun renderStereo(outL: FloatArray, outR: FloatArray) = renderCore(outL, outR)
 
+    /**
+     * Blend rule: a loaded [sampler] is rendered once per block and summed under
+     * the synth voices at [HYBRID_LAYER_GAIN] (mono layer on both stereo
+     * channels), before the shared tanh soft-clip and master slew. With no
+     * synth voices the layer plays alone; final output stays in -1..1.
+     */
     private fun renderCore(outL: FloatArray, outR: FloatArray?) {
         outL.fill(0f)
         outR?.fill(0f)
+        val hybrid = if (sampler?.loaded == true) sampler else null
+        if (hybrid != null) hybrid.render(outL)
+        val layerGain = if (hybrid != null) HYBRID_LAYER_GAIN else 0f
         val mix = preset.osc2Mix.coerceIn(0f, 1f)
         val depthCents = preset.lfoDepthCents
         val lfoHz = preset.lfoRateHz
@@ -206,8 +225,9 @@ class SynthCore(
         if (lfoPhase >= 1f) lfoPhase %= 1f
 
         for (i in outL.indices) {
-            var sample = 0f
-            var sampleR = 0f
+            val layer = outL[i] * layerGain
+            var sample = layer
+            var sampleR = layer
             for (v in voices) {
                 if (!v.active) continue
                 if (v.env.isIdle()) {
@@ -263,5 +283,8 @@ class SynthCore(
     companion object {
         /** Stereo spread: right oscillators ride this much sharp of center (~5 cents). */
         const val STEREO_DETUNE = 0.003f
+
+        /** Sampler layer gain when blended under synth voices (see [renderCore]). */
+        const val HYBRID_LAYER_GAIN = 0.5f
     }
 }

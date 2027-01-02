@@ -1,5 +1,6 @@
 package com.renderham.pocketchord.audio
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -67,6 +68,21 @@ class WaveformTest {
     fun factoryPresets_distinctNames() {
         assertTrue(Preset.FACTORY.size >= 6)
         assertEquals(Preset.FACTORY.size, Preset.FACTORY.map { it.name }.toSet().size)
+    }
+
+    @Test
+    fun fm_oscillatorBoundedAndDeterministic() {
+        fun render(): FloatArray {
+            val osc = Oscillator(44_100)
+            osc.frequency = 330f
+            osc.fmRatio = 2f
+            osc.fmIndex = 0.9f
+            return FloatArray(4096) { osc.next() }
+        }
+        val a = render()
+        val b = render()
+        assertTrue(a.all { it in -1f..1f })
+        assertArrayEquals(a, b, 0f)
     }
 
     @Test

@@ -517,6 +517,22 @@ class SynthCoreTest {
     }
 
     @Test
+    fun momentaryPitchOffsetClampsAndRendersCleanly() {
+        val synth = SynthCore(sampleRate = 44_100, maxVoices = 2)
+        synth.pitchOffsetSemitones = 999f
+        assertEquals(SynthCore.MAX_PITCH_OFFSET_SEMITONES, synth.pitchOffsetSemitones, 0f)
+        synth.noteOn(220f)
+        val buf = FloatArray(4410)
+        synth.render(buf)
+        assertTrue(buf.all { it in -1f..1f && !it.isNaN() })
+        assertTrue(buf.maxOf { abs(it) } > 0.05f)
+        synth.pitchOffsetSemitones = -999f
+        assertEquals(-SynthCore.MAX_PITCH_OFFSET_SEMITONES, synth.pitchOffsetSemitones, 0f)
+        synth.pitchOffsetSemitones = 0f
+        assertEquals(0f, synth.pitchOffsetSemitones, 0f)
+    }
+
+    @Test
     fun hybridSamplerLayer_staysInRangeAndBlendsWithVoices() {
         fun render(withSampler: Boolean): FloatArray {
             val sampler = Sampler(44_100)

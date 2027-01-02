@@ -82,4 +82,5 @@ internal sealed interface EngineCommand {
     data object SampleAllOff : EngineCommand
     data object VocoderReset : EngineCommand
     data class DrumHit(val voice: DrumVoice, val kit: DrumKit, val velocity: Float) : EngineCommand
+    data class SetMomentaryFx(val degree: Int, val held: Boolean) : EngineCommand
 }

@@ -179,4 +179,79 @@ class FxTest {
         assertTrue(soft >= clean)
         assertTrue(soft <= 1f)
     }
+
+    @Test
+    fun momentaryEnvelopesRampAndReturnExactlyDry() {
+        val m = MomentaryFx()
+        val dt = 0.01f
+
+        m.setHeld(2, true)
+        repeat(5) { m.advance(dt) }
+        assertTrue("lpf should ramp while held", m.lpf > 0f)
+        m.setHeld(2, false)
+        repeat(10) { m.advance(dt) }
+        assertEquals(0f, m.lpf, 0f)
+
+        m.setHeld(4, true)
+        var prev = 0f
+        repeat(10) {
+            m.advance(dt)
+            assertTrue("pitch should ramp upward", m.pitch >= prev)
+            prev = m.pitch
+        }
+        assertTrue(m.pitch > 0f)
+        assertTrue(m.pitchSemitones > 0f)
+        m.setHeld(4, false)
+        repeat(10) { m.advance(dt) }
+        assertEquals(0f, m.pitch, 0f)
+        assertEquals(0f, m.pitchSemitones, 0f)
+
+        m.setHeld(6, true)
+        repeat(3) { m.advance(dt) }
+        assertTrue("delay should boost while held", m.delay > 0f)
+        m.setHeld(6, false)
+        repeat(10) { m.advance(dt) }
+        assertEquals(0f, m.delay, 0f)
+        assertEquals(0f, m.total, 0f)
+    }
+
+    @Test
+    fun momentaryHeldPadsSumIsCapped() {
+        val m = MomentaryFx()
+        m.setHeld(2, true)
+        m.setHeld(4, true)
+        m.setHeld(6, true)
+        var maxTotal = 0f
+        repeat(20) {
+            m.advance(0.01f)
+            assertTrue(m.total <= MomentaryFx.MAX_SUM + 1e-4f)
+            assertTrue(m.lpf <= 1f && m.pitch <= 1f && m.delay <= 1f)
+            maxTotal = maxOf(maxTotal, m.total)
+        }
+        assertTrue("sum should reach the cap without exceeding it, max=$maxTotal", maxTotal > MomentaryFx.MAX_SUM - 0.01f)
+    }
+
+    @Test
+    fun momentaryPitchOffsetStaysBounded() {
+        val m = MomentaryFx()
+        m.setHeld(4, true)
+        repeat(200) { m.advance(0.01f) }
+        assertTrue(m.pitchSemitones > 0f)
+        assertTrue(abs(m.pitchSemitones) <= MomentaryFx.MAX_PITCH_SEMITONES + 1e-4f)
+    }
+
+    @Test
+    fun momentaryFxLayersOverOffTypeAndClearsOnRelease() {
+        val fx = FxProcessor(44_100)
+        fx.type = FxType.OFF
+        fx.lpf.momentary = 1f
+        val dark = FloatArray(256) { if (it % 2 == 0) 1f else -1f }
+        fx.process(dark)
+        assertTrue(dark.last() < 0.5f)
+        fx.lpf.momentary = 0f
+        val dry = FloatArray(16) { 0.25f }
+        val expected = dry.copyOf()
+        fx.process(dry)
+        assertTrue(dry.contentEquals(expected))
+    }
 }

@@ -55,6 +55,8 @@ class VoicingController(
 
     /** Release half of stop-all-audio: note-off held/drone, clear state. */
     fun releaseHeldNotes() {
+        heldDegrees.value.filter { it == 2 || it == 4 || it == 6 }
+            .forEach { engine.setMomentaryFx(it, false) }
         heldFreqs.value.forEach { engine.noteOff(it) }
         droneFreqs.value.forEach { engine.noteOff(it) }
         heldFreqs.value = FloatArray(0)
@@ -203,6 +205,7 @@ class VoicingController(
             return
         }
         if (degree in heldDegrees.value) return
+        if (degree == 2 || degree == 4 || degree == 6) engine.setMomentaryFx(degree, true)
         haptic()
         if (menuOpen()) closeMenu()
         val firstPad = heldDegrees.value.isEmpty()
@@ -221,6 +224,7 @@ class VoicingController(
             return
         }
         if (degree !in heldDegrees.value) return
+        if (degree == 2 || degree == 4 || degree == 6) engine.setMomentaryFx(degree, false)
         heldDegrees.value = heldDegrees.value - degree
         if (vm.mode.value == PlayMode.DRONE) {
             // keep latched sound; only rebuild if other pads still held

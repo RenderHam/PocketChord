@@ -14,7 +14,7 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Smart voice leading (`V.LEAD`)~~ done (Phase 8)
 - ~~Chord Lock (inversion pin)~~ removed earlier (user request); joystick quality stays until stick moves again
 - ~~Voicing banks~~ removed (real HiChord has no joystick remap)
-- Key menu: real octave shift done; effects-on-yellow still open
+- Key menu: real octave shift done; ~~effects-on-yellow~~ done (Phase 43: holding yellow pads 2/4/6 layers LPF sweep / pitch riser / delay throw while the chord plays; release returns to dry)
 
 ## Modes (hardware Mode menu — Play · Strum · Lead · Arp · Drone · Repeat · Seq · Drums · Loops · MIC done)
 - ~~Strum~~ done (Phase 7: mode, 45ms ascending)

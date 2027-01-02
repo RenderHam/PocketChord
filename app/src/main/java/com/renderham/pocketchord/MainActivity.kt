@@ -807,6 +807,13 @@ fun HiChordScreen(engine: AudioEngine, prefs: android.content.SharedPreferences,
                 onVolumeFinished = { persist() },
                 onTapTempo = { onTapTempo() },
                 onDir = { joyCtl.onJoy(it) },
+                onKnobDrag = if (menu == Menu.NONE && heldDegrees.isEmpty() && vm.fxType.value == FxType.LPF) {
+                    // Phase 44: LPF on + idle knob = live cutoff sweep (hardware
+                    // wheel-cutoff shortcut). Menu/chord state recomposes this gate.
+                    { joyCtl.onKnobDrag(it) }
+                } else {
+                    null
+                },
                 onKnobHold = {
                     if (menu == Menu.NONE && mode == PlayMode.ARP) {
                         haptic()

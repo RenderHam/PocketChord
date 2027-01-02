@@ -14,7 +14,8 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~Smart voice leading (`V.LEAD`)~~ done (Phase 8)
 - ~~Chord Lock (inversion pin)~~ removed earlier (user request); joystick quality stays until stick moves again
 - ~~Voicing banks~~ removed (real HiChord has no joystick remap)
-- Key menu: real octave shift done; effects-on-yellow still open
+- Key menu: real octave shift done; ~~effects-on-yellow~~ done differently (Phase 44: with LPF on, dragging the idle joystick knob sweeps cutoff live — the hardware's wheel-cutoff shortcut; hold-Sound+pad quick-select parked below)
+- Sound quick-select (hold Sound + pad 1–7 = instant sound, hardware manual §04) — parked
 
 ## Modes (hardware Mode menu — Play · Strum · Lead · Arp · Drone · Repeat · Seq · Drums · Loops · MIC done)
 - ~~Strum~~ done (Phase 7: mode, 45ms ascending)

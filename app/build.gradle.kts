@@ -14,8 +14,8 @@ android {
         applicationId = "com.renderham.pocketchord"
         minSdk = 26
         targetSdk = 35
-        versionCode = 58
-        versionName = "0.6.49"
+        versionCode = 60
+        versionName = "0.6.51"
     }
 
     signingConfigs {

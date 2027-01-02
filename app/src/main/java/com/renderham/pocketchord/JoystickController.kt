@@ -10,9 +10,11 @@ import com.renderham.pocketchord.audio.DrumKit
 import com.renderham.pocketchord.audio.EnvelopePreset
 import com.renderham.pocketchord.audio.FxType
 import com.renderham.pocketchord.audio.LoopGenre
+import com.renderham.pocketchord.audio.LpfFx
 import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.theory.ArpOrder
 import com.renderham.pocketchord.theory.Quality
+import kotlin.math.roundToInt
 
 /**
  * Joystick dispatch (S7m): the stick's meaning per menu/mode — mixer
@@ -66,6 +68,9 @@ class JoystickController(
 
     private val sequencer get() = transport.sequencer
     private val soundCount get() = Preset.FACTORY.size + if (vm.hasSample.value) 1 else 0
+
+    /** Live LPF cutoff mirror (Phase 44); engine starts at LpfFx's default. */
+    private var lpfCutoff = 0.35f
 
     fun onJoy(dir: JoyDir) {
         haptic()
@@ -289,6 +294,15 @@ class JoystickController(
         }
     }
 
+    /** Live LPF sweep: raw vertical knob drag px, up (negative) = brighter. */
+    fun onKnobDrag(dy: Float) {
+        lpfCutoff = (lpfCutoff - dy / LPF_SWEEP_PX)
+            .coerceIn(LpfFx.MIN_CUTOFF, 1f)
+        engine.setLpfCutoff(lpfCutoff)
+        val status = "LPF ${(lpfCutoff * 100).roundToInt()}%"
+        if (fxStatusState.value != status) fxStatusState.value = status
+    }
+
     fun toggleMenu(m: Menu) {
         if (comboGuard.value) return
         haptic()
@@ -309,6 +323,11 @@ class JoystickController(
             val tr = engine.looper.tracks[mixerSel.intValue]
             tr.gain = (tr.gain + dir * 0.1f).coerceIn(0f, 1f)
         }
+    }
+
+    private companion object {
+        /** Vertical knob travel (px) for a full 0..1 cutoff sweep. */
+        const val LPF_SWEEP_PX = 360f
     }
 }
 

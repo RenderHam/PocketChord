@@ -268,6 +268,11 @@ class AudioEngine(
         commands.offer(EngineCommand.SetFx(type))
     }
 
+    /** Live LPF cutoff 0..1 (Phase 44: joystick knob sweep). */
+    fun setLpfCutoff(value: Float) {
+        commands.offer(EngineCommand.SetLpfCutoff(value))
+    }
+
     /** Delay time for both channels (tap tempo / BPM sync). */
     fun setDelayMs(ms: Float) {
         commands.offer(EngineCommand.SetDelayMs(ms))
@@ -390,6 +395,10 @@ class AudioEngine(
                 fx.reset()
                 fxR.type = cmd.type
                 fxR.reset()
+            }
+            is EngineCommand.SetLpfCutoff -> {
+                fx.lpf.cutoff = cmd.value
+                fxR.lpf.cutoff = cmd.value
             }
             is EngineCommand.SetDelayMs -> {
                 fx.delay.timeMs = cmd.ms

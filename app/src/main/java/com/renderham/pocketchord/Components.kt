@@ -127,7 +127,10 @@ internal fun Joystick(
     onDir: (JoyDir) -> Unit,
     highlight: JoyDir?,
     onKnobHold: () -> Unit = {},
+    /** Raw vertical knob drag (px); non-null only while the caller's sweep is active. */
+    onKnobDrag: ((Float) -> Unit)? = null,
 ) {
+    val onKnobDragState = rememberUpdatedState(onKnobDrag)
     var knobX by remember { mutableFloatStateOf(0f) }
     var knobY by remember { mutableFloatStateOf(0f) }
     // Cap press flash: set on any finger-down inside the cell, cleared when
@@ -244,6 +247,36 @@ internal fun Joystick(
                         onTap = { onDir(JoyDir.C) },
                         onLongPress = { onKnobHold() },
                     )
+                }
+                .pointerInput(Unit) {
+                    val slop = viewConfiguration.touchSlop
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var dragging = false
+                        var handled = false
+                        var lastY = down.position.y
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            if (!dragging) {
+                                val dx = change.position.x - down.position.x
+                                val dy = change.position.y - down.position.y
+                                if (sqrt(dx * dx + dy * dy) > slop) dragging = true
+                            }
+                            if (dragging) {
+                                val drag = onKnobDragState.value
+                                if (drag != null) {
+                                    drag(change.position.y - lastY)
+                                    handled = true
+                                    change.consume()
+                                } else if (handled) {
+                                    change.consume()
+                                }
+                                lastY = change.position.y
+                            }
+                        }
+                    }
                 },
             contentAlignment = Alignment.Center,
         ) {

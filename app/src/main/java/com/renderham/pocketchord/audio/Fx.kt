@@ -148,8 +148,11 @@ class ReverbFx(private val sampleRate: Int) {
 
 /** One-pole low-pass filter (softens highs — hardware LPF). */
 class LpfFx(private val sampleRate: Int = 44_100) {
-    /** 0..1 — higher = brighter (more open). */
+    /** 0..1 — higher = brighter (more open). Clamped to [MIN_CUTOFF, 1]. */
     var cutoff = 0.35f
+        set(value) {
+            field = if (value.isNaN()) MIN_CUTOFF else value.coerceIn(MIN_CUTOFF, 1f)
+        }
     /** Filter LFO (blueprint §3B): sweep rate in Hz; 0 = static cutoff. */
     var lfoRateHz = 0f
     /** Filter LFO depth 0..1 — how far the sweep opens [cutoff] toward fully open. */
@@ -165,7 +168,7 @@ class LpfFx(private val sampleRate: Int = 44_100) {
             val lfo = (0.5 + 0.5 * kotlin.math.sin(phase)).toFloat()
             c += (1f - c) * lfoDepth * lfo
         }
-        c = c.coerceIn(0.01f, 1f)
+        c = c.coerceIn(MIN_CUTOFF, 1f)
         y += c * (x - y)
         return y
     }
@@ -173,6 +176,11 @@ class LpfFx(private val sampleRate: Int = 44_100) {
     fun reset() {
         y = 0f
         phase = 0.0
+    }
+
+    companion object {
+        /** Lowest usable cutoff — keeps the one-pole filter from closing completely. */
+        const val MIN_CUTOFF = 0.01f
     }
 }
 

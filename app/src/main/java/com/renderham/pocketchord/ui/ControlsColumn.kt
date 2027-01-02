@@ -52,6 +52,7 @@ fun ControlsColumn(
     onTapTempo: () -> Unit,
     onDir: (JoyDir) -> Unit,
     onKnobHold: () -> Unit,
+    onKnobDrag: ((Float) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -133,6 +134,7 @@ fun ControlsColumn(
                 onDir = onDir,
                 highlight = joyHighlight,
                 onKnobHold = onKnobHold,
+                onKnobDrag = onKnobDrag,
             )
             MikuDisplay(
                 modifier = Modifier

@@ -57,6 +57,7 @@ internal sealed interface EngineCommand {
     data object AllNotesOff : EngineCommand
     data class SetPreset(val preset: Preset) : EngineCommand
     data class SetFx(val type: FxType) : EngineCommand
+    data class SetLpfCutoff(val value: Float) : EngineCommand
     data class SetDelayMs(val ms: Float) : EngineCommand
     data class SetBpm(val bpm: Int) : EngineCommand
     data class SetEnvelope(val preset: EnvelopePreset) : EngineCommand

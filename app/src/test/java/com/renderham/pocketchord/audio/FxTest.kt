@@ -89,6 +89,21 @@ class FxTest {
     }
 
     @Test
+    fun lpfCutoffSetterClampsToBounds() {
+        val lpf = LpfFx()
+        lpf.cutoff = 2f
+        assertEquals(1f, lpf.cutoff, 0f)
+        lpf.cutoff = -0.5f
+        assertEquals(LpfFx.MIN_CUTOFF, lpf.cutoff, 0f)
+        lpf.cutoff = 0f
+        assertEquals(LpfFx.MIN_CUTOFF, lpf.cutoff, 0f)
+        lpf.cutoff = Float.NaN
+        assertEquals(LpfFx.MIN_CUTOFF, lpf.cutoff, 0f)
+        lpf.cutoff = 0.5f
+        assertEquals(0.5f, lpf.cutoff, 0f)
+    }
+
+    @Test
     fun lpfLfoSweepsCutoffOpenAndShut() {
         val lpf = LpfFx(44_100)
         lpf.cutoff = 0.35f

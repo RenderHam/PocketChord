@@ -50,15 +50,6 @@ class SynthCore(
     /** Portamento time in ms (0 = off). */
     var glideMs = 0f
 
-    /** Momentary performance pitch offset in semitones (Phase 43, 0 = dry). */
-    var pitchOffsetSemitones = 0f
-        set(value) {
-            val clamped = value.coerceIn(-MAX_PITCH_OFFSET_SEMITONES, MAX_PITCH_OFFSET_SEMITONES)
-            if (field == clamped) return
-            field = clamped
-            for (v in voices) applyOscFreq(v)
-        }
-
     /** Voices allowed to sound (device OSC menu: 8/4/2/1). Lowering it does not cut
      *  already-sounding voices — they release normally; new notes use the smaller pool. */
     var voiceLimit: Int = maxVoices
@@ -135,18 +126,14 @@ class SynthCore(
         applyOscFreq(v)
     }
 
-    private fun momentaryPitchScale(): Float =
-        if (pitchOffsetSemitones == 0f) 1f else 2f.pow(pitchOffsetSemitones / 12f)
-
     private fun applyOscFreq(v: Voice) {
         val detune = 2f.pow(preset.osc2DetuneCents / 1200f)
-        val shift = momentaryPitchScale()
-        v.osc1.frequency = v.currentFrequency * shift
-        v.osc2.frequency = v.currentFrequency * detune * shift
+        v.osc1.frequency = v.currentFrequency
+        v.osc2.frequency = v.currentFrequency * detune
         // Manual stereo: right side rides slightly sharp of center — the left
         // (and mono) path keeps the exact base frequency.
-        v.osc1R.frequency = v.currentFrequency * shift * (1f + STEREO_DETUNE)
-        v.osc2R.frequency = v.currentFrequency * detune * shift * (1f + STEREO_DETUNE)
+        v.osc1R.frequency = v.currentFrequency * (1f + STEREO_DETUNE)
+        v.osc2R.frequency = v.currentFrequency * detune * (1f + STEREO_DETUNE)
     }
 
     /** Number of currently sounding (non-idle) voices. For tests. */
@@ -229,11 +216,10 @@ class SynthCore(
         // per-voice frequency writes stay in the loop (cheap stores) so glide
         // interaction is unchanged.
         val detune = 2f.pow(preset.osc2DetuneCents / 1200f)
-        val pitchShift = momentaryPitchScale()
         val pitchMod = if (depthCents > 0f) {
-            2f.pow(sin(lfoPhase * 2.0 * PI).toFloat() * depthCents / 1200f) * pitchShift
+            2f.pow(sin(lfoPhase * 2.0 * PI).toFloat() * depthCents / 1200f)
         } else {
-            pitchShift
+            1f
         }
         lfoPhase += lfoInc * outL.size
         if (lfoPhase >= 1f) lfoPhase %= 1f
@@ -263,7 +249,7 @@ class SynthCore(
                     v.active = false
                     continue
                 }
-                if (depthCents > 0f || pitchShift != 1f) {
+                if (depthCents > 0f) {
                     v.osc1.frequency = v.currentFrequency * pitchMod
                     v.osc2.frequency = v.currentFrequency * detune * pitchMod
                     v.osc1R.frequency = v.currentFrequency * pitchMod * (1f + STEREO_DETUNE)
@@ -300,8 +286,5 @@ class SynthCore(
 
         /** Sampler layer gain when blended under synth voices (see [renderCore]). */
         const val HYBRID_LAYER_GAIN = 0.5f
-
-        /** Hard bound for the momentary pitch riser (Phase 43). */
-        const val MAX_PITCH_OFFSET_SEMITONES = 12f
     }
 }

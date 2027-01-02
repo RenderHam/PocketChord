@@ -27,8 +27,6 @@ class AudioEngine(
     val fx = FxProcessor(sampleRate)
     /** Right-channel FX twin — same type/delay as [fx], fed only in stereo mode. */
     private val fxR = FxProcessor(sampleRate)
-    /** Momentary performance FX envelopes (Phase 43), advanced per block. */
-    private val momentary = MomentaryFx()
     private val drums = DrumSynth(sampleRate)
     val vocoder = Vocoder(sampleRate)
     val mic = MicCapture(sampleRate)
@@ -130,18 +128,11 @@ class AudioEngine(
             val bufR = FloatArray(bufL.size)
             val tmp = FloatArray(bufL.size) // mono sources (drums)
             val inter = FloatArray(bufL.size * 2)
-            val blockSeconds = bufL.size.toFloat() / sampleRate
             // S0: a block late = wall gap > 1.5× the block's duration.
             val blockBudgetNanos = (bufL.size * 1_500_000_000L) / sampleRate
             var lastHandoff = 0L
             while (running) {
                 commands.drain(::applyCommand)
-                momentary.advance(blockSeconds)
-                fx.lpf.momentary = momentary.lpf
-                fxR.lpf.momentary = momentary.lpf
-                fx.delay.momentary = momentary.delay
-                fxR.delay.momentary = momentary.delay
-                synth.pitchOffsetSemitones = momentary.pitchSemitones
                 if (stereoOn) {
                     synth.renderStereo(bufL, bufR)
                     drums.mixInto(tmp)
@@ -277,11 +268,6 @@ class AudioEngine(
         commands.offer(EngineCommand.SetFx(type))
     }
 
-    /** Momentary performance FX on yellow pads 2/4/6 (Phase 43). */
-    fun setMomentaryFx(degree: Int, held: Boolean) {
-        commands.offer(EngineCommand.SetMomentaryFx(degree, held))
-    }
-
     /** Delay time for both channels (tap tempo / BPM sync). */
     fun setDelayMs(ms: Float) {
         commands.offer(EngineCommand.SetDelayMs(ms))
@@ -381,7 +367,6 @@ class AudioEngine(
                 synth.allNotesOff()
                 sampler.noteOff()
                 drums.reset()
-                momentary.reset()
             }
             is EngineCommand.DrumHit -> drums.trigger(cmd.voice, cmd.kit, cmd.velocity)
             is EngineCommand.SetPreset -> {
@@ -442,7 +427,6 @@ class AudioEngine(
             EngineCommand.ClearSample -> sampler.clear()
             EngineCommand.SampleAllOff -> sampler.noteOff()
             EngineCommand.VocoderReset -> vocoder.reset()
-            is EngineCommand.SetMomentaryFx -> momentary.setHeld(cmd.degree, cmd.held)
         }
     }
 

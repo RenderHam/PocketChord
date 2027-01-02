@@ -39,7 +39,8 @@ Source: [`hichord_software_blueprint.md`](hichord_software_blueprint.md) + field
 - ~~LFO pitch/filter~~ done (Phase 14 pitch LFO; Phase 39 filter LFO: preset LFO sweeps the LPF cutoff)
 - ~~glide (portamento)~~ done (Phase 16: Glide chip)
 - ~~Voicing spread / stereo unison~~ done (Phase 33: STEREO setting, right-channel detune)
-- FM (Wurli/Piano), sample playback, hybrid engine
+- ~~FM (Wurli/Piano), sample playback, hybrid engine~~ done (Phase 42: WURLI/PIANO 2-op FM appended to the factory list; hybrid = sampler layered under synth in `SynthCore.renderCore`, gain 0.5)
+- Hybrid sample+synth trigger policy (when a recorded take layers under chords) — parked
 
 ## Effects
 - ~~Delay, chorus (Sound menu ↑)~~ done (Phase 8)

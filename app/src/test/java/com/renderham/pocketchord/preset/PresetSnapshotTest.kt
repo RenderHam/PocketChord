@@ -1,5 +1,6 @@
 package com.renderham.pocketchord.preset
 
+import com.renderham.pocketchord.audio.Preset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -64,5 +65,25 @@ class PresetSnapshotTest {
         val legacy = sample.encode().split("|").take(17).joinToString("|")
         val decoded = PresetSnapshot.decode(legacy)!!
         assertEquals("1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", decoded.arpGrid)
+    }
+
+    @Test
+    fun legacySampleIndexRemapsToCurrentSampleSound() {
+        // Pre-Phase-42 slots stored 6 for the Sample sentinel; WURLI/PIANO now
+        // occupy 6/7, so legacy slots remap to the current sample index.
+        val parts = sample.encode().split("|").take(18).toMutableList()
+        parts[4] = "6"
+        val decoded = PresetSnapshot.decode(parts.joinToString("|"))!!
+        assertEquals(Preset.FACTORY.size, decoded.preset)
+    }
+
+    @Test
+    fun rev2SlotKeepsFmPresetIndex() {
+        // Phase 42+ slots store WURLI/PIANO (6/7) verbatim — no remap.
+        val parts = sample.encode().split("|").toMutableList()
+        parts[4] = "6"
+        parts[parts.lastIndex] = PresetSnapshot.REV_CURRENT.toString()
+        val decoded = PresetSnapshot.decode(parts.joinToString("|"))!!
+        assertEquals(6, decoded.preset)
     }
 }

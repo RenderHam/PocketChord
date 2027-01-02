@@ -1,5 +1,6 @@
 package com.renderham.pocketchord.preset
 
+import com.renderham.pocketchord.audio.Preset
 import com.renderham.pocketchord.theory.ArpGrid
 
 /**
@@ -28,21 +29,30 @@ data class PresetSnapshot(
     val seq: String,
     /** Arp gate/accent grid ("0,1,2,…"); slots saved before Phase 41 omit it. */
     val arpGrid: String = ArpGrid.DEFAULT_ENCODED,
+    /** Slot revision: REV_PRE_FM slots remap the legacy Sample index on decode. */
+    val rev: Int = REV_CURRENT,
 ) {
     fun encode(): String = listOf(
         key, octave, scale, inversion, preset, fx, env, glide, vlead,
-        arpRate, arpOrder, repeatDiv, bpm, mode, drumKit, loopGenre, seq, arpGrid,
+        arpRate, arpOrder, repeatDiv, bpm, mode, drumKit, loopGenre, seq, arpGrid, rev,
     ).joinToString("|")
 
     companion object {
         private const val MIN_FIELDS = 17
-        private const val MAX_FIELDS = 18
+        private const val MAX_FIELDS = 19
+
+        /** REV_PRE_FM = saved before Phase 42, when the factory list ended at 6 sounds. */
+        private const val REV_PRE_FM = 1
+        const val REV_CURRENT = 2
+
+        /** Pre-FM slots stored the Sample sentinel at this index (old FACTORY.size). */
+        private const val LEGACY_SAMPLE_PRESET = 6
 
         fun decode(raw: String): PresetSnapshot? {
             val p = raw.split("|")
             if (p.size !in MIN_FIELDS..MAX_FIELDS) return null
             return runCatching {
-                PresetSnapshot(
+                val snap = PresetSnapshot(
                     key = p[0].toInt(),
                     octave = p[1].toInt(),
                     scale = p[2],
@@ -61,7 +71,15 @@ data class PresetSnapshot(
                     loopGenre = p[15],
                     seq = p[16],
                     arpGrid = p.getOrNull(17) ?: ArpGrid.DEFAULT_ENCODED,
+                    rev = p.getOrNull(18)?.toIntOrNull() ?: REV_PRE_FM,
                 )
+                // Pre-FM slots kept the Sample sentinel at index 6; WURLI/PIANO
+                // now occupy 6/7, so remap it to the current sample index.
+                if (snap.rev == REV_PRE_FM && snap.preset == LEGACY_SAMPLE_PRESET) {
+                    snap.copy(preset = Preset.FACTORY.size)
+                } else {
+                    snap
+                }
             }.getOrNull()
         }
     }

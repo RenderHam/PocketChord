@@ -32,6 +32,13 @@ class AudioEngine(
     val mic = MicCapture(sampleRate)
     val sampler = Sampler(sampleRate)
 
+    // Hybrid engine (Phase 42): SynthCore.renderCore layers the sampler under
+    // its voices, so the render loop must not render the sampler separately.
+    // Attached before start() creates the render thread — thread start publishes it.
+    init {
+        synth.sampler = sampler
+    }
+
     /** UI → render-thread commands (S5); drained at the top of each block. */
     private val commands = EngineCommandQueue()
 
@@ -119,7 +126,7 @@ class AudioEngine(
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
             val bufL = FloatArray(blockFrames) // 10 ms
             val bufR = FloatArray(bufL.size)
-            val tmp = FloatArray(bufL.size) // mono sources (sampler/drums)
+            val tmp = FloatArray(bufL.size) // mono sources (drums)
             val inter = FloatArray(bufL.size * 2)
             // S0: a block late = wall gap > 1.5× the block's duration.
             val blockBudgetNanos = (bufL.size * 1_500_000_000L) / sampleRate
@@ -128,7 +135,6 @@ class AudioEngine(
                 commands.drain(::applyCommand)
                 if (stereoOn) {
                     synth.renderStereo(bufL, bufR)
-                    sampler.render(tmp)
                     drums.mixInto(tmp)
                     for (i in bufL.indices) {
                         bufL[i] += tmp[i]
@@ -144,7 +150,6 @@ class AudioEngine(
                     }
                 } else {
                     synth.render(bufL)
-                    sampler.render(bufL)
                     drums.mixInto(bufL)
                     if (vocoderOn) {
                         vocoder.process(bufL)
